@@ -1,0 +1,15 @@
+// SPDX-FileCopyrightText: 2026 Rahul Sharma
+// SPDX-License-Identifier: MIT
+
+import type { SettingsSection } from './routes.ts';
+
+/** Each section: its name in the navigation, and the one line under its heading. */
+export const SECTION: Record<SettingsSection, { label: string; intro: string }> = {
+  engines: { label: 'Engines', intro: 'Choose a local model, your own cloud endpoint, Claude Code, or Codex for each task.' },
+  privacy: { label: 'Privacy & data', intro: 'Where screenshots and transcripts go when a recording is processed, and what never leaves this computer.' },
+  recording: { label: 'Recording', intro: 'What a new recording captures, and how speech is turned into a transcript on this computer.' },
+  agents: { label: 'Agents & integrations', intro: 'How approved workflows reach Claude Code, Codex and other agents.' },
+  library: { label: 'Library & storage', intro: 'Where recordings, workflows and projects are kept: plain folders you can open.' },
+  policy: { label: 'Policy notice', intro: 'Account requirements, data destinations and permissions for using Lrny at work.' },
+  advanced: { label: 'Advanced', intro: 'Settings most people never need to change.' },
+};

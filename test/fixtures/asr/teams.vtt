@@ -1,0 +1,32 @@
+WEBVTT
+
+NOTE
+This transcript was exported from Microsoft Teams.
+It spans several lines.
+
+STYLE
+::cue { color: yellow; }
+
+3c4e2a10-8f6b-4d1e-9a7c-1b2d3e4f5a6b/12-0
+00:00:03.528 --> 00:00:07.648
+<v Maya Chen>OK, so the nightly build failed again and I want to</v>
+
+3c4e2a10-8f6b-4d1e-9a7c-1b2d3e4f5a6b/12-1
+00:00:07.648 --> 00:00:10.208
+<v Maya Chen>walk you through what I check first.</v>
+
+3c4e2a10-8f6b-4d1e-9a7c-1b2d3e4f5a6b/13-0
+00:00:10.900 --> 00:00:12.300
+<v Maya Chen>The pod was OOMKilled.</v>
+
+3c4e2a10-8f6b-4d1e-9a7c-1b2d3e4f5a6b/14-0
+00:00:12.400 --> 00:00:14.100
+<v Maya Chen>So I raise the memory limit to 4096.</v>
+
+5d6e7f80-1a2b-4c3d-8e9f-0a1b2c3d4e5f/2-0
+00:00:15.000 --> 00:00:18.250
+<v Alex Kim>What if it's not memory but a timeout?
+
+5d6e7f80-1a2b-4c3d-8e9f-0a1b2c3d4e5f/3-0
+00:00:19.000 --> 00:00:21.500
+<v Maya Chen>Good question &amp; easy to check: open the <b>Tests</b> tab.</v>

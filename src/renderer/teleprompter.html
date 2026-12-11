@@ -1,0 +1,29 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: 2026 Rahul Sharma
+SPDX-License-Identifier: MIT
+-->
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+    <title>Lrny Teleprompter</title>
+    <link rel="stylesheet" href="./teleprompter.css">
+    <script type="module" src="./reader.js"></script>
+  </head>
+  <body>
+    <div id="panel">
+      <header title="Drag to move the reader"><span>Teleprompter</span><span id="position" role="status"></span><button id="placement" title="Move the reader to a desktop position">Move freely</button><button id="close" aria-label="Close reader" title="Close reader (Esc)">×</button></header>
+      <main id="reading" tabindex="0" aria-label="Script section"></main>
+      <footer>
+        <span id="status"></span>
+        <select id="speed" aria-label="Reading speed" title="Reading speed" hidden></select>
+        <button id="back" title="Previous section (←)" aria-label="Previous section">←</button>
+        <button id="play" hidden>Play</button>
+        <button id="next" aria-label="Next section" title="Next section (→)">Next →</button>
+      </footer>
+    </div>
+  </body>
+</html>

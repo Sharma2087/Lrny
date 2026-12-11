@@ -1,0 +1,226 @@
+// SPDX-FileCopyrightText: 2026 Rahul Sharma
+// SPDX-License-Identifier: MIT
+
+// Project → Ask: a question answered from the project's own knowledge and workflows, with the sources it stands on,
+// how sure the engine is and what it assumed. Where the project doesn't cover the question, the person can add what
+// they know: it becomes approved knowledge under their name.
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
+import { engineDestination } from '../../core/llm/destination.ts';
+import type { Settings } from '../../core/schemas.ts';
+import type { AskEntry } from '../../shared/api.ts';
+import { IconArrowRight, IconCheck, IconLock, IconSearch, IconZap } from '../components/icons.tsx';
+import { useSearchTarget } from '../components/search-target.ts';
+import { Badge, Button, Spinner, TextArea, cx } from '../components/ui.tsx';
+import { when } from '../format.ts';
+import { useApp } from '../state.tsx';
+import { useEngineRouting } from './destination-line.tsx';
+import { BandPill } from './understanding.tsx';
+
+type Citation = AskEntry['citations'][number];
+
+const KIND: Record<Citation['kind'], string> = { fact: 'Fact', step: 'Step', workflow: 'Workflow', answer: 'Answer' };
+const STARTERS = ['What did we decide, and who decided it?', 'What must an agent never do without asking?', 'What is still unclear or disputed?'];
+
+/** Where the question goes, said before it is sent. */
+function AskDestination() {
+  const { api, navigate } = useApp();
+  const routing = useEngineRouting();
+  const [settings, setSettings] = useState<Settings | null>(null);
+  useEffect(() => {
+    api.getSettings().then(setSettings, () => setSettings(null));
+  }, []);
+  if (!settings) return null;
+  const d = engineDestination(settings.engines.reasoning, routing);
+  return (
+    <p class={cx('dest-line', d.local && 'is-local')}>
+      {d.local ? <IconLock size={13} /> : <IconZap size={13} />}
+      <span>
+        {d.local ? `Stays on this computer: the answer comes from ${d.where}.` : `Your question and the facts and steps that match it go to ${d.where}. Nothing else does.`}{' '}
+        <button type="button" class="link" onClick={() => navigate({ view: 'settings', section: 'engines' })}>
+          Change
+        </button>
+      </span>
+    </p>
+  );
+}
+
+export function AskTab({
+  asks,
+  askId,
+  asking,
+  onAsk,
+  onResolve,
+  onOpen,
+}: {
+  asks: AskEntry[];
+  askId?: string;
+  /** The question being answered right now, if any. */
+  asking: string | null;
+  onAsk: (question: string) => Promise<boolean>;
+  onResolve: (askId: string, answer: string) => Promise<boolean>;
+  /** Opens a cited fact or step where it lives. */
+  onOpen: (c: Citation) => void;
+}) {
+  const [text, setText] = useState('');
+  const send = async () => {
+    const q = text.trim();
+    if (!q || asking) return;
+    if (await onAsk(q)) setText('');
+  };
+  return (
+    <div class="ask">
+      <div
+        class="ask-box"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            void send();
+          }
+        }}
+      >
+        <TextArea value={text} onInput={setText} rows={2} placeholder="Ask this project anything: a rule, a decision, how something is done, who said what…" />
+        <div class="ask-box-foot">
+          <AskDestination />
+          <Button variant="primary" icon={<IconSearch size={14} />} busy={Boolean(asking)} disabled={!text.trim()} onClick={() => void send()}>
+            Ask
+          </Button>
+        </div>
+      </div>
+
+      {asking ? (
+        <article class="ask-entry is-pending" aria-live="polite">
+          <h3 class="ask-q">{asking}</h3>
+          <p class="muted ask-wait">
+            <Spinner size={13} /> Reading what this project has on file…
+          </p>
+        </article>
+      ) : null}
+
+      {asks.length ? (
+        asks.map((a, i) => <AskCard key={a.id} a={a} selected={a.id === askId} open={askId ? a.id === askId : i === 0 && !asking} onResolve={onResolve} onOpen={onOpen} />)
+      ) : asking ? null : (
+        <div class="ask-empty">
+          <p class="muted">
+            Answers come only from what this project has on file — approved facts, the steps of its workflows and the questions you answered — and each one shows its sources, how sure it is, and what it had to
+            assume. What the project doesn’t cover is said plainly, and you can add it.
+          </p>
+          <div class="ask-starters">
+            {STARTERS.map((s) => (
+              <button key={s} type="button" class="ask-starter" onClick={() => setText(s)}>
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AskCard({ a, open, selected, onResolve, onOpen }: { a: AskEntry; open: boolean; selected: boolean; onResolve: (askId: string, answer: string) => Promise<boolean>; onOpen: (c: Citation) => void }) {
+  const { route } = useApp();
+  const [shown, setShown] = useState(open);
+  useLayoutEffect(() => { if (selected) setShown(true); }, [selected, route]);
+  useSearchTarget(selected ? 'project-ask-' + a.id : undefined);
+  const [know, setKnow] = useState('');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (open) setShown(true);
+  }, [open]);
+  const add = async () => {
+    if (!know.trim()) return;
+    setSaving(true);
+    const ok = await onResolve(a.id, know.trim());
+    setSaving(false);
+    if (ok) setKnow('');
+  };
+  return (
+    <article class={cx('ask-entry', shown && 'is-open')}>
+      <button type="button" id={'project-ask-' + a.id} class="ask-head" aria-expanded={shown} onClick={() => setShown(!shown)}>
+        <h3 class="ask-q">{a.question}</h3>
+        <span class="ask-when muted small">
+          {a.by ? `${a.by} · ` : ''}
+          {when(a.at)}
+        </span>
+      </button>
+      {shown ? (
+        <div class="ask-body">
+          <p class="ask-a">{a.answer}</p>
+          <div class="ask-meta">
+            <BandPill confidence={a.confidence} />
+            <span class="muted small">
+              {a.citations.length ? `From ${a.citations.length} ${a.citations.length === 1 ? 'source' : 'sources'} in this project` : 'No source in this project supports an answer'}
+              {a.engine && a.engine !== 'none' ? ` · ${a.engine}` : ''}
+            </span>
+          </div>
+
+          {a.citations.length ? (
+            <ul class="ask-sources">
+              {a.citations.map((c) => (
+                <li key={c.id}>
+                  <button type="button" class="ask-source" onClick={() => onOpen(c)} title="Open it where it lives">
+                    <span class="ask-source-id">{c.id}</span>
+                    <span class="ask-source-main">
+                      <span class="ask-source-title">
+                        {KIND[c.kind]}: {c.title}
+                        {c.status === 'draft' ? <Badge tone="warning">Draft, not reviewed</Badge> : null}
+                      </span>
+                      {c.evidence ? <span class="muted small">{c.evidence}</span> : null}
+                    </span>
+                    <IconArrowRight size={13} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
+          {a.assumptions.length ? (
+            <div class="ask-assumed">
+              <h4 class="und-col-title">
+                <span class="und-glyph" aria-hidden="true">
+                  ≈
+                </span>
+                It assumed
+              </h4>
+              <ul>
+                {a.assumptions.map((x, i) => (
+                  <li key={i}>
+                    <span>{x.text}</span> <BandPill confidence={x.confidence} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {a.missing ? (
+            <div class={cx('ask-missing', a.resolvedFact && 'is-resolved')}>
+              <h4 class="und-col-title">
+                <span class="und-glyph" aria-hidden="true">
+                  {a.resolvedFact ? <IconCheck size={12} /> : '?'}
+                </span>
+                {a.resolvedFact ? 'You added what was missing' : 'Not covered by this project'}
+              </h4>
+              <p class="ask-missing-q">{a.missing}</p>
+              {a.resolvedFact ? (
+                <p class="muted small">
+                  Your answer is approved knowledge now (
+                  <button type="button" class="link" onClick={() => onOpen({ id: a.resolvedFact ?? '', kind: 'fact', ref: { factId: a.resolvedFact ?? undefined }, title: '', text: '', evidence: null, status: 'approved' })}>
+                    {a.resolvedFact}
+                  </button>
+                  ), with your name and the date. Ask again to get an answer that uses it.
+                </p>
+              ) : (
+                <div class="ask-know">
+                  <TextArea value={know} onInput={setKnow} rows={2} placeholder="If you know, say it here in a sentence or two. It becomes approved knowledge under your name." />
+                  <Button size="sm" variant="primary" busy={saving} disabled={!know.trim()} onClick={() => void add()}>
+                    Add what I know
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </article>
+  );
+}

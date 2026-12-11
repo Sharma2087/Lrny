@@ -1,0 +1,30 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Rahul Sharma
+ * SPDX-License-Identifier: MIT
+ */
+
+:root { color-scheme: dark; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: transparent; }
+#panel { height: 100vh; border-radius: 10px; padding: 0 16px 7px; display: grid; grid-template-rows: 30px minmax(0, 1fr) 35px; color: #fafafa; background: #000; overflow: hidden; }
+header, footer { display: flex; align-items: center; gap: 8px; }
+header { -webkit-app-region: drag; color: #a6a6ae; font-size: 11px; font-weight: 550; }
+header > span:first-child { margin-right: auto; }
+#position { font-variant-numeric: tabular-nums; }
+button, select { -webkit-app-region: no-drag; font: inherit; color: #f4f4f4; background: #1c1c1e; border: 1px solid #39393d; border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+button:hover { background: #323236; }
+button:disabled { opacity: .37; cursor: default; }
+button:focus-visible, main:focus-visible { outline: 2px solid #a1c4f8; outline-offset: 1px; }
+#close { background: transparent; border: 0; color: #bebec5; font-size: 19px; line-height: 1; }
+main { padding: 4px 12px; font: 500 clamp(21px, 4.8vw, 30px)/1.43 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #474749 transparent; }
+footer { border-top: 1px solid #252527; }
+#speed { margin-right: auto; padding: 3px 0; }
+#status:has(+ select:not([hidden])) { margin-right: 0; }
+#status { margin-right: auto; color: #b6b6bd; font-size: 12px; }
+#play { color: #b9d7ff; }
+#placement { font-size: 11px; padding: 2px 7px; }
+body[data-placement="camera"] #panel { grid-template-rows: minmax(0, 1fr) 24px 32px; padding: var(--camera-inset, 0px) 10px 4px; border-radius: 0 0 12px 12px; }
+body[data-placement="camera"] main { grid-row: 1; text-align: center; padding: 4px 7px 0; line-height: 1.35; }
+body[data-placement="camera"] header { grid-row: 2; -webkit-app-region: no-drag; }
+body[data-placement="camera"] header > span:first-child { display: none; }
+body[data-placement="camera"] #position { margin-right: auto; }

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Lrny</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .leaf { fill: #E6EDF7; }
+      .turn { fill: #97B8F5; }
+    }
+  </style>
+  <path class="leaf" fill="#172B41" d="M4 12C14 13 22 17 29 24V55C22 48 13 44 4 43Z"/>
+  <path class="turn" fill="#406AB7" d="M34 22L51 5V28L34 45Z M34 51C42 43 51 37 60 34V43C50 46 42 51 34 57Z"/>
+</svg>

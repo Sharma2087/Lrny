@@ -1,0 +1,82 @@
+// SPDX-FileCopyrightText: 2026 Rahul Sharma
+// SPDX-License-Identifier: MIT
+
+// Read-only companion to the map. Even the destinations are graph edges, never tool calls.
+import { useLayoutEffect, useRef } from 'preact/hooks';
+import { LOW_CONFIDENCE } from '../../core/graph.ts';
+import type { Workflow } from '../../core/schemas.ts';
+import type { WorkflowDetail } from '../../shared/api.ts';
+import type { tracePath } from '../../shared/workflow-trace.ts';
+import { IconArrowRight, IconBranch, IconEye } from '../components/icons.tsx';
+import { Badge, Button, Confidence, Markup } from '../components/ui.tsx';
+import { plainTitle } from '../format.ts';
+import { AccessSummary } from './workflow-access.tsx';
+import { EvidencePanel } from './workflow-review.tsx';
+
+export function TraceInspector({ wf, detail, trace, numbers, onMove, onInspect }: {
+  wf: Workflow;
+  detail: WorkflowDetail;
+  trace: NonNullable<ReturnType<typeof tracePath>>;
+  numbers: Map<string, string>;
+  onMove: (trail: string[]) => void;
+  onInspect: () => void;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const nodes = new Map(wf.nodes.map(n => [n.id, n]));
+  const n = nodes.get(trace.current.id)!;
+  const terminal = n.type === 'start' || n.type === 'end';
+  const branch = n.type === 'decision' || trace.choices.length > 1;
+  const path = [...trace.taken];
+  const where = [n.app, n.screen, n.target?.label].filter(Boolean).join('  ›  ');
+  const title = (id: string) => {
+    const node = nodes.get(id);
+    return plainTitle(node?.question || node?.title || 'Continue');
+  };
+  useLayoutEffect(() => { panel.current?.scrollTo({ top: 0 }); }, [n.id]);
+  const go = (next: string[]) => {
+    panel.current?.focus({ preventScroll: true });
+    onMove(next);
+  };
+  return <section class="wf-tabs-pane path-pane" aria-label="Path preview">
+    <header><strong><IconEye size={16}/> Skill walkthrough</strong>
+      <Button size="sm" variant="ghost" onClick={onInspect}>{terminal ? 'Show steps' : 'Inspect step'}</Button>
+    </header>
+    <div class="wf-tab-content path-detail" tabIndex={-1} ref={panel} onKeyDown={e => {
+      if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || e.defaultPrevented) return;
+      if (e.key === 'Escape') onInspect();
+      else if (e.key === 'ArrowLeft' && path.length) go(path.slice(0, -1));
+      else if (e.key === 'ArrowRight' && !branch && trace.choices.length === 1) go([...path, trace.choices[0]!.id]);
+      else return;
+      e.preventDefault();
+    }}>
+      {!terminal && <div class="path-meta">
+        <span>Step {numbers.get(n.id) ?? '–'}</span>
+        {n.type === 'decision' && <Badge tone="warning" icon={<IconBranch size={13}/>}>Decision</Badge>}
+        {!n.confirmed && n.confidence < LOW_CONFIDENCE && <Badge tone="warning">Needs a look</Badge>}
+        <span class="spacer"/><Confidence value={n.confidence} confirmed={n.confirmed}/>
+      </div>}
+      <h2 aria-live="polite">{trace.complete ? 'End of this path' : title(n.id)}</h2>
+      {where && <p class="muted small">{where}</p>}
+      {n.detail && <p><Markup text={n.detail}/></p>}
+      {n.value && <p><strong>Value</strong> <Markup text={n.value}/></p>}
+      {n.why && <p><strong>Why</strong> <Markup text={n.why}/></p>}
+      {n.expect && <p><strong>Expected result</strong> <Markup text={n.expect}/></p>}
+      {trace.choices.length > 0 ? <div class="path-options" role="group" aria-label={branch ? 'Choose a branch' : 'Next step'}>
+        {branch && <p>Choose the outcome you want to explore.</p>}
+        {trace.choices.map((edge, i) =>
+          <button type="button" key={edge.id} onClick={() => go([...path, edge.id])}>
+            <span><strong>{edge.label?.trim() || (branch ? 'Path ' + (i + 1) : 'Next step')}</strong>{title(edge.to)}</span>
+            <IconArrowRight size={17}/>
+          </button>)}
+      </div> : trace.complete ? <>
+        <p>You reached the end of the walkthrough. No actions ran and no steps were approved.</p>
+        <ol class="path-summary">{[...trace.visited].slice(1,-1).map((id,i) =>
+          <li key={id}><button type="button" onClick={() => go(path.slice(0,i+1))}>{numbers.get(id)} · {title(id)}</button></li>)}</ol>
+      </> : <p>No connected step leads forward. Go back or inspect the workflow to check its connections.</p>}
+      {!terminal && <>
+        <AccessSummary n={n}/>
+        <EvidencePanel key={n.id} node={n} detail={detail}/>
+      </>}
+    </div>
+  </section>;
+}

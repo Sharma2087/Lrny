@@ -1,0 +1,484 @@
+// SPDX-FileCopyrightText: 2026 Rahul Sharma
+// SPDX-License-Identifier: MIT
+
+// Recording: live progress per pipeline stage, cancel/resume, the run summary, warnings and errors with fixes, and
+// links to the workflows the run produced.
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { sameRecordingDetails, type RecordingDetails } from '../../core/recording-details.ts';
+import { STAGES } from '../../core/constants.ts';
+import type { ProcessingState, RecordingDetail, StageProgress } from '../../shared/api.ts';
+import { Dialog } from '../components/dialog.tsx';
+import { IconArrowRight, IconCheck, IconChevronLeft, IconFolder, IconRefresh, IconStop, IconTrash, IconX } from '../components/icons.tsx';
+import { Badge, Button, Card, EmptyState, Field, TextInput, TextArea, LinkButton, Loading, Notice, ProgressBar, Spinner, StatusBadge, cx } from '../components/ui.tsx';
+import { duration, elapsed, plural, sourceLabel, tokens, when } from '../format.ts';
+import { explainError, useApp, type Problem } from '../state.tsx';
+import { RecordingStatus } from './library.tsx';
+import { ProjectPicker } from './project-pick.tsx';
+import { MeetingIntake } from './meetings.tsx';
+import { TranscriptSpeakers } from './transcript-speakers.tsx';
+import { MeetingNotesCard } from './recording-notes.tsx';
+import { DestinationLine } from './destination-line.tsx';
+import { SentPanel } from './recording-sent.tsx';
+import { STAGE_HINT, STAGE_LABEL, overallProgress } from './stages.ts';
+
+export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
+  const { api, navigate, library, processing, attempt, labels, notify } = useApp();
+  const [detail, setDetail] = useState<RecordingDetail | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [busy, setBusy] = useState<'cancel' | 'process' | 'delete' | null>(null);
+  const [editing, setEditing] = useState<RecordingDetails | null>(null);
+  const [meetingReview, setMeetingReview] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const readPage = useCallback((group: string | null, offset: number) => api.getRecordingPassages(id, group, offset), [api, id]);
+  const request = useRef(0);
+  const load = async () => {
+    const current = ++request.current;
+    try {
+      const recording = await api.getRecording(id);
+      if (request.current !== current) return;
+      setDetail(recording);
+      setProblem(null);
+    } catch (err) {
+      if (request.current !== current) return;
+      setProblem(explainError(err, 'Go back to the Library and open the recording again.'));
+    }
+  };
+
+  useEffect(() => {
+    void load();
+    const off = api.on('library-changed', () => void load());
+    return off;
+  }, [id]);
+
+  // Live progress wins over the snapshot taken when the view opened.
+  const live = processing[id];
+  const proc: ProcessingState | null = live ?? detail?.processing ?? null;
+  useEffect(() => {
+    if (live && !live.running) void load();
+  }, [live?.running]);
+
+  if (!detail) {
+    return (
+      <div class="page">
+        <BackLink />
+        {problem ? <Notice tone="danger" title={problem.message} fix={problem.fix} actions={<Button onClick={() => void load()}>Try again</Button>} /> : <Loading />}
+      </div>
+    );
+  }
+
+  const s = detail.session;
+  const running = !!proc?.running;
+  const offlineRun = !running && s.status === 'processing';
+  const status = running ? 'processing' : s.status;
+  const canProcess = !running && s.status !== 'recording';
+  const doneBefore = !!proc?.stages.some((x) => x.status === 'done' || x.status === 'cached');
+  const processLabel = s.status === 'failed' ? 'Try again' : s.status === 'cancelled' || s.status === 'interrupted' || offlineRun ? 'Resume' : s.status === 'processed' ? 'Process again' : 'Process';
+  const produced = (proc?.workflows.length ? proc.workflows : s.workflows).filter((slug, i, arr) => arr.indexOf(slug) === i);
+  const wfSummaries = library?.workflows ?? [];
+  const error = proc?.error ?? (s.lastRun?.error ? { message: s.lastRun.error, fix: s.lastRun.fix } : null);
+  const warnings = proc?.warnings.length ? proc.warnings : s.warnings.map((w) => ({ message: w, fix: null }));
+  const summary = proc?.summary ?? s.lastRun;
+  const usage = proc?.usage ?? (summary ? { calls: summary.calls, cachedCalls: summary.cachedCalls, inputTokens: summary.inputTokens, outputTokens: summary.outputTokens } : null);
+
+  const process = async () => {
+    setBusy('process');
+    await attempt(() => api.processRecording(id), 'Check Settings → Engines, then press Try again.');
+    setBusy(null);
+  };
+  const cancel = async () => {
+    setBusy('cancel');
+    const ok = await attempt(() => api.cancelProcessing(id).then(() => true), 'Wait a moment and press Cancel again; quitting the app also stops processing.');
+    setBusy(null);
+    if (ok) notify({ kind: 'info', message: 'Processing cancelled. Finished stages are kept — Resume continues from there.' });
+  };
+  const projectTitle = (slug: string | null) => (slug ? (library?.projects.find((p) => p.slug === slug)?.title ?? slug) : null);
+  const saveDetails = async (fields: RecordingDetails) => {
+    if (!editing) return;
+    const original = editing;
+    const saved = await attempt(() => api.updateRecordingDetails(id, fields, original), 'Close the editor, reopen it and try again.');
+    if (!saved) return;
+    ++request.current;
+    setEditing(null);
+    setDetail(saved);
+    const reassigned = fields.project !== original.project;
+    const targetProject = fields.project;
+    const undo = async () => {
+      const restored = await attempt(() => api.updateRecordingDetails(id, original, fields), 'Reopen the recording to check its current details.');
+      if (restored) {
+        ++request.current;
+        setDetail(restored);
+        notify({ kind: 'info', message: 'Recording details restored.' });
+      }
+    };
+    const projectAction = targetProject ? { label: 'Open project', run: () => navigate({ view: 'project', slug: targetProject, tab: 'knowledge' }) } : undefined;
+    notify({
+      kind: 'success',
+      message: reassigned && targetProject && s.status === 'processed' ? 'Details saved. Processing this recording for the selected project.' : 'Recording details saved.',
+      action: reassigned && s.status === 'processed' ? projectAction : { label: 'Undo', run: undo },
+    });
+  };
+  const remove = async () => {
+    setBusy('delete');
+    const ok = await attempt(() => api.deleteRecording(id).then(() => true), `Close any app using the recording folder, then try again — or delete it in ${labels.fileManager}.`);
+    setBusy(null);
+    setConfirmDelete(false);
+    if (ok) {
+      notify({ kind: 'success', message: `Deleted “${s.title}”. Its workflows stay in the library.` });
+      navigate({ view: 'library' }, { replace: true });
+    }
+  };
+
+  return (
+    <div class="page">
+      <BackLink />
+      <header class="page-head recording-head">
+        <div class="page-head-main">
+          <div class="title-row">
+            <h1>{s.title}</h1>
+            <RecordingStatus status={status} p={proc} />
+          </div>
+          <p class="page-sub">
+            {when(s.createdAt)} · {sourceLabel(s, true)} · {duration(s.media.durationSec)}
+          </p>
+        </div>
+        <div class="page-actions recording-actions">
+          {!running && s.status === 'processed' && detail.speakers.total > 0 && <Button variant="primary" onClick={() => setMeetingReview(true)}>Review meeting</Button>}
+          <Button variant="ghost" size="sm" class="recording-edit" disabled={running || offlineRun || s.status === 'recording'}
+            title={offlineRun ? 'Edit details once this recording finishes processing' : running ? 'Available after processing finishes' : 'Edit the title, context and project'}
+            onClick={() => setEditing({ title: s.title, notes: s.notes, project: s.project })}>Edit details</Button>
+          <Button variant="ghost" icon={<IconFolder size={15} />} title={labels.reveal} onClick={() => void attempt(() => api.revealPath(detail.dir), `Open ${labels.fileManager} and go to ${detail.dir}.`)}>
+            {labels.reveal}
+          </Button>
+          <Button variant="ghost" icon={<IconTrash size={15} />} disabled={running} title={running ? 'Cancel processing first' : 'Delete this recording'} onClick={() => setConfirmDelete(true)}>
+            Delete
+          </Button>
+          {running ? (
+            <Button icon={<IconStop size={13} />} busy={busy === 'cancel'} onClick={() => void cancel()}>
+              Cancel
+            </Button>
+          ) : canProcess ? (
+            <Button variant={s.status === 'processed' ? 'secondary' : 'primary'} icon={<IconRefresh size={15} />} busy={busy === 'process'} onClick={() => void process()}>
+              {processLabel}
+            </Button>
+          ) : null}
+        </div>
+        {offlineRun && <p class="muted small">Details unlock when processing finishes. If the run was interrupted, choose Resume.</p>}
+        {canProcess && <DestinationLine class="recording-destination" />}
+      </header>
+
+      {s.notes ? (
+        <p class="notes">
+          <span class="notes-label">What is this about?</span> {s.notes}
+        </p>
+      ) : null}
+
+      {error && !running ? (
+        <Notice
+          tone="danger"
+          title={error.message}
+          fix={error.fix}
+          actions={
+            <>
+              <Button variant="primary" size="sm" busy={busy === 'process'} onClick={() => void process()}>
+                Try again
+              </Button>
+              {/sign in|engine|settings/i.test(`${error.message} ${error.fix ?? ''}`) ? (
+                <Button size="sm" onClick={() => navigate({ view: 'settings', section: 'engines' })}>
+                  Open Engines
+                </Button>
+              ) : null}
+            </>
+          }
+        >
+          {doneBefore ? 'Finished stages are kept, so trying again picks up where it stopped.' : null}
+        </Notice>
+      ) : null}
+
+      <TranscriptSpeakers summary={detail.speakers} readPage={readPage} />
+      {detail.notes ? (
+        <MeetingNotesCard notes={detail.notes} noteId={noteId} />
+      ) : s.status === 'processed' && !running ? (
+        <p class="muted small mn-none">No meeting notes for this recording yet: it was processed before Lrny wrote them. Process it again to get its decisions, action items and facts.</p>
+      ) : null}
+
+      <div class="rec-grid">
+        <Card
+          title="Processing"
+          actions={proc ? <span class="muted small">{running ? `${Math.round(overallProgress(proc) * 100)}%` : proc.stages.every((x) => x.status !== 'pending' && x.status !== 'failed') ? 'Complete' : ''}</span> : null}
+        >
+          {proc ? (
+            <>
+              {running ? <ProgressBar value={overallProgress(proc)} label="Overall progress" /> : null}
+              <ol class="stages">
+                {STAGES.map((name) => {
+                  const st = proc.stages.find((x) => x.stage === name) ?? { stage: name, status: 'pending', done: 0, total: 0, message: null, seconds: null };
+                  return <StageRow key={name} st={st as StageProgress} />;
+                })}
+              </ol>
+              {running ? <p class="muted small">Processing runs in the background — you can keep working in other views.</p> : null}
+            </>
+          ) : (
+            <EmptyState
+              title="Not processed yet"
+              actions={
+                canProcess ? (
+                  <Button variant="primary" busy={busy === 'process'} onClick={() => void process()}>
+                    Process now
+                  </Button>
+                ) : null
+              }
+            >
+              Process this recording to turn each task into a workflow map and a draft agent skill. You review it before sharing.
+            </EmptyState>
+          )}
+        </Card>
+
+        <div class="rec-side">
+          <Card title="Project">
+            {s.project ? <LinkButton onClick={() => s.project && navigate({ view: 'project', slug: s.project, tab: 'knowledge' })}>
+              {projectTitle(s.project)} <IconArrowRight size={14} />
+            </LinkButton> : <p class="muted">No project selected.</p>}
+            <p class="hint">{s.project ? 'Decisions, action items and facts from this recording go here for review.' : 'Choose a project in Edit details to collect its decisions, action items and facts.'}</p>
+          </Card>
+
+          <Card title="Workflows from this recording">
+            {produced.length > 0 && <p class="hint">Open a workflow to trace its branches, preview the skill and review it for your agents.</p>}
+            {produced.length ? (
+              <ul class="produced">
+                {produced.map((slug) => {
+                  const w = wfSummaries.find((x) => x.slug === slug);
+                  return (
+                    <li key={slug}>
+                      <button type="button" class="produced-item" onClick={() => navigate({ view: 'workflow', slug, tab: 'steps' })}>
+                        <span class="produced-main">
+                          <span class="produced-title">{w?.title ?? slug}</span>
+                          {w ? (
+                            <span class="produced-meta">
+                              {plural(w.steps, 'step')}
+                              {w.decisions ? ` · ${plural(w.decisions, 'decision')}` : ''}
+                              {w.lowConfidence ? ` · ${w.lowConfidence} to check` : ''}
+                            </span>
+                          ) : null}
+                        </span>
+                        {w ? <StatusBadge status={w.status} /> : null}
+                        <IconArrowRight size={15} class="muted" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : running ? (
+              <p class="muted">They appear here when processing finishes.</p>
+            ) : (
+              <p class="muted">None yet.</p>
+            )}
+            {produced.some((slug) => wfSummaries.find((x) => x.slug === slug)?.status === 'draft') ? (
+              <p class="hint">Review each draft and approve it before agents rely on it.</p>
+            ) : null}
+          </Card>
+
+          <Card title="Run summary">
+            {usage || summary ? (
+              <dl class="stats">
+                <div>
+                  <dt>Model calls</dt>
+                  <dd>
+                    {usage?.calls ?? 0}
+                    {usage?.cachedCalls ? <span class="muted small"> · {usage.cachedCalls} cached</span> : null}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Tokens in</dt>
+                  <dd>{tokens(usage?.inputTokens ?? 0)}</dd>
+                </div>
+                <div>
+                  <dt>Tokens out</dt>
+                  <dd>{tokens(usage?.outputTokens ?? 0)}</dd>
+                </div>
+                <div>
+                  <dt>Time</dt>
+                  <dd>{running ? <RunClock stages={proc?.stages ?? []} /> : elapsed(summary?.seconds ?? null)}</dd>
+                </div>
+              </dl>
+            ) : (
+              <p class="muted">Calls, tokens and time appear once processing starts.</p>
+            )}
+          </Card>
+
+          <SentPanel sent={detail.sent} dir={detail.dir} />
+
+          <Card title="Captured">
+            <dl class="facts">
+              {s.participants.length > 0 && <div><dt>Listed participants</dt><dd>{s.participants.map(p => p.name).join(', ')}</dd></div>}
+              <div>
+                <dt>Clicks</dt>
+                <dd>{s.source !== 'live' || s.capture?.clicks === false ? 'Not tracked' : detail.clicks}</dd>
+              </div>
+              <div>
+                <dt>Markers</dt>
+                <dd>{detail.markers}</dd>
+              </div>
+              <div>
+                <dt>Audio</dt>
+                <dd>{s.audioLayout === 'stereo-me-them' ? 'You and the meeting, separately' : s.source === 'link' ? 'The page’s own sound' : s.audioLayout === 'mixed' ? 'One mixed track' : 'None'}</dd>
+              </div>
+              <div>
+                <dt>Transcript</dt>
+                <dd>{s.transcript ? 'Imported' : !s.media.hasAudio ? 'No audio' : detail.speakers.total ? 'Transcribed' : 'None yet'}</dd>
+              </div>
+            </dl>
+          </Card>
+        </div>
+      </div>
+
+      {warnings.length ? (
+        <section class="section">
+          <div class="section-head">
+            <h2>{plural(warnings.length, 'warning')}</h2>
+          </div>
+          <div class="stack">
+            {warnings.map((w, i) => (
+              <Notice key={i} tone="warning" title={w.message} fix={w.fix ?? 'The recording was still processed; check the affected steps when you review the workflow.'} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {meetingReview && <MeetingIntake recording={id} onClose={() => setMeetingReview(false)} />}
+      {editing && <EditRecording original={editing} mergesNotes={s.status === 'processed'} onClose={() => setEditing(null)} onSave={saveDetails} />}
+      {confirmDelete ? (
+        <Dialog
+          title={`Delete “${s.title}”?`}
+          tone="danger"
+          onClose={() => setConfirmDelete(false)}
+          actions={
+            <>
+              <Button onClick={() => setConfirmDelete(false)} autoFocus>
+                Keep it
+              </Button>
+              <Button variant="danger" busy={busy === 'delete'} onClick={() => void remove()}>
+                Delete recording
+              </Button>
+            </>
+          }
+        >
+          <p>The video, timeline and frames in this recording’s folder are deleted. Workflows made from it stay in the library.</p>
+        </Dialog>
+      ) : null}
+    </div>
+  );
+}
+
+function EditRecording({ original, mergesNotes, onClose, onSave }: {
+  original: RecordingDetails;
+  mergesNotes: boolean;
+  onClose: () => void;
+  onSave: (fields: RecordingDetails) => Promise<void>;
+}) {
+  const [title, setTitle] = useState(original.title);
+  const [notes, setNotes] = useState(original.notes);
+  const [project, setProject] = useState(original.project);
+  const [saving, setSaving] = useState(false);
+  const { library } = useApp();
+  const projectName = library?.projects.find(p => p.slug === project)?.title ?? project;
+  const fields = { title: title.trim(), notes: notes.trim(), project };
+  const changed = !sameRecordingDetails(fields, original);
+  const save = async () => {
+    if (saving || !fields.title || !changed) return;
+    setSaving(true);
+    try { await onSave(fields); } finally { setSaving(false); }
+  };
+  return <Dialog title="Edit recording details" onClose={() => { if (!saving) onClose(); }} actions={<>
+    <Button onClick={onClose} disabled={saving}>Cancel</Button>
+    <Button variant="primary" busy={saving} disabled={!fields.title || !changed} onClick={() => void save()}>Save changes</Button>
+  </>}>
+    <div class="form">
+      <Field label="Title" htmlFor="edit-recording-title">
+        <TextInput id="edit-recording-title" value={title} onInput={setTitle} autoFocus />
+      </Field>
+      <Field label="What is this about?" htmlFor="edit-recording-notes">
+        <TextArea id="edit-recording-notes" value={notes} onInput={setNotes} />
+      </Field>
+      <Field label="Project" htmlFor="edit-recording-project">
+        <ProjectPicker id="edit-recording-project" value={project} onChange={setProject} disabled={saving} />
+      </Field>
+      {project && project !== original.project && mergesNotes && <div>
+        <p class="hint">Saving will process this recording for {projectName}. New facts will appear there for review.</p>
+        <DestinationLine />
+      </div>}
+    </div>
+  </Dialog>;
+}
+
+function BackLink() {
+  const { navigate } = useApp();
+  return (
+    <div class="crumbs">
+      <LinkButton onClick={() => navigate({ view: 'library' })}>
+        <IconChevronLeft size={14} /> Library
+      </LinkButton>
+    </div>
+  );
+}
+
+function StageRow({ st }: { st: StageProgress }) {
+  const icon =
+    st.status === 'running' ? (
+      <Spinner size={14} />
+    ) : st.status === 'done' || st.status === 'cached' ? (
+      <IconCheck size={14} />
+    ) : st.status === 'failed' ? (
+      <IconX size={14} />
+    ) : st.status === 'skipped' ? (
+      <span class="stage-dash" />
+    ) : (
+      <span class="stage-dot" />
+    );
+  return (
+    <li class={cx('stage', `is-${st.status}`)}>
+      <span class="stage-icon" aria-hidden="true">
+        {icon}
+      </span>
+      <div class="stage-main">
+        <div class="stage-line">
+          <span class="stage-name" title={STAGE_HINT[st.stage]}>
+            {STAGE_LABEL[st.stage]}
+          </span>
+          <span class="stage-meta">
+            {st.status === 'cached' ? <Badge>cached</Badge> : null}
+            {st.status === 'skipped' ? <span class="muted small">skipped</span> : null}
+            {st.status === 'running' && st.total > 1 ? (
+              <span class="small">
+                {st.done} / {st.total}
+              </span>
+            ) : null}
+            {(st.status === 'done' || st.status === 'failed') && st.seconds !== null ? <span class="muted small">{elapsed(st.seconds)}</span> : null}
+          </span>
+        </div>
+        {st.status === 'running' ? (
+          <>
+            {st.total > 1 ? <ProgressBar value={st.total ? st.done / st.total : 0} label={STAGE_LABEL[st.stage]} /> : <ProgressBar value={0} indeterminate label={STAGE_LABEL[st.stage]} />}
+            {st.message ? <div class="stage-msg">{st.message}</div> : null}
+          </>
+        ) : st.status === 'failed' && st.message ? (
+          <div class="stage-msg is-danger">{st.message}</div>
+        ) : st.status === 'pending' && st.message ? (
+          <div class="stage-msg">{st.message}</div>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+/** Elapsed time of a running job, ticking locally. */
+function RunClock({ stages }: { stages: StageProgress[] }) {
+  const [start] = useState(() => Date.now() - stages.reduce((a, s) => a + (s.seconds ?? 0), 0) * 1000);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return <>{elapsed((now - start) / 1000)}</>;
+}
+

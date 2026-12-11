@@ -1,0 +1,195 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Rahul Sharma
+ * SPDX-License-Identifier: MIT
+ */
+
+/* The recording pill. One dark surface in both themes: it floats over other apps, so it follows neither. */
+:root {
+  --bg: rgba(24, 24, 28, 0.92);
+  --line: rgba(255, 255, 255, 0.12);
+  --text: #f2f2f5;
+  --dim: #a3a3ad;
+  --hover: rgba(255, 255, 255, 0.1);
+  --rec: #ff453a;
+  --accent: #8b8cf6;
+  --warn: #ffb340;
+  font: 12.5px/1 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  color: var(--text);
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+body {
+  display: grid;
+  place-items: center;
+}
+
+.pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  padding: 0 6px 0 12px;
+  border-radius: 20px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  -webkit-app-region: drag;
+}
+
+.time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--rec);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.paused .dot {
+  background: var(--warn);
+  animation: none;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.media {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  padding-right: 6px;
+  white-space: nowrap;
+}
+
+.sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+button {
+  -webkit-app-region: no-drag;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+button:hover {
+  background: var(--hover);
+}
+
+button:active {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+button svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+button.icon {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+
+button.sound[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+button.stop {
+  background: var(--rec);
+  color: #fff;
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+button.stop:hover {
+  background: #ff5f55;
+}
+
+.flash {
+  animation: flash 420ms ease-out;
+}
+
+@keyframes flash {
+  0% {
+    background: rgba(139, 140, 246, 0.55);
+  }
+}
+
+/* The page's video position, along the bottom edge. */
+.progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: transparent;
+}
+
+.progress > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width 900ms linear;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot,
+  .flash {
+    animation: none;
+  }
+  .progress > i,
+  button {
+    transition: none;
+  }
+}

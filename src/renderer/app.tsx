@@ -1,0 +1,413 @@
+// SPDX-FileCopyrightText: 2026 Rahul Sharma
+// SPDX-License-Identifier: MIT
+
+// The app shell: sidebar, hash routing, live state from window.vl events, and toasts.
+// main.tsx renders it against the preload bridge; preview.tsx renders it against the mock API.
+import { render, type ComponentChild } from 'preact';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { LibrarySnapshot, ProcessingState, RecordingState, VLApi, VLEvents } from '../shared/api.ts';
+import { inboxTotal } from '../core/inbox.ts';
+import { BrandMark, IconAlert, IconCheckCircle, IconInfo, IconPrompter, IconUsers, IconSearch, IconMonitor, IconChevronDown, IconImport, IconLibrary, IconRecord, IconSettings, IconX } from './components/icons.tsx';
+import { SearchPalette } from './components/search-palette.tsx';
+import { Button, cx, Kbd, Spinner } from './components/ui.tsx';
+import { duration } from './format.ts';
+import { navItemOf, parseHash, routeHash, type NavItem, type Route } from '../shared/routes.ts';
+import { classifyDropped, setDropped } from './dropped.ts';
+import { AppContext, explainError, platformLabels, useApp, type AppCtx, type Problem, type Toast, type ToastInput } from './state.tsx';
+import { TeleprompterView } from './views/teleprompter.tsx';
+import { MeetingsView } from './views/meetings.tsx';
+import { ImportView } from './views/import.tsx';
+import { LibraryView } from './views/library.tsx';
+import { ProjectView } from './views/project.tsx';
+import { RecordView } from './views/record.tsx';
+import { UserGuideButton } from './views/policy-notice.tsx';
+import { RecordingView } from './views/recording.tsx';
+import { SettingsView } from './views/settings.tsx';
+import { WorkflowView } from './views/workflow.tsx';
+import { overallProgress } from './views/stages.ts';
+
+/** Maps main's 'navigate' event onto a route: id "workflow:<slug>" opens a workflow, "project:<slug>" a project, any other id a recording. */
+export function routeFromNavigate(e: VLEvents['navigate']): Route {
+  if ('route' in e) return e.route;
+  if (e.id) {
+    if (e.id.startsWith('workflow:')) return { view: 'workflow', slug: e.id.slice('workflow:'.length), tab: 'steps' };
+    if (e.id.startsWith('project:')) return { view: 'project', slug: e.id.slice('project:'.length), tab: 'knowledge' };
+    return { view: 'recording', id: e.id };
+  }
+  if (e.view === 'settings') return { view: 'settings', section: 'engines' };
+  return { view: e.view };
+}
+
+function App({ api }: { api: VLApi }) {
+  const [route, setRoute] = useState<Route>(() => parseHash(location.hash));
+  const [library, setLibrary] = useState<LibrarySnapshot | null>(null);
+  const [libraryProblem, setLibraryProblem] = useState<Problem | null>(null);
+  const [recording, setRecording] = useState<RecordingState | null>(null);
+  const [processing, setProcessing] = useState<Record<string, ProcessingState>>({});
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastId = useRef(1);
+  const mainRef = useRef<HTMLElement>(null);
+  const routeRef = useRef(route);
+  const recordingRef = useRef<RecordingState | null>(null);
+  routeRef.current = route;
+  const labels = useMemo(() => platformLabels(api.platform), [api.platform]);
+
+  const navigate = useCallback((r: Route, opts?: { replace?: boolean }) => {
+    const hash = routeHash(r);
+    if (location.hash === hash) setRoute({ ...r });
+    else if (opts?.replace) {
+      history.replaceState(null, '', hash);
+      setRoute(r);
+    } else location.hash = hash;
+  }, []);
+
+  const notify = useCallback((t: ToastInput) => {
+    const id = toastId.current++;
+    setToasts((list) => [...list.slice(-3), { ...t, id }]);
+    const dismiss = () => setToasts((list) => list.filter((x) => x.id !== id));
+    if (t.kind !== 'error') setTimeout(dismiss, t.action ? 10000 : 3500);
+    return dismiss;
+  }, []);
+
+  const attempt = useCallback(
+    async <T,>(fn: () => Promise<T>, fix: string): Promise<T | undefined> => {
+      try {
+        return await fn();
+      } catch (err) {
+        const p = explainError(err, fix);
+        notify({ kind: 'error', message: p.message, fix: p.fix });
+        return undefined;
+      }
+    },
+    [notify],
+  );
+
+  const libraryRequest = useRef(0);
+  const reloadLibrary = useCallback(async () => {
+    const request = ++libraryRequest.current;
+    try {
+      const result = await api.listLibrary();
+      if (request !== libraryRequest.current) return;
+      setLibrary(result);
+      setLibraryProblem(null);
+    } catch (err) {
+      if (request !== libraryRequest.current) return;
+      setLibraryProblem(explainError(err, 'Check that the library folder exists and is readable (Settings → Library & storage shows where it is), then press Try again.'));
+    }
+  }, [api]);
+
+  useEffect(() => {
+    const onHash = () => setRoute(parseHash(location.hash));
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  useEffect(() => {
+    const searchKey = (event: KeyboardEvent) => {
+      if ((!event.metaKey && !event.ctrlKey) || event.shiftKey || event.altKey || event.isComposing || event.key.toLowerCase() !== 'k') return;
+      event.preventDefault();
+      if (!event.repeat) setSearchOpen(true);
+    };
+    window.addEventListener('keydown', searchKey, true);
+    return () => window.removeEventListener('keydown', searchKey, true);
+  }, []);
+
+  // Live state from main.
+  useEffect(() => {
+    void reloadLibrary();
+    const refocus = () => { void reloadLibrary(); };
+    window.addEventListener('focus', refocus);
+    api.getRecordingState().then(
+      (s) => {
+        recordingRef.current = s;
+        setRecording(s);
+      },
+      () => undefined,
+    );
+    const openFinishedReview = async (p: ProcessingState) => {
+      const watching = () => routeRef.current.view === 'recording' && routeRef.current.id === p.recordingId;
+      if (p.running || !p.summary || p.error || !watching()) return;
+      const snapshot = await api.listLibrary();
+      if (!watching()) return;
+      const draft = p.workflows.find((slug) => snapshot.workflows.some((w) => w.slug === slug && w.status === 'draft'));
+      if (draft) return navigate({ view: 'workflow', slug: draft, tab: 'steps', flow: 'review' });
+      const project = snapshot.recordings.find((r) => r.id === p.recordingId)?.project;
+      const facts = snapshot.projects.find((x) => x.slug === project)?.facts;
+      if (project && facts && (facts.needsReview || facts.flagged)) navigate({ view: 'project', slug: project, tab: 'knowledge', flow: 'review' });
+    };
+    let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+    const offs = [
+      api.on('library-changed', () => {
+        if (reloadTimer) clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(() => void reloadLibrary(), 120);
+      }),
+      api.on('process-progress', (p) => {
+        setProcessing((m) => ({ ...m, [p.recordingId]: p }));
+        void openFinishedReview(p).catch(() => undefined);
+      }),
+      api.on('recording-state', (s) => {
+        const prev = recordingRef.current;
+        recordingRef.current = s;
+        setRecording(s);
+        // Stopped from the tray or a shortcut while the Record view is open: show the new recording.
+        if (prev?.active && !s.active && prev.id && routeRef.current.view === 'record') navigate({ view: 'recording', id: prev.id });
+      }),
+      api.on('navigate', (e) => navigate(routeFromNavigate(e))),
+    ];
+    return () => {
+      window.removeEventListener('focus', refocus);
+      for (const off of offs) off();
+      if (reloadTimer) clearTimeout(reloadTimer);
+    };
+  }, [api]);
+
+  // Move focus to the new page for keyboard and screen-reader users; scroll back to the top.
+  const firstRoute = useRef(true);
+  useEffect(() => {
+    const titles: Record<Route['view'], string> = { teleprompter: 'Teleprompter', meetings: 'Meeting review', library: 'Library', recording: 'Recording', workflow: 'Workflow', project: 'Project', record: 'Record', import: 'Import', settings: 'Settings' };
+    document.title = `${titles[route.view]} — Lrny`;
+    if (firstRoute.current) {
+      firstRoute.current = false;
+      return;
+    }
+    mainRef.current?.scrollTo({ top: 0 });
+    mainRef.current?.focus({ preventScroll: true });
+  }, [route.view, route.view === 'recording' ? route.id : route.view === 'workflow' || route.view === 'project' ? route.slug : '']);
+
+  // A video (and its transcript) dropped anywhere on the window goes to Import, filled in.
+  const [dropping, setDropping] = useState(false);
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => Boolean(e.dataTransfer?.types.includes('Files'));
+    let depth = 0;
+    const enter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth++;
+      setDropping(true);
+    };
+    const over = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    };
+    const leave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDropping(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDropping(false);
+      const files = [...(e.dataTransfer?.files ?? [])].map((f) => ({ name: f.name, path: api.pathForFile(f), file: f })).filter((f) => f.path);
+      const dropped = classifyDropped(files);
+      if (!dropped) return notify({ kind: 'info', message: 'Drop a video (MP4, MOV, WebM, MKV) and, if you have one, its .vtt or .srt transcript.' });
+      if (!dropped.video && dropped.transcript) dropped.file = files.find(f => f.path === dropped.transcript)?.file;
+      setDropped(dropped);
+      navigate({ view: 'import' });
+    };
+    window.addEventListener('dragenter', enter);
+    window.addEventListener('dragover', over);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragenter', enter);
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+    };
+  }, [api]);
+
+  const ctx: AppCtx = { api, route, navigate, library, libraryProblem, reloadLibrary, recording, processing, notify, attempt, labels };
+
+  let view;
+  switch (route.view) {
+    case 'library':
+      view = <LibraryView />;
+      break;
+    case 'recording':
+      view = <RecordingView key={route.id} id={route.id} noteId={route.noteId} />;
+      break;
+    case 'workflow':
+      view = <WorkflowView nodeId={route.nodeId} questionId={route.questionId} key={route.slug} slug={route.slug} tab={route.tab} flow={route.flow} scope={route.scope} />;
+      break;
+    case 'project':
+      view = <ProjectView factId={route.factId} askId={route.askId} key={route.slug} slug={route.slug} tab={route.tab} flow={route.flow} scope={route.scope} />;
+      break;
+    case 'record':
+      view = <RecordView requestedMode={route.mode} />;
+      break;
+    case 'teleprompter':
+      view = <TeleprompterView />;
+      break;
+    case 'meetings':
+      view = <MeetingsView key={route.id ?? 'meetings'} id={route.id} />;
+      break;
+    case 'import':
+      view = <ImportView />;
+      break;
+    case 'settings':
+      view = <SettingsView section={route.section} />;
+      break;
+  }
+
+  return (
+    <AppContext.Provider value={ctx}>
+      <div class={cx('app', `platform-${api.platform}`)}>
+        <Sidebar onSearch={() => setSearchOpen(true)} />
+        <main class={cx('main', route.view === 'workflow' && 'is-workspace')} ref={mainRef} tabIndex={-1}>
+          {view}
+        </main>
+        {searchOpen && <SearchPalette onClose={() => setSearchOpen(false)} />}
+        <Toasts toasts={toasts} onDismiss={(id) => setToasts((l) => l.filter((t) => t.id !== id))} />
+        {dropping ? (
+          <div class="drop-veil" aria-hidden="true">
+            <div class="drop-card">
+              <IconImport size={26} />
+              <strong>Drop to import</strong>
+              <span>A video, and its transcript if you have one. You confirm before anything is copied.</span>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </AppContext.Provider>
+  );
+}
+
+function Sidebar({ onSearch }: { onSearch: () => void }) {
+  const { api, route, navigate, recording, processing, labels, library } = useApp();
+  const active = navItemOf(route);
+  const waiting = library ? inboxTotal(library.inbox) : 0;
+  const [appearance, setAppearance] = useState(readAppearance);
+  const chooseAppearance = (choice: string) => {
+    const value = choice === 'light' || choice === 'dark' ? choice : 'system';
+    document.documentElement.dataset.appearance = value;
+    setAppearance(value);
+    try { localStorage.setItem('vl.appearance', value); } catch { /* Applies to this session. */ }
+  };
+  const running = Object.values(processing).filter((p) => p.running);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!recording?.active) return;
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [recording?.active]);
+  const elapsed = recording?.active && recording.startedAt ? (now - recording.startedAt) / 1000 : (recording?.elapsedSec ?? 0);
+  const items: { id: NavItem; label: string; icon: ComponentChild; go: Route }[] = [
+    { id: 'library', label: 'Library', icon: <IconLibrary size={17} />, go: { view: 'library' } },
+    { id: 'record', label: 'Record', icon: <IconRecord size={17} />, go: { view: 'record' } },
+    { id: 'import', label: 'Import', icon: <IconImport size={17} />, go: { view: 'import' } },
+    { id: 'meetings', label: 'Meetings', icon: <IconUsers size={17} />, go: { view: 'meetings' } },
+    { id: 'teleprompter', label: 'Teleprompter', icon: <IconPrompter size={17} />, go: { view: 'teleprompter' } },
+    { id: 'settings', label: 'Settings', icon: <IconSettings size={17} />, go: { view: 'settings', section: 'engines' } },
+  ];
+  return (
+    <nav class="sidebar" aria-label="Main">
+      <div class="sidebar-brand" role="img" aria-label="Lrny">
+        <BrandMark />
+        <span class="brand-name">Lrny</span>
+      </div>
+      <button type="button" class="search-trigger" aria-label="Search library" title={api.platform === 'darwin' ? 'Search (⌘K)' : 'Search (Ctrl+K)'} onClick={onSearch}>
+        <IconSearch size={15} /><span>Search</span><Kbd>{api.platform === 'darwin' ? '⌘K' : 'Ctrl K'}</Kbd>
+      </button>
+      <ul class="nav">
+        {items.map((it) => (
+          <li key={it.id}>
+            <a
+              href={routeHash(it.go)}
+              class={cx('nav-item', active === it.id && 'is-active')}
+              aria-current={active === it.id ? 'page' : undefined}
+              aria-label={it.id === 'library' && waiting ? 'Library, ' + waiting + ' waiting for you' : it.id === 'record' && recording?.active ? 'Record (recording)' : it.label}
+              title={it.label}
+              onClick={(e) => {
+                e.preventDefault();
+                navigate(it.go);
+              }}
+            >
+              {it.icon}
+              <span>{it.label}</span>
+              {it.id === 'library' && waiting > 0 && <span class="nav-count" aria-hidden="true">{waiting}</span>}
+              {it.id === 'record' && recording?.active ? <span class="nav-live" aria-label="Recording" /> : null}
+            </a>
+          </li>
+        ))}
+      </ul>
+      <div class="sidebar-foot">
+        {recording?.active ? (
+          <button type="button" class="side-status is-recording" onClick={() => navigate({ view: 'record' })} title={`Stop with ${labels.shortcut('R')}`}>
+            <span class="rec-dot" aria-hidden="true" />
+            <span>Recording</span>
+            <span class="side-status-time">{duration(elapsed)}</span>
+          </button>
+        ) : null}
+        {running.map((p) => {
+          return (
+            <button
+              type="button"
+              key={p.recordingId}
+              class="side-status"
+              title={`Processing “${library?.recordings.find((r) => r.id === p.recordingId)?.title ?? p.recordingId}”`}
+              onClick={() => navigate({ view: 'recording', id: p.recordingId })}
+            >
+              <Spinner size={12} />
+              <span class="side-status-name">{library?.recordings.find((r) => r.id === p.recordingId)?.title ?? 'Processing'}</span>
+              <span class="side-status-time">{`${Math.round(overallProgress(p) * 100)}%`}</span>
+            </button>
+          );
+        })}
+        <UserGuideButton sidebar />
+        <label class="appearance" title="Appearance">
+          <IconMonitor size={15} />
+          <select aria-label="Appearance" value={appearance} onChange={(e) => chooseAppearance(e.currentTarget.value)}>
+            <option value="system">System theme</option><option value="light">Light theme</option><option value="dark">Dark theme</option>
+          </select>
+          <IconChevronDown size={12} />
+        </label>
+      </div>
+    </nav>
+  );
+}
+
+function Toasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: number) => void }) {
+  return (
+    <div class="toasts" role="status" aria-live="polite">
+      {toasts.map((t) => (
+        <div key={t.id} class={cx('toast', `toast-${t.kind}`)}>
+          <span class="toast-symbol" aria-hidden="true">{t.kind === 'success' ? <IconCheckCircle size={16} /> : t.kind === 'error' ? <IconAlert size={16} /> : <IconInfo size={16} />}</span>
+          <div class="toast-body">
+            <div class="toast-message">{t.message}</div>
+            {t.fix ? <div class="toast-fix">{t.fix}</div> : null}
+          </div>
+          {t.action ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                t.action?.run();
+                onDismiss(t.id);
+              }}
+            >
+              {t.action.label}
+            </Button>
+          ) : null}
+          <Button size="sm" variant="ghost" icon={<IconX size={14} />} label="Dismiss" onClick={() => onDismiss(t.id)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function readAppearance(): 'light' | 'dark' | 'system' {
+  try {
+    const value = localStorage.getItem('vl.appearance');
+    if (value === 'light' || value === 'dark' || value === 'system') return value;
+  } catch { /* Use the default when storage is unavailable. */ }
+  return 'dark';
+}
+
+export function mountApp(root: HTMLElement, api: VLApi = window.vl) {
+  document.documentElement.dataset.appearance = readAppearance();
+  render(<App api={api} />, root);
+}

@@ -1,0 +1,52 @@
+# Dependencies, generated apps, local models and test profiles
+node_modules/
+dist/
+release/
+.tools/
+fixtures/out/
+runs/
+coverage/
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+
+# Local editor and assistant settings, prompts and machine-specific notes
+/.claude/
+/.codex/
+/.agents/
+/.idea/
+/.vscode/
+/AGENTS.md
+/CODEX_PROMPT.md
+/NEXT_SESSION_PROMPT.md
+/VisualLearner_Prompt.md
+/docs/PLAN_*.md
+/docs/POSITIONING.md
+/docs/ZOOM_FIRST_RESEARCH_PLAN.md
+/docs/ENTERPRISE_MEETINGS.md
+/docs/SKILL_FRESHNESS.md
+
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+
+# Never publish a local library or model cache from the checkout
+/recordings/
+/workflows/
+/projects/
+/.meeting-reviews/
+/models/
+/library/
+/data/
+sent.jsonl
+*.onnx
+*.safetensors

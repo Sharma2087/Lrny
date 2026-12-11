@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lrny user guide · Desktop edition</title>
+<style>
+
+@page{size:letter;margin:0}
+*{box-sizing:border-box}
+:root{--ink:#152940;--blue:#2e56a1;--dim:#52667c;--line:#d4dde8;--sea:#006c67}
+body{margin:0;font:15.6px/1.395 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:#ebeff4;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.sheet{width:816px;height:1056px;position:relative;margin:16px auto;background:white;padding:38px 54px 0;break-after:page}
+.sheet:last-child{break-after:auto}
+header,footer,.brand,.toc a,.meta{display:flex;align-items:center;justify-content:space-between}
+header,footer{font-size:14px;font-weight:500;color:var(--dim)}
+header{height:44px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.brand{gap:8px;color:var(--ink);font-size:21px;letter-spacing:-.7px;font-weight:680}
+.brand img{width:30px;height:30px}
+footer{position:absolute;bottom:32px;left:54px;right:54px;border-top:1px solid var(--line);padding-top:13px}
+footer span{font-variant-numeric:tabular-nums}
+main{padding-top:26px}
+h1,h2,h3,p,figure,ul,ol,dl,dd{margin:0}
+h1{font-size:36px;line-height:1.1;font-weight:680;letter-spacing:-1.15px;text-wrap:balance}
+h2{font-size:21px;font-weight:650;line-height:1.25;letter-spacing:-.42px;margin:22px 0 7px}
+h3,dt{font-size:16px;line-height:1.35;font-weight:660}
+a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+a:has(img),footer a,.toc a{text-decoration:none}
+p,dd{color:#30455e;text-wrap:pretty}
+b,strong{color:var(--ink);font-weight:650}
+.route,.eyebrow,.toc h2{font-size:13px;color:var(--blue);font-weight:650;letter-spacing:1.25px;text-transform:uppercase}
+.route{margin-bottom:10px}
+.lead{font-size:18px;line-height:1.41;letter-spacing:-.16px;margin-top:12px;color:#3d536d}
+figure{margin:19px auto 0;break-inside:avoid}
+figure img{width:100%;display:block;object-fit:contain;object-position:top center;max-height:var(--limit);border-radius:7px}
+figure .frame{background:#f2f5f9;width:fit-content;max-width:100%;margin:0 auto;border:1px solid var(--line);border-radius:8px}
+figure img{width:auto;max-width:100%}
+figcaption{color:var(--dim);font-size:14px;line-height:1.35;margin:8px 0 0;text-align:center}
+.steps{list-style:none;counter-reset:step;padding:0;margin-top:19px}
+.steps li{position:relative;padding-left:39px;counter-increment:step;min-height:26px;break-inside:avoid}
+.steps li+li{margin-top:13px}
+.steps li:before{content:counter(step);font-size:14px;font-weight:650;background:#e9f0fe;color:#234d98;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;position:absolute;top:-1px;left:0}
+aside{font-size:15.5px;line-height:1.42;background:#edf6f5;border-left:3px solid #138079;margin-top:19px;padding:11px 16px;color:#184b4a}
+aside b{color:#095f59}
+aside.warn{background:#fff5e4;border-color:#b5711a;color:#644117}
+aside.warn b{color:#79460e}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:27px;margin-top:20px}
+.cols h2{margin-top:0;font-size:19px}
+.cols p{font-size:15.5px}
+dl{margin:18px 0 0}
+dl>div{display:grid;grid-template-columns:156px 1fr;gap:18px;border-top:1px solid var(--line);padding:12px 0}
+dl>div:last-child{padding-bottom:0}
+dt{color:#163665}
+code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
+.toc{display:grid;grid-template-columns:1fr 1fr;gap:35px;margin:6px 0 18px}.toc section{break-inside:avoid}.toc h2{padding-top:8px}.toc a{gap:12px;min-height:38px}.toc a span{margin-left:auto}
+.toc h2{margin:17px 0 4px;color:var(--sea);font-size:12px}
+.toc a{border-bottom:1px solid #dfe6f0;padding:4px 0;font-weight:550;line-height:1.36;color:var(--ink)}
+.toc a span{font-size:14px;font-variant-numeric:tabular-nums;color:var(--blue);font-weight:650}
+.cover header{border:0;height:58px;padding-bottom:0}
+.cover .brand{font-size:34px;gap:12px;letter-spacing:-1.3px}
+.cover .brand img{width:49px;height:49px}
+.cover h1{font-size:48px;line-height:1.05;letter-spacing:-1.8px;max-width:700px}
+.cover .lead{font-size:20px;line-height:1.38}
+.cover main{padding-top:25px}
+.cover figure{margin-top:25px}
+.cover .cols h2{color:var(--blue)}
+.tight .steps li+li{margin-top:10px}
+.tight main{padding-top:20px}
+.tight figure,.tight .steps,.tight aside{margin-top:15px}
+.tight dl>div{padding:9px 0}
+.tight .lead{font-size:17px;line-height:1.37}
+.tight .cols{margin-top:15px}
+@media print{.sheet{margin:0}body{background:white}}
+</style>
+</head>
+<body>
+<article class="sheet cover" id="start">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>User guide · Desktop edition</span></header>
+<main>
+
+<h1>Turn a demonstration into an agent skill</h1>
+<p class="lead">Lrny turns a recording into a visual workflow you can check, edit and teach to an agent. Keep the reasons behind each decision in a project your team can use again.</p>
+<figure style="--limit:446px"><div class="frame"><img src="images/map.png" alt="A failed build in BuildBoard. Select a step to see the instruction and its place in the workflow."></div><figcaption>A failed build in BuildBoard. Select a step to see the instruction and its place in the workflow.</figcaption></figure><div class="cols"><div><h2>Teach a repeatable task</h2><p>Record a demo, trace a decision and check the evidence. Approve a skill for the agent you use in that project. <a href="#create">Start a skill</a></p></div><div><h2>Keep the reasoning</h2><p>Pick a speaker’s explanation, resolve the open question and save the decision for future troubleshooting. <a href="#meeting">Review a meeting</a></p></div></div>
+</main>
+<footer><a href="#contents">Contents</a><span>December 2026 &nbsp; · &nbsp; Illustrations use sample data &nbsp; &nbsp; 01 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="contents">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Start here</span></header>
+<main>
+<p class="route">Desktop guide  /  December 2026</p>
+<h1>Find your starting point</h1>
+<p class="lead">New to Lrny? Read the first three topics before using a company recording. Select a topic to jump to its instructions.</p>
+<nav class="toc" aria-label="Contents"><div><h2>Start here</h2><a href="#create">Create your first skill<span>03</span></a>
+<h2>Settings</h2><a href="#privacy">Choose where your data goes<span>04</span></a>
+<a href="#engines">Set up the two model roles<span>05</span></a>
+<a href="#speech">Transcribe speech on this computer<span>06</span></a>
+<a href="#speakers">Separate voices in a recording<span>07</span></a>
+<h2>Capture</h2><a href="#record">Record a demonstration<span>08</span></a>
+<a href="#import">Use a saved video or playback link<span>09</span></a>
+<a href="#reader">Keep your script near the camera<span>10</span></a>
+<h2>Workflow skills</h2><a href="#trace">Try both sides of a decision<span>11</span></a>
+<a href="#review">Check the evidence before approval<span>12</span></a>
+<a href="#access">Find the access an agent needs<span>13</span></a>
+<a href="#preview">Read what the agent will receive<span>14</span></a>
+</div><div><h2>Meeting reviews</h2><a href="#meeting">Find the useful part of a meeting<span>15</span></a>
+<a href="#handoff">Turn one passage into a procedure<span>16</span></a>
+<h2>Project knowledge</h2><a href="#facts">Resolve conflicting instructions<span>17</span></a>
+<a href="#ask">Diagnose a problem with Ask<span>18</span></a>
+<h2>Agent access</h2><a href="#folders">Connect a project to a code folder<span>19</span></a>
+<a href="#personal">Choose personal installs or live search<span>20</span></a>
+<a href="#export">Share a file with a hosted project<span>21</span></a>
+<h2>Reference</h2><a href="#storage">Find files and tune processing<span>22</span></a>
+<a href="#policy">Check workplace and account rules<span>23</span></a>
+<a href="#help">When something gets in the way<span>24</span></a></div></nav><aside><b>Try the build example.</b> Follow pages 8, 11 and 12 to record a decision, test both branches and check the evidence. For a transcript-only example, start on page 15.</aside>
+</main>
+<footer><a href="#start">About Lrny</a><span>Illustrations use sample data &nbsp; &nbsp; 02 / 24</span></footer>
+</article>
+
+<article class="sheet " id="create">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Start here</span></header>
+<main>
+<p class="route">Library  /  Create skill</p>
+<h1>Create your first skill</h1>
+<p class="lead">Try a short demonstration with sample data. Show a failed job, explain what the error means and describe what you would do if the cause were different.</p>
+<figure style="--limit:395px"><div class="frame"><img src="images/create.png" alt="The fourth choice appears when your library already contains a recording."></div><figcaption>The fourth choice appears when your library already contains a recording.</figcaption></figure><ol class="steps">
+<li><p><b>Choose Create skill in Library.</b> Pick a live demonstration, a saved video, a playback link or an existing recording. Check the <a href="#privacy">processing destination</a> first.</p></li>
+<li><p><b>Name the task and select a project.</b> For this example, use “Triage a failed build” and create “Build reliability” under <b>New project…</b>. Name the decision as you demonstrate it.</p></li>
+<li><p><b>Open the recording after processing.</b> Choose the draft workflow for the task you want. A recording can yield several workflows. Each has its own skill preview.</p></li>
+</ol><aside><b>What to expect.</b> A draft stays in Lrny. <a href="#trace">Trace a path</a> to try the logic, then <a href="#review">review and approve</a> the instructions before sharing them.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 03 / 24</span></footer>
+</article>
+
+<article class="sheet " id="privacy">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Settings</span></header>
+<main>
+<p class="route">Settings  /  Privacy &amp; data</p>
+<h1>Choose where your data goes</h1>
+<p class="lead">Check the destination before importing, recording or asking a project a question. Your organization may restrict which models can receive the material.</p>
+<figure style="--limit:234px"><div class="frame"><img src="images/privacy.png" alt="This warning appears when local processing is on and the selected engines still point to a provider."></div><figcaption>This warning appears when local processing is on and the selected engines still point to a provider.</figcaption></figure><ol class="steps">
+<li><p><b>Enable Keep everything on this computer</b> for local processing. A warning means Lrny has blocked processing. Choose <b>Open Engines</b> and set both roles to local models.</p></li>
+<li><p><b>Check the server itself.</b> A loopback address connects to your computer. Make sure its model runs there and that the server does not forward requests. Use a downloaded <a href="#speech">speech model</a>.</p></li>
+<li><p><b>Inspect one test recording.</b> Open <b>Sent to engines</b> to see recorded requests and destinations. The library also keeps this log in <code>sent.jsonl</code>.</p></li>
+</ol><dl>
+<div><dt>Cloud processing</dt><dd>If authorized, turn local-only off and check the destination shown for each role. Selected screenshots and transcript material can leave this computer.</dd></div>
+<div><dt>Separate activity</dt><dd>Downloads and links you open use the network. Files you share and tools in a receiving agent are governed by that destination.</dd></div>
+</dl><aside class="warn"><b>Before recording.</b> Hide secrets, private messages and unrelated windows. Masking cannot guarantee that every sensitive detail in a screenshot will be removed.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 04 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="engines">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Settings</span></header>
+<main>
+<p class="route">Settings  /  Engines</p>
+<h1>Set up the two model roles</h1>
+<p class="lead">Use a vision model to read the screen and a reasoning model to write the workflow. The same model can do both if it supports images and text.</p>
+<figure style="--limit:430px"><div class="frame"><img src="images/engines.png" alt="Both roles use one local server here. Replace the example model names with IDs your server offers."></div><figcaption>Both roles use one local server here. Replace the example model names with IDs your server offers.</figcaption></figure><ol class="steps">
+<li><p><b>Start your model server.</b> Under each role, choose <b>Custom endpoint (OpenAI-compatible)</b>. Enter a model ID and its base URL, such as <code>http://localhost:1234/v1</code> for LM Studio or <code>http://localhost:11434/v1</code> for Ollama.</p></li>
+<li><p><b>Check both destination labels.</b> For a company endpoint, use its approved HTTPS address. Save a required key under <b>Connections</b> for that server. A blank URL selects OpenAI.</p></li>
+<li><p><b>Choose Test call for each role.</b> This checks connectivity without sending recordings. Use a short sample to check image reading and workflow quality.</p></li>
+</ol><aside><b>Using an existing agent?</b> Read the <a href="#policy">account guidance</a>. You can give the skill to a different agent later.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 05 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="speech">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Settings</span></header>
+<main>
+<p class="route">Settings  /  Recording</p>
+<h1>Transcribe speech on this computer</h1>
+<p class="lead">An imported VTT or SRT takes priority. For recordings without captions, install a speech model before processing so the draft includes what people said.</p>
+<figure style="--limit:345px"><div class="frame"><img src="images/speech-ready.png" alt="Nano is in use. Downloading a second model leaves your current selection in place."></div><figcaption>Nano is in use. Downloading a second model leaves your current selection in place.</figcaption></figure><ol class="steps">
+<li><p>Under <b>Speech to text</b>, choose <b>Download</b>. The first download includes voice detection. Use <b>Cancel</b> and resume later if needed. Select <b>Use model</b> unless it already says <b>In use</b>.</p></li>
+<li><p>Try <b>Parakeet v3</b> for its European language coverage, <b>Transcribe 2 Nano</b> for a compact installation or <b>Transcribe 2</b> for the larger model. Compare a short sample that includes team names and technical terms.</p></li>
+</ol><h2>Already running a speech model?</h2><p>Outside local-only mode, open <b>Custom speech server</b>. Install <b>Voice detection</b>, enter a loopback HTTP URL with a port, such as <code>http://127.0.0.1:8080/v1</code>, and a model ID. Choose <b>Use this server</b>. It must support the OpenAI-compatible audio transcription route without a key.</p><aside class="warn"><b>Raw audio.</b> A custom server receives unmasked speech and could forward it. Local-only mode blocks this option. For multiple voices, set up <a href="#speakers">speaker labels</a>.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 06 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="speakers">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Settings</span></header>
+<main>
+<p class="route">Settings  /  Recording  /  Speaker labels</p>
+<h1>Separate voices in a recording</h1>
+<p class="lead">Use this when several people share one audio track. For a team handover, it helps you find the person who explained an exception and check the words they used.</p>
+<figure style="--limit:234px"><div class="frame"><img src="images/speakers.png" alt="With a separate microphone, count only the voices on the shared channel."></div><figcaption>With a separate microphone, count only the voices on the shared channel.</figcaption></figure><ol class="steps">
+<li><p>Under <b>Speaker labels</b>, download <b>Separate speakers</b>, then turn it on. This model groups speech on this computer. It saves no voice profiles.</p></li>
+<li><p>Leave <b>Voices in the shared audio</b> on automatic detection, or choose a known count from two to eight. If your microphone is separate and three colleagues spoke, choose three.</p></li>
+<li><p>Process the recording again if you changed this setting after transcription. Open <b>Speakers</b> to filter by label and check the cited time against the audio.</p></li>
+</ol><dl>
+<div><dt>Named captions</dt><dd>Imported captions keep their labels. A name comes from the file. Verify that the label matches the person who spoke.</dd></div>
+<div><dt>Voice groups</dt><dd>A group such as “Speaker 2” is an estimate within that recording. Overlap and short interjections can lead to mistakes.</dd></div>
+<div><dt>Audio sources</dt><dd>A microphone and a meeting channel indicate different sources. Several people may share the meeting channel.</dd></div>
+</dl><aside><b>Long meetings.</b> Separation supports audio up to two hours. For a longer file or a failed separation, look for a warning and check the channel-based transcript.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 07 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="record">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Capture</span></header>
+<main>
+<p class="route">Record  /  Screen or window</p>
+<h1>Record a demonstration</h1>
+<p class="lead">Select the smallest window that shows the task. Use a display only when the demonstration needs more than one app. Close unrelated windows and hide credentials.</p>
+<figure style="--limit:395px"><div class="frame"><img src="images/record.png" alt="Choosing System audio adds a consent check before you can start."></div><figcaption>Choosing System audio adds a consent check before you can start.</figcaption></figure><ol class="steps">
+<li><p><b>Choose the source.</b> Select a window thumbnail and verify its name beside <b>Start recording</b>. Under <b>Add details</b>, enter a task title, context and project.</p></li>
+<li><p><b>Open Capture options.</b> Use <b>Microphone</b> for narration and <b>System audio</b> for other participants. Obtain permission from everyone before confirming consent. Check the engine destination.</p></li>
+<li><p><b>Choose Start recording.</b> Show the action, why you chose it and the result you expect. Place a marker at a decision. Choose <b>Stop recording</b> and open the recording in Library to follow processing.</p></li>
+</ol><aside><b>Capture defaults.</b> Set defaults under <b>Settings → Recording</b>. Click tracking can save app names, shortcuts and character counts. Field text is optional. Even with it off, video can show what you type.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 08 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="import">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Capture</span></header>
+<main>
+<p class="route">Import  /  Record → Link</p>
+<h1>Use a saved video or playback link</h1>
+<p class="lead">Have only a transcript? Go straight to <a href="#meeting">Meeting reviews</a>.</p>
+<figure style="--limit:427px"><div class="frame"><img src="images/import.png" alt="A paired video and transcript, with the task and destination project filled in."></div><figcaption>A paired video and transcript, with the task and destination project filled in.</figcaption></figure><ol class="steps">
+<li><p><b>Import → Choose a video…</b> Select an MP4, MOV, WebM or MKV. Choose <b>Add a transcript…</b> for matching VTT or SRT captions. Check the timing if the video was trimmed.</p></li>
+<li><p>Enter a title and describe the task to find. Choose a project, verify the engine destination, confirm permission and select <b>Import and process</b>. The recording page shows progress and warnings.</p></li>
+</ol><h2>When you have a link</h2><p>Choose <b>Record → Link</b>, paste the authorized playback URL and choose <b>Open</b>. Sign in inside the player if needed. Confirm permission, choose <b>Start recording</b> and play the video. Switch between <b>Silent</b> and <b>Listen</b> to control monitoring. Stop a live stream manually. This captures playback and does not send a bot to join a meeting.</p>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 09 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="reader">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Capture</span></header>
+<main>
+<p class="route">Teleprompter  /  Reading controls</p>
+<h1>Keep your script near the camera</h1>
+<p class="lead">Use the reader on its own, while presenting or during a demonstration. A blank line divides the script into sections you can advance as the audience follows along.</p>
+<figure style="--limit:300px"><div class="frame"><img src="images/prompter.png" alt="Automatic pacing reveals a speed control. The section count follows the blank lines in the script."></div><figcaption>Automatic pacing reveals a speed control. The section count follows the blank lines in the script.</figcaption></figure><ol class="steps">
+<li><p>Choose <b>Below camera</b> to place the black reader at the top of the built-in display, or <b>On the desktop</b> to drag and resize it. Lrny remembers the desktop position and size.</p></li>
+<li><p>For <b>Advance by section</b>, choose <b>Open reader</b> and click the words or press →. Press ← to go back. For <b>Automatic pacing</b>, set words per minute, open the reader and press <b>Play</b>. Pause when someone asks a question.</p></li>
+</ol><figure style="--limit:145px"><div class="frame"><img src="images/reader.png" alt="The desktop reader in manual mode. Press Esc to close it."></div><figcaption>The desktop reader in manual mode. Press Esc to close it.</figcaption></figure><aside><b>While sharing.</b> Share a single presentation window. To advance from another app, enable ⌘ Option → on Mac or Ctrl + Alt + → on Windows. Save a copy of your script before closing Lrny.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 10 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="trace">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Workflow skills</span></header>
+<main>
+<p class="route">Workflow map  /  Trace path</p>
+<h1>Try both sides of a decision</h1>
+<p class="lead">In this example, a memory failure and a timeout require different responses. Trace the two paths to catch a wrong turn before an agent learns the procedure.</p>
+<figure style="--limit:458px"><div class="frame"><img src="images/trace.png" alt="The decision has two outcomes. The walkthrough shows source evidence and access for the active step."></div><figcaption>The decision has two outcomes. The walkthrough shows source evidence and access for the active step.</figcaption></figure><ol class="steps">
+<li><p>Open the draft workflow and choose <b>Trace path</b>. Use <b>Next</b> or → to reach the decision. Choose <b>Timed out</b> and check that the path leads to the Tests tab.</p></li>
+<li><p>Go back with ← and choose <b>OOMKilled</b>. This branch should lead to Settings. Select a branch on the map or in the walkthrough. Drag to pan and click the zoom percentage to reset.</p></li>
+<li><p>Choose <b>Inspect step</b> to check the selected instruction or press Esc to exit. A dashed outline flags low confidence. Review the recording before accepting that step.</p></li>
+</ol><aside><b>Safe to explore.</b> Tracing never runs a tool, edits a service or marks a step reviewed.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 11 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="review">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Workflow skills</span></header>
+<main>
+<p class="route">Workflow  /  Review workflow</p>
+<h1>Check the evidence before approval</h1>
+<p class="lead">Read the instruction and the evidence side by side. Confirm the right account, action, expected result and any point where the agent must ask before continuing.</p>
+<figure style="--limit:340px"><div class="frame"><img src="images/review.png" alt="Compare the proposed action with the evidence before approving."></div><figcaption>Compare the proposed action with the evidence before approving.</figcaption></figure><ol class="steps">
+<li><p>Choose <b>Review workflow</b>. Start with flagged steps. Compare each proposed action with its screenshot, quote or timestamp.</p></li>
+<li><p>Choose <b>Edit step</b> to correct the wording, changing inputs or access. Select <b>Approve step</b> when satisfied or <b>Skip</b> to return later.</p></li>
+<li><p>Finish the remaining cards. At the final check, read the change summary and destinations, then choose <b>Approve workflow</b>. Linked project folders and configured personal installs can update when you approve.</p></li>
+</ol><div class="cols"><div><h2>Pausing a review</h2><p>Press Esc to leave. Reopen to finish. Editing a checked step returns it to review.</p></div><div><h2>Keyboard safety</h2><p>Use a click or the letter shortcut shown on the current card. Enter and Space do not commit an approval in the card review.</p></div></div><aside><b>Scope of approval.</b> Approving instructions does not authorize changes or messages.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 12 / 24</span></footer>
+</article>
+
+<article class="sheet " id="access">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Workflow skills</span></header>
+<main>
+<p class="route">Workflow  /  Automation  /  Required access</p>
+<h1>Find the access an agent needs</h1>
+<p class="lead">A person can move from a build log to a team chat with one click. An agent needs a separate way to reach each service and permission for each operation.</p>
+<figure style="--limit:284px"><div class="frame"><img src="images/access.png" alt="Expand a service and select a linked step to inspect why it needs access."></div><figcaption>Expand a service and select a linked step to inspect why it needs access.</figcaption></figure><ol class="steps">
+<li><p>Open <b>Automation → Required access</b>. Expand each service. Check the operation, component and account or environment. A recorded site or app is a clue about the service.</p></li>
+<li><p>Open the linked step. Correct the service or tool if needed. Keep unknowns explicit. Use short names and never paste tokens, passwords or private URLs into access fields.</p></li>
+<li><p>Ask the agent to compare the chosen path with its available tools. A compatible MCP client can call <code>check_workflow_access</code> with tool metadata. Lrny cannot inspect every agent session or grant access.</p></li>
+</ol><h2>A useful first request</h2><p>“Use the failed-build skill for this run. Tell me what you can read now, which tools are missing and which steps would change anything. Show the diagnosis first. Wait for my confirmation before making changes or posting a reply.”</p><aside><b>Example gap.</b> If the agent can read logs but cannot post to chat, ask for a draft reply. Decide separately whether it should get permission to post.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 13 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="preview">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Workflow skills</span></header>
+<main>
+<p class="route">Workflow  /  Preview skill</p>
+<h1>Read what the agent will receive</h1>
+<p class="lead">Check whether an agent could recognize the task, request missing inputs and choose the right path without seeing the original demonstration.</p>
+<figure style="--limit:447px"><div class="frame"><img src="images/preview.png" alt="Overview shows the intended use, expected inputs and how much of this draft has been reviewed."></div><figcaption>Overview shows the intended use, expected inputs and how much of this draft has been reviewed.</figcaption></figure><ol class="steps">
+<li><p>Choose <b>Preview skill</b> and read <b>Overview</b>. Check that the trigger is specific and that inputs match the values that change each time.</p></li>
+<li><p>Choose <b>SKILL.md</b> to read the saved instructions. Use <b>View files</b> for supporting material. Look for sensitive details in step text, examples and references.</p></li>
+<li><p>If this is a draft, choose <b>Review workflow</b>. Once approved, choose <b>Add skill to</b> on the workflow for a personal installation, or <b>Project agents</b> for a linked project.</p></li>
+</ol><aside><b>Choose a scope.</b> Use a <a href="#folders">linked code folder</a> when the skill belongs to one project. Use a <a href="#export">reviewed project file</a> for a hosted project.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 14 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="meeting">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Meeting reviews</span></header>
+<main>
+<p class="route">Meetings  /  Import transcript</p>
+<h1>Find the useful part of a meeting</h1>
+<p class="lead">Alex explains when a return needs an exception review. Save those few seconds of an hour-long meeting with the instruction. Keep the rest in the private review.</p>
+<figure style="--limit:259px"><div class="frame"><img src="images/meeting.png" alt="Choose a speaker to filter the transcript. Alex has two passages in this example."></div><figcaption>Choose a speaker to filter the transcript. Alex has two passages in this example.</figcaption></figure><ol class="steps">
+<li><p>Choose <b>Import transcript</b>. Confirm permission, choose whether to keep speaker labels and pick a VTT or SRT. For a processed video, choose <b>Review meeting</b>.</p></li>
+<li><p>Choose a label under <b>Speakers</b>, then <b>Use passage</b> beside the relevant timestamp. Use <b>Show context</b> in the editor to check the surrounding conversation. Only include evidence you mean to cite.</p></li>
+<li><p>To look for more outcomes, choose <b>Find with model…</b> and check the displayed destination before proceeding. Check <b>Transcript and model activity</b> for logged requests.</p></li>
+</ol><dl>
+<div><dt>Manual review</dt><dd>Choose a passage and draft the outcome offline.</dd></div>
+<div><dt>Model-assisted</dt><dd>Requires a supported OpenAI-compatible reasoning endpoint. Analysis can send transcript passages to that endpoint and returns suggestions for review.</dd></div>
+</dl><aside class="warn"><b>Speaker privacy.</b> Leaving labels off removes the labels from the review. The spoken words may still contain names or other identifiers.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 15 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="handoff">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Meeting reviews</span></header>
+<main>
+<p class="route">Meeting review  /  Review next outcome</p>
+<h1>Turn one passage into a procedure</h1>
+<p class="lead">“If the references differ, stop.” Keep this exception with the returns procedure. Send a separate policy decision to the project that owns it.</p>
+<figure style="--limit:415px"><div class="frame"><img src="images/outcome.png" alt="The reviewer adds a stop condition and selects Returns operations as the destination."></div><figcaption>The reviewer adds a stop condition and selects Returns operations as the destination.</figcaption></figure><ol class="steps">
+<li><p>Select <b>Review next outcome</b> or open a suggestion. Check the title, steps and cited words. Choose <b>Edit wording and decisions</b> to correct a procedure and include both branches.</p></li>
+<li><p>Answer the open question or state who must decide before work continues. Use <b>Save private draft</b> to pause. Choose the <b>Destination project</b> and then <b>Preview handoff</b>.</p></li>
+<li><p>Read the proposed file, including any names and quotations. Verify the project and choose <b>Approve and save</b>. Find the approved result in that project’s <b>Knowledge</b> and <b>Agents</b> tabs.</p></li>
+</ol><div class="cols"><div><h2>Choose the right output</h2><p>Use <b>Procedure</b> for repeatable steps and <b>Project knowledge</b> for a rule or decision. A <b>One-time action</b> stays in the meeting.</p></div><div><h2>Plan automation separately</h2><p>An <b>Automation proposal</b> records a design for review. It does not connect to services or run the procedure. Review its access needs first.</p></div></div>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 16 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="facts">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Project knowledge</span></header>
+<main>
+<p class="route">Project  /  Knowledge</p>
+<h1>Resolve conflicting instructions</h1>
+<p class="lead">One recording says a test suite fits in 2 GB. A newer demonstration says it needs about 3.5 GB. Check the environment and dates before changing what your agent knows.</p>
+<figure style="--limit:411px"><div class="frame"><img src="images/fact.png" alt="Review facts puts conflicting accounts and the evidence behind them together."></div><figcaption>Review facts puts conflicting accounts and the evidence behind them together.</figcaption></figure><ol class="steps">
+<li><p>Open <b>Library → Projects</b>, select the project and choose <b>Review facts</b>. Start with flagged items. Compare dates, sources and the exact component each statement describes.</p></li>
+<li><p>Choose <b>Keep this</b> or <b>Keep the other</b> if only one is correct. If both are true in different environments, choose <b>Keep both</b> and edit each fact to identify its scope. Use <b>Skip</b> if you need an owner’s answer.</p></li>
+<li><p>Check the resulting wording in <b>Knowledge</b>. Approve any remaining draft you verified. Use the filters to see which facts are approved and which still need work.</p></li>
+</ol><aside><b>What agents can see.</b> An existing approved fact can remain available during a disagreement. Resolve a risky conflict before relying on an agent to act on that rule.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 17 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="ask">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Project knowledge</span></header>
+<main>
+<p class="route">Project  /  Ask</p>
+<h1>Diagnose a problem with Ask</h1>
+<p class="lead">Ask a narrow question. “Who decides whether a flaky test gets quarantined?” is easier to verify than a request to explain the whole build system.</p>
+<figure style="--limit:404px"><div class="frame"><img src="images/ask.png" alt="The project supports a troubleshooting step but lacks an owner for the decision. The answer flags the gap."></div><figcaption>The project supports a troubleshooting step but lacks an owner for the decision. The answer flags the gap.</figcaption></figure><ol class="steps">
+<li><p>Open <b>Ask</b> in the relevant project. Check the destination beside the Ask button. Your question and matching project material go to the selected engine when you choose <b>Ask</b>.</p></li>
+<li><p>Read the cited evidence, confidence and assumptions. Open a source to check the wording. Treat <b>A guess</b> and <b>Not covered by this project</b> as reasons to pause.</p></li>
+<li><p>If you know the missing rule, enter one precise sentence with its scope. Choose <b>Add what I know</b> only when it is ready to share. This saves approved project knowledge under your name.</p></li>
+</ol><aside><b>Find existing material without a model call.</b> Choose <b>Search</b> or press ⌘K on Mac or Ctrl+K on Windows. Search for a step, fact, recording or question. Use the arrows and Enter to open a result.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 18 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="folders">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Agent access</span></header>
+<main>
+<p class="route">Project  /  Agents  /  Code folders</p>
+<h1>Connect a project to a code folder</h1>
+<p class="lead">If your team uses Claude Code, Codex or Cursor in the same workspace, link that folder once. Approved workflows and project knowledge can then follow the project.</p>
+<figure style="--limit:310px"><div class="frame"><img src="images/project.png" alt="A linked folder shows its last sync, selected agent folders and items that were skipped."></div><figcaption>A linked folder shows its last sync, selected agent folders and items that were skipped.</figcaption></figure><ol class="steps">
+<li><p>Open <b>Library → Projects</b>, select the project, then choose <b>Agents → Add a folder…</b>. Pick the exact workspace you open in your agent. Check who can read or sync that folder.</p></li>
+<li><p>Check the targets. Claude Code uses <code>.claude/skills</code>. Codex and Cursor use <code>.agents/skills</code>. Decide whether to list skills in <code>AGENTS.md</code> and <code>CLAUDE.md</code>. Leave evidence off unless everyone with access may see it.</p></li>
+<li><p>Choose <b>Sync now</b>. Inspect skipped items as well as the status. Use <b>Copy starter prompt</b> and paste it into a new agent chat in that workspace. Ask the agent to list its sources and missing access before taking action.</p></li>
+</ol><h2>For an approved meeting outcome</h2><p>In the project’s <b>Agents</b> tab, find the handoff and choose <b>Choose destination</b>. Review the file and the enabled workspace target, then copy it. Use its starter prompt to point your agent to that exact skill.</p><aside class="warn"><b>Before enabling evidence.</b> Workflow evidence can include cited screenshots, a timeline and a transcript covering the full recording. A receiving agent may send these files to its provider.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 19 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="personal">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Agent access</span></header>
+<main>
+<p class="route">Settings  /  Agents &amp; integrations</p>
+<h1>Choose personal installs or live search</h1>
+<p class="lead">Use personal installs for skills you reuse across projects. Use the project’s linked folder for narrower access. The model used to create the skill is independent of these choices.</p>
+<figure style="--limit:256px"><div class="frame"><img src="images/integrations.png" alt="Automatic installation is optional. Check each target before approving another workflow."></div><figcaption>Automatic installation is optional. Check each target before approving another workflow.</figcaption></figure><dl>
+<div><dt>One skill</dt><dd>Open an approved workflow. Under <b>Add skill to</b>, choose the agent. A check indicates an installed copy. Select the installed target again to remove Lrny’s copy.</dd></div>
+<div><dt>Future approvals</dt><dd>Under <b>Add approved workflows automatically</b>, enable only your intended targets. Approved changes refresh managed copies. Leave the legacy Codex folder off unless your setup uses it.</dd></div>
+<div><dt>Reviewer name</dt><dd>Check <b>Answers are saved under your name</b>. If you leave it empty, Lrny uses the computer’s user name.</dd></div>
+</dl><h2>Live access through MCP</h2><p>Under <b>Let agents search the whole library</b>, follow the setup instructions for your authorized client. In a fresh chat, ask for an approved workflow by title and verify its first step against the source.</p><aside class="warn"><b>Broader access.</b> The MCP connection can serve approved material across the library, including step screenshots. Use a linked folder or a project file if the agent should see only one project.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 20 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="export">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Agent access</span></header>
+<main>
+<p class="route">Project  /  Agents  /  Project files and connectors</p>
+<h1>Share a file with a hosted project</h1>
+<p class="lead">Use one reviewed Markdown file for a ChatGPT or Claude project. Lrny saves the file locally. You decide whether and where to upload it.</p>
+<figure style="--limit:278px"><div class="frame"><img src="images/export-small.png" alt="Source details and task owners are separate choices. Expand File preview before saving."></div><figcaption>Source details and task owners are separate choices. Expand File preview before saving.</figcaption></figure><ol class="steps">
+<li><p>Under <b>ChatGPT and Claude Projects</b>, choose <b>Preview file…</b> and select <b>Use in</b>. Start with both optional disclosure boxes off.</p></li>
+<li><p>Expand <b>File preview</b>. Check the approved facts, workflows, decision graphs and meeting handoffs. Check for omissions and any personal details already written into instructions. Choose <b>Save file…</b>.</p></li>
+<li><p>Add the file to the approved destination. Use <b>Copy starter prompt</b> in your next chat. After a change, replace the old upload so the agent sees the current instructions.</p></li>
+</ol><dl>
+<div><dt>ChatGPT project</dt><dd>Add the saved file to the project’s sources. For a local-folder workflow, grant access only to the intended folder.</dd></div>
+<div><dt>Claude project</dt><dd>Add the file to project knowledge or the project library. Check the members and sharing rules before uploading.</dd></div>
+</dl><aside><b>Check the result.</b> Ask “Which document supports this decision, and what is still unknown?” Verify the cited wording before delegating a task.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 21 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="storage">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Reference</span></header>
+<main>
+<p class="route">Settings  /  Library &amp; storage  /  Advanced</p>
+<h1>Find files and tune processing</h1>
+<p class="lead">Use the path shown in your own settings. The default library may still be named VisualLearner. Existing libraries do not have to be renamed.</p>
+<figure style="--limit:290px"><div class="frame"><img src="images/storage.png" alt="Reveal in Finder opens the configured library. Your path may differ."></div><figcaption>Reveal in Finder opens the configured library. Your path may differ.</figcaption></figure><dl>
+<div><dt>Recordings</dt><dd>Video, screenshots, transcript, notes and the engine request log.</dd></div>
+<div><dt>Workflows</dt><dd>Steps, screenshots and skill files for each workflow.</dd></div>
+<div><dt>Projects</dt><dd>Project facts, history, knowledge and approved handoffs. Private meeting reviews are stored separately inside the library.</dd></div>
+</dl><figure style="--limit:135px"><div class="frame"><img src="images/advanced.png" alt="Advanced controls how many screenshots the perception engine can read per recording."></div><figcaption>Advanced controls how many screenshots the perception engine can read per recording.</figcaption></figure><aside><b>If a brief action is missing.</b> Check the source video first. In <b>Advanced</b>, raise the key frame limit only if needed, then process the recording again. More frames can increase processing time and material sent to a chosen provider.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 22 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="policy">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Reference</span></header>
+<main>
+<p class="route">Settings  /  Policy notice</p>
+<h1>Check workplace and account rules</h1>
+<p class="lead">Use the dated notice in the app as a starting point. Confirm the current terms, approved accounts, recording permissions and retention rules with your organization.</p>
+<figure style="--limit:300px"><div class="frame"><img src="images/policy.png" alt="The notice links to provider documentation. Those links open outside the offline guide."></div><figcaption>The notice links to provider documentation. Those links open outside the offline guide.</figcaption></figure><dl>
+<div><dt>Claude Code</dt><dd>For processing, Lrny supports the Anthropic API with your own key or the Claude Code CLI with a supported cloud route. Use approved skills directly in an authorized Claude Code session.</dd></div>
+<div><dt>Codex CLI</dt><dd>The installed CLI manages authentication for processing. Check which account or API credential it uses, the destination and any billing limits. A local CLI can still call a hosted model.</dd></div>
+<div><dt>Shared folders</dt><dd>Review who can read the files, including via backups or repository sync. Check the receiving agent’s policies separately.</dd></div>
+</dl><h2>Provider references</h2><p><a href="https://code.claude.com/docs/en/legal-and-compliance">Claude Code terms and credentials</a> &nbsp;·&nbsp; <a href="https://learn.chatgpt.com/docs/non-interactive-mode">Codex non-interactive mode</a></p><aside class="warn"><b>Company meetings.</b> Check permission to record, process and share content.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 23 / 24</span></footer>
+</article>
+
+<article class="sheet tight" id="help">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Reference</span></header>
+<main>
+<p class="route">Troubleshooting  /  Quick reference</p>
+<h1>When something gets in the way</h1>
+<p class="lead">Retry with a short sample before processing another sensitive recording.</p>
+<dl>
+<div><dt>No windows appear</dt><dd>In macOS Privacy &amp; Security, check Screen &amp; System Audio Recording for the exact Lrny app you opened. An older app or Electron entry can be separate. Reopen Lrny if prompted and choose <b>Refresh</b>. Check microphone permission separately.</dd></div>
+<div><dt>Library access denied</dt><dd>Open <b>Settings → Library &amp; storage</b> and verify the folder exists. Check the app’s permission for that folder, including Documents under Files &amp; Folders. Choose <b>Try again</b>. Avoid moving or deleting the library while diagnosing this.</dd></div>
+<div><dt>Processing blocked</dt><dd>Verify both <a href="#engines">engine roles</a> and their model IDs. If local-only is on, start the local server and confirm both roles show a loopback destination. Test each role before retrying.</dd></div>
+<div><dt>Transcript missing</dt><dd>Check that the source has audible speech on the selected channel. Install and select a <a href="#speech">speech model</a>, or pair the video with matching captions. Process it again.</dd></div>
+<div><dt>Wrong speaker</dt><dd>Check the source audio and any imported labels. A shared channel can contain multiple people. Review <a href="#speakers">speaker settings</a> before reprocessing.</dd></div>
+<div><dt>Approval unavailable</dt><dd>Revisit skipped steps, fix flagged issues and wait for edits to save. A walkthrough alone leaves steps unreviewed. Open <a href="#review">Review workflow</a> to finish.</dd></div>
+<div><dt>Agent cannot find a skill</dt><dd>Check the approved version, selected target and <a href="#folders">folder sync</a>. Inspect skipped files. Start a new chat in that same workspace with the copied starter prompt. Replace stale hosted files manually.</dd></div>
+</dl><aside><b>For support.</b> Share the app version, the action that failed and a sanitized error. Remove private folder names, screenshots, transcripts, keys and company data before sending a report.</aside>
+</main>
+<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 24 / 24</span></footer>
+</article>
+</body>
+</html>

@@ -1,0 +1,21 @@
+1
+00:00:01,000 --> 00:00:03,500
+Maya: So the build failed
+because the pod ran out
+
+2
+00:00:03,600 --> 00:00:05,000
+of memory.
+
+3
+00:00:06,000 --> 00:00:08,000
+Alex: <i>What if it is a timeout?</i>
+
+4
+00:00:08,500 --> 00:00:10,000
+- Then check the logs.
+- Which logs?
+
+5
+00:00:11,000 --> 00:00:12,000
+[Music]

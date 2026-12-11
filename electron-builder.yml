@@ -1,0 +1,83 @@
+# Packaging. Build each platform on its own OS (native modules and FFmpeg are per-platform):
+#   macOS:   npm run dist:mac   (Developer ID signing: set CSC_LINK/CSC_KEY_PASSWORD or have the identity in the keychain;
+#                                notarize with APPLE_API_KEY/APPLE_API_KEY_ID/APPLE_API_ISSUER. Without an identity it
+#                                stops with an error rather than producing an app macOS would kill.)
+#            npm run dist:mac:local   (a build for this Mac only, without an Apple account: ad-hoc signed, in
+#                                release/mac-<arch>/. Setting the fuses below rewrites the Electron binary, so a build
+#                                left completely unsigned is killed by macOS on launch.)
+#   Windows: npm run dist:win
+appId: com.visuallearner.app
+productName: Lrny
+copyright: Copyright © 2026 Rahul Sharma
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - "!node_modules/ffmpeg-static/**"
+  - "!dist/media/**"
+  - "!dist/notices/**"
+  - "!dist/**/*.map"
+  - "!dist/fixture.cjs"
+  - "!dist/live-runner.cjs"
+  - "!dist/live/**"
+  - package.json
+extraResources:
+  - from: dist/notices
+    to: licenses
+  - from: dist/media
+    to: media
+  - from: LICENSE
+    to: Lrny-LICENSE.txt
+  - from: THIRD_PARTY.md
+    to: Lrny-THIRD-PARTY.md
+  - from: docs/Lrny-User-Guide.pdf
+    to: Lrny-User-Guide.pdf
+extraMetadata:
+  main: dist/main.cjs
+afterPack: ./scripts/verify-package.mjs
+asar: true
+# Native modules and binaries must live outside the asar archive.
+asarUnpack:
+  - node_modules/uiohook-napi/**
+  - node_modules/koffi/**
+  - node_modules/@koromix/**
+  - node_modules/get-windows/**
+  - node_modules/sherpa-onnx-node/**
+  - node_modules/sherpa-onnx-*/**
+npmRebuild: false
+# Package the Electron that npm installed instead of downloading another copy.
+electronDist: node_modules/electron/dist
+# Electron fuses (baked into the packaged binary): everything that lets another program steer the app is off.
+# runAsNode off means no program can run the binary as plain Node and inherit its Screen Recording and Microphone
+# access; processing runs dist/cli.cjs in an Electron utility process instead, and the MCP server is `--mcp-stdio`.
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true # the link player's sign-ins are encrypted at rest with the OS keychain
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+mac:
+  icon: build/icon.icns
+  category: public.app-category.productivity
+  minimumSystemVersion: "14.0"
+  # Architecture follows the build machine (Apple silicon → arm64); build Intel packages on an Intel Mac.
+  target: [dmg, zip]
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  notarize: false
+  extendInfo:
+    NSMicrophoneUsageDescription: Lrny records your microphone while you demonstrate a task, so your narration can explain each step.
+    NSAudioCaptureUsageDescription: Lrny records a meeting's sound (with everyone's consent) — only the recorded window's app when you record a window — so what was said becomes part of the notes and workflow.
+    LSUIElement: false
+win:
+  icon: build/icon.ico
+  target: [nsis]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
