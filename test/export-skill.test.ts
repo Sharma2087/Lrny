@@ -147,11 +147,11 @@ test('steps: a decision that ends inside its branches says so and nothing follow
     '   - **If Flaky:**',
     '     - 2a.1. Quarantine the test',
     '       - Click **Quarantine** (button)',
-    '     - Done: the workflow ends here (Test handled).',
+    '     - Test handled. End this path here.',
     '   - **If not flaky:**',
     '     - 2b.1. Assign it to the owning team',
     '     - 2b.2. Reply in the channel',
-    '     - Done: the workflow ends here (Test handled).',
+    '     - Test handled. End this path here.',
   ]);
 });
 

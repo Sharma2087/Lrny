@@ -76,7 +76,7 @@ function answerEvidence(q: SegQA, grade: Evidence['grade'], recordingId: string)
 }
 
 export function assembleWorkflow(inp: AssembleInputs): AssembleResult {
-  const frameIds = new Set(inp.frames.map((f) => f.id));
+  const framesById = new Map(inp.frames.map(f => [f.id, f]));
   const clicksById = new Map(inp.clicks.map((c) => [c.id, c] as const));
   // A recording may cover independent procedures. Only carry unassigned answers if
   // the task actually cites them and the question was asked during that task.
@@ -90,6 +90,8 @@ export function assembleWorkflow(inp: AssembleInputs): AssembleResult {
   const cleanEvidence = (evs: readonly DraftEvidence[]): Evidence[] => {
     const out: Evidence[] = [];
     const seen = new Set<string>();
+    // One click and its before image are a single observation, even when cited in reverse order.
+    const citedClicks = new Set(evs.filter(e => e.kind === 'click' && e.clickId && clicksById.has(e.clickId)).map(e => e.clickId));
     for (const ev of evs) {
       if (ev.kind === 'qa') {
         const q = ev.qaId ? qaById.get(ev.qaId) : undefined;
@@ -101,18 +103,25 @@ export function assembleWorkflow(inp: AssembleInputs): AssembleResult {
         out.push(answerEvidence(q, ev.grade, inp.recordingId));
         continue;
       }
-      const frameId = ev.frameId && frameIds.has(ev.frameId.replace(/-zoom$/, '')) ? ev.frameId.replace(/-zoom$/, '') : null;
-      const clickId = ev.clickId && clicksById.has(ev.clickId) ? ev.clickId : null;
-      const quote = ev.quote?.trim() ? ev.quote.trim() : null;
-      let kind = ev.kind;
-      if (kind === 'click' && !clickId) kind = frameId ? 'screen' : quote ? 'speech' : kind;
-      if (kind === 'screen' && !frameId) kind = quote ? 'speech' : kind;
-      const valid = (kind === 'click' && clickId) || (kind === 'screen' && frameId) || (kind === 'speech' && quote);
-      if (!valid || (kind === 'speech' && inp.transcript && (ev.t === null || !speechCitation(inp.transcript, ev.t, quote)))) {
+      const cited = ev.frameId ? framesById.get(ev.frameId.replace(/-zoom$/, '')) : undefined;
+      const click = ev.kind === 'click' && ev.clickId ? clicksById.get(ev.clickId) : undefined;
+      const frame = !click && ev.kind !== 'speech' ? cited : undefined;
+      const quote = !click && !frame ? ev.quote?.trim() || null : null;
+      // A cross-app navigation can have a different destination. Only the actual before
+      // frame describes the click. An after frame stands on its own, with its own clock.
+      if (frame && ((ev.clickId && clicksById.has(ev.clickId) && ev.clickId !== frame.clickId) ||
+        (frame.kind === 'before' && frame.clickId && citedClicks.has(frame.clickId)))) {
         dropped++;
         continue;
       }
-      const t = kind === 'click' && clickId ? clicksById.get(clickId)!.t : ev.t;
+      if (!frame && !click && (!quote || (inp.transcript && (ev.t === null || !speechCitation(inp.transcript, ev.t, quote))))) {
+        dropped++;
+        continue;
+      }
+      const kind = click ? 'click' : frame ? 'screen' : 'speech';
+      const t = click?.t ?? frame?.t ?? ev.t;
+      const clickId = click?.id ?? null;
+      const frameId = click ? beforeOf.get(click.id) ?? null : frame?.id ?? null;
       // The same observation cannot provide independent support twice. Zoom
       // crops, duplicate model citations and repeated quotes share a source.
       const key = kind === 'click' ? 'click:' + clickId : kind === 'screen' ? 'frame:' + frameId : JSON.stringify([t, quote]);
@@ -125,7 +134,7 @@ export function assembleWorkflow(inp: AssembleInputs): AssembleResult {
         kind,
         grade: ev.grade,
         t,
-        frameId: frameId ?? (kind === 'click' && clickId ? (beforeOf.get(clickId) ?? null) : null),
+        frameId,
         clickId,
         qaId: null,
         quote,
@@ -161,6 +170,12 @@ export function assembleWorkflow(inp: AssembleInputs): AssembleResult {
       const q = k.qaId ? qaById.get(k.qaId) : matches.length === 1 ? matches[0] : null;
       if (q) link(q.id, k.nodeIds);
       else dropped++;
+      continue;
+    }
+    // A claimed quotation is stronger than an unquoted inference. Never turn
+    // a rejected quotation (e.g. "approved for production") into project advice.
+    if (k.quote && inp.transcript && (k.t === null || !speechCitation(inp.transcript, k.t, k.quote))) {
+      dropped++;
       continue;
     }
     knowledge.push({

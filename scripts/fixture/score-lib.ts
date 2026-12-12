@@ -71,6 +71,7 @@ interface N {
   screen: string | null;
   label: string | null;
   action: string | null;
+  operations: unknown[];
   value: string | null;
   example: string | null;
   why: string | null;
@@ -127,6 +128,7 @@ function coerce(raw: unknown): W {
       screen: str(n.screen),
       label: str(target.label) ?? str(n.targetLabel),
       action: str(n.action),
+      operations: arr(obj(n.serviceUse).operations),
       value: str(n.value),
       example: str(n.example),
       why: str(n.why),
@@ -409,10 +411,12 @@ function scoreBranch(ctx: Ctx): CategoryScore {
 function matchDecisions(ctx: Omit<Ctx, 'decisions'>): Map<string, N> {
   const { truth, g, w } = ctx;
   const out = new Map<string, N>();
+  // Separate expected decisions need separate observed branch points.
+  const matched = new Set<string>();
   for (const td of truth.decisions) {
     const sets = td.branches.map((b) => new Set(b.anchors.flatMap((a) => anchorNodes(ctx, a).map((n) => n.id))));
     for (const d of w.nodes) {
-      if (d.type !== 'decision') continue;
+      if (d.type !== 'decision' || matched.has(d.id)) continue;
       const regs = g.regions.filter((r) => r.decision.id === d.id);
       const assign = (i: number, used: Set<Region>): boolean => {
         const want = sets[i];
@@ -426,6 +430,7 @@ function matchDecisions(ctx: Omit<Ctx, 'decisions'>): Map<string, N> {
         return false;
       };
       if (assign(0, new Set())) {
+        matched.add(d.id);
         out.set(td.id, d);
         break;
       }
@@ -446,16 +451,36 @@ function scoreDecisions(ctx: Ctx): CategoryScore {
     const found = ctx.decisions.get(td.id);
     if (!found) return { id: td.id, label: td.question, ok: false, points: 0, max: per, detail: 'no decision separates these branches' };
     credited.add(found.id);
-    const { outs, ok } = labelled(found);
+    const { outs, ok: hasLabels } = labelled(found);
+    // Follow the fallback all the way to its end, including any common tail.
+    // A reassuring label on a route that still sends a reply must not pass.
+    const stop = td.stop;
+    const fallbacks = stop ? outs.filter(e => matchTerms(e.label ?? '', stop.label)) : [];
+    const validStop = !stop || (fallbacks.length === 1 && fallbacks.every(edge => {
+      const seen = new Set<string>();
+      const words: string[] = [];
+      let n = g.byId.get(edge.to);
+      while (n && !seen.has(n.id)) {
+        seen.add(n.id);
+        words.push(n.title, n.detail ?? '');
+        if (n.operations.some(op => op !== 'read') || (n.action && n.action !== 'read')) return false;
+        const next = g.out(n.id);
+        if (n.type === 'end') return !next.length && matchTerms(words.join(' '), stop.handoff);
+        if (next.length !== 1 || (n.type !== 'check' && n.action !== 'read')) return false;
+        n = g.byId.get(next[0]!.to);
+      }
+      return false;
+    }));
+    const ok = hasLabels && validStop;
     const labels = outs.map((e) => JSON.stringify(e.label ?? '')).join(' / ');
-    return { id: td.id, label: td.question, ok, points: ok ? per : 0, max: per, detail: `${short(found)}: ${outs.length} branches ${labels}${ok ? '' : ' (needs >= 2 labelled)'}` };
+    return { id: td.id, label: td.question, ok, points: ok ? per : 0, max: per, detail: `${short(found)}: ${outs.length} branches ${labels}${!hasLabels ? ' (needs >= 2 labelled)' : validStop ? '' : ' (needs a read-only stop for the owner)'}` };
   });
   for (const d of w.nodes) {
     if (d.type !== 'decision' || credited.has(d.id)) continue;
     const { outs, ok } = labelled(d);
     if (!ok) items.push({ id: `malformed:${d.id}`, label: `Extra decision ${d.id} has fewer than 2 labelled branches`, ok: false, points: -per, max: 0, detail: `${short(d)}: ${outs.length} branches` });
   }
-  return category('decisions', 'Decisions with >= 2 labelled branches', items, truth.points.decisions);
+  return category('decisions', 'Labelled decisions and required stops', items, truth.points.decisions);
 }
 
 function nameMatches(value: string | null, name: string, other: string): boolean {

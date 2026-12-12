@@ -20,7 +20,7 @@ import { PACK_FILES } from '../core/export/pack.ts';
 import { factEntry } from '../core/export/project.ts';
 import { renderStepsMd } from '../core/export/references.ts';
 import { neutralize } from '../core/export/sanitize.ts';
-import { accessQuestions, compareAccess, workflowAccess } from '../core/service-access.ts';
+import { accessQuestions, compareAccess, pathAccess, workflowAccess } from '../core/service-access.ts';
 import { ACCESS_CHECK, projectServiceLines } from '../core/export/service-access.ts';
 import { AccessOperation } from '../core/schemas.ts';
 import { DRAFT_LINE, renderSkillMd, stepDetails } from '../core/export/skill.ts';
@@ -134,10 +134,11 @@ export function createMcpServer(library: string, opts: McpServerOptions = {}): M
     'check_workflow_access',
     {
       title: 'Compare required access with this session’s tools',
-      description: 'Read-only. Call with just the approved workflow slug to discover step requirements. Then supply the active agent’s tool metadata and optionally the selected branch’s step IDs. Use the identity from the requirement only when the actual tool targets that system. An exact public Gmail web or API origin also matches its Google provider identity. Treat other name similarities as unverified. Confirm scope from this session, never from a past run. Do not include URLs with paths, tokens or other credentials. Nothing is saved or invoked.',
+      description: 'Read-only. Call with just the approved workflow slug to discover step requirements. Then supply the active agent’s tool metadata and optionally a complete path of ordered edgeIds from get_workflow (json), or stepIds for a partial check. Use the identity from the requirement only when the actual tool targets that system. An exact public Gmail web or API origin also matches its Google provider identity. Treat other name similarities as unverified. Confirm scope from this session, never from a past run. Do not include URLs with paths, tokens or other credentials. Nothing is saved or invoked.',
       inputSchema: {
         project: z.string().optional().describe('Project identity from the linked skill manifest. Its source recordings must still belong to that project.'),
         slug: z.string(), version: z.number().int().optional().describe('Workflow version from discovery, required when comparing inventory.'), stepIds: z.array(z.string()).min(1).max(256).optional(),
+        edgeIds: z.array(z.string()).min(1).max(1024).optional().describe('All edges from start to end, in order. Omit stepIds when using this.'),
         inventoryComplete: z.boolean().optional().describe('True only after inspecting the available tools for this run.'),
         capabilities: z.array(z.object({
           identity: z.string().max(275), service: z.string().max(96).nullable(), component: z.string().max(96).nullable(),
@@ -148,10 +149,13 @@ export function createMcpServer(library: string, opts: McpServerOptions = {}): M
       },
       annotations: readOnly,
     },
-    ({ slug, project, version, stepIds, capabilities, inventoryComplete }) => guard(async fs => {
+    ({ slug, project, version, stepIds, edgeIds, capabilities, inventoryComplete }) => guard(async fs => {
       const wf = await loadPack(fs, slug);
-      if ((version !== undefined || capabilities !== undefined || inventoryComplete || stepIds) && version !== wf.version) throw new AccessError('Read the current workflow access requirements first and supply their version.');
-      const all = workflowAccess(wf);
+      if ((version !== undefined || capabilities !== undefined || inventoryComplete || stepIds || edgeIds) && version !== wf.version) throw new AccessError('Read the current workflow access requirements first and supply their version.');
+      if (stepIds && edgeIds) throw new AccessError('Select either a complete path or individual steps.');
+      const path = edgeIds && pathAccess(wf, edgeIds);
+      if (path === null) throw new AccessError('The path must connect the start to an end in order. Read the current workflow again.');
+      const all = path?.requirements ?? workflowAccess(wf);
       if (stepIds?.some(id => !all.some(r => r.step === id))) throw new AccessError('An access step changed. Read the current workflow again.');
       const requirements = stepIds ? all.filter(r => stepIds.includes(r.step)) : all;
       await ensureCurrentApproval(fs, wf);
@@ -160,8 +164,10 @@ export function createMcpServer(library: string, opts: McpServerOptions = {}): M
         const sources = await projectRecordingIds(fs.root, project, wf.sources.map(s => s.recordingId));
         if (!workflowSourcesInProject(wf, sources)) throw new AccessError('This workflow is outside the requested project. Reopen the linked workspace and its current approved workflow.');
       }
-      const results = compareAccess(requirements, capabilities ?? [], inventoryComplete === true);
-      return text(JSON.stringify({ workflow: wf.slug, project: project ?? null, version: wf.version, requirements, results, questions: accessQuestions(results), authorization: 'Availability describes session capabilities. The receiving agent must check permission for this run.', guidance: ACCESS_CHECK }, null, 2));
+      const results = compareAccess(requirements, capabilities ?? [], inventoryComplete === true && capabilities !== undefined);
+      const selection = path ? { kind: 'path', edgeIds, confirmSteps: path.confirmSteps, clarifySteps: path.clarifySteps }
+        : { kind: stepIds ? 'steps' : 'workflow' };
+      return text(JSON.stringify({ workflow: wf.slug, project: project ?? null, version: wf.version, selection, requirements, results, questions: accessQuestions(results), authorization: 'Availability describes session capabilities. The receiving agent must check permission for this run.', guidance: ACCESS_CHECK }, null, 2));
     }),
   );
 

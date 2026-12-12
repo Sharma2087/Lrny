@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { ClickEvent, Evidence, FocusEvent, FrameInfo, RecordedSurface, ServiceUse, Workflow, WorkflowNode } from './schemas.ts';
+import { tracePath } from '../shared/workflow-trace.ts';
 import { redactSecrets } from './secrets.ts';
 
 type Operation = ServiceUse['operations'][number];
@@ -59,7 +60,7 @@ export function surfaceReader(clicks: readonly ClickEvent[], frames: readonly Fr
     for (const e of evidence) {
       if (e.kind !== 'screen' && e.kind !== 'click') continue;
       const frame = e.frameId ? framesById.get(e.frameId) : undefined;
-      const click = e.clickId ? clicksById.get(e.clickId) : frame?.kind === 'before' && frame.clickId ? clicksById.get(frame.clickId) : undefined;
+      const click = e.kind === 'click' && e.clickId ? clicksById.get(e.clickId) : frame?.kind === 'before' && frame.clickId ? clicksById.get(frame.clickId) : undefined;
       if (click) add(click.app, click.url);
       if (frame) {
         // Without a captured URL on a click, an old focus event in the same browser can be from a different tab.
@@ -116,11 +117,23 @@ export function stepAccess(n: WorkflowNode): AccessRequirement {
 
 export const workflowAccess = (wf: Workflow) => wf.nodes.filter(n => n.type !== 'start' && n.type !== 'end').map(stepAccess);
 
-export function accessGroups(requirements: AccessRequirement[]) {
+/** A path is a complete walk, not an arbitrary subset of the workflow's grants. */
+export function pathAccess(wf: Workflow, edgeIds: readonly string[]) {
+  const trace = tracePath(wf, edgeIds);
+  if (!trace?.complete) return null;
+  const byId = new Map(wf.nodes.map(n => [n.id, n]));
+  const requirements = trace.route.map(edge => byId.get(edge.from)!)
+    .filter(n => n.type !== 'start').map(stepAccess);
+  const confirm = requirements.filter(r => r.operations.some(op => op === 'write' || op === 'execute' || op === 'send'));
+  const clarify = requirements.filter(r => r.unknowns.length);
+  return { requirements, confirmSteps: confirm.map(r => r.step), clarifySteps: clarify.map(r => r.step) };
+}
+
+export function accessGroups(requirements: AccessRequirement[], separateScopes = false) {
   const groups = new Map<string, { title: string; identities: string[]; surfaces: RecordedSurface[]; steps: AccessRequirement[] }>();
   for (const r of requirements) {
     const title = r.service ?? r.surfaces.find(s => s.kind === 'origin')?.value ?? r.surfaces.find(s => s.kind === 'app' && r.identities.includes('app:' + s.value.toLowerCase()))?.value ?? 'Service to identify';
-    const key = JSON.stringify([title.toLowerCase(), r.identities]);
+    const key = JSON.stringify([title.toLowerCase(), r.identities, separateScopes ? r.scope : null]);
     const group = groups.get(key) ?? { title, identities: r.identities, surfaces: [], steps: [] };
     group.steps.push(r);
     group.surfaces = unionSurfaces(group.surfaces, r.surfaces);
@@ -171,7 +184,7 @@ export function compareAccess(requirements: AccessRequirement[], inventory: Agen
       ((!!r.component && !!r.scope) || (!!serviceLabel(c.component) && c.confirmedSteps?.includes(r.step) === true));
     const exact = equivalent.find(c => bound(c) && c.operations.includes(operation));
     let status: 'available' | 'missing' | 'unverified' = 'unverified';
-    if (operation !== 'unknown' && r.identities.length === 1 && !r.alternatives.length) {
+    if (!r.operations.includes('unknown') && r.identities.length === 1 && !r.alternatives.length) {
       if (exact) status = 'available';
       else if (complete) {
         const noOperation = equivalent.length > 0 && equivalent.every(c => bound(c) && c.operations.length > 0 && !c.operations.includes('unknown') && !c.operations.includes(operation));

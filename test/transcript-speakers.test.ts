@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Transcript, TranscriptSegment } from '../src/core/schemas.ts';
-import { evidenceTranscript, PASSAGES_PER_PAGE, summarizeSpeakers, transcriptPage } from '../src/core/transcript-speakers.ts';
+import { speechCitation, evidenceTranscript, PASSAGES_PER_PAGE, summarizeSpeakers, transcriptPage } from '../src/core/transcript-speakers.ts';
 
 function cue(start: number, speaker: string | null, channel: TranscriptSegment['channel'] = null): TranscriptSegment {
   return { start, end: start + 1, speaker, channel, text: 'Passage ' + start };
@@ -33,6 +33,13 @@ test('audio channels may carry multiple people, even when a name was assigned to
   assert.deepEqual(summary.groups.map(g => [g.kind,g.label,g.passages]), [['channel','Microphone',1],['channel','Meeting audio',2],['unlabelled','Unlabelled',1]]);
   assert.deepEqual(transcriptPage(t,'channel:right',0).rows.map(r=>r.index),[1,2]);
   assert.deepEqual(evidenceTranscript(t).map(r=>r.speaker), ['Microphone','Meeting audio','Meeting audio',null]);
+});
+
+test('caption grounding distinguishes opposite conditions and different engineering targets', () => {
+  const s = [{ ...cue(1, 'Mina'), text: 'Continue if status != blocked. Use ci.example.test:8443.' }];
+  assert.equal(speechCitation(s, 1, 'Continue if status = blocked'), null);
+  assert.equal(speechCitation(s, 1, 'Use ci example test 8443'), null);
+  assert.equal(speechCitation(s, 1, 'Continue if status != blocked')?.speaker, 'Mina');
 });
 
 test('withheld names stay absent and literal names never collide with filter keys', () => {

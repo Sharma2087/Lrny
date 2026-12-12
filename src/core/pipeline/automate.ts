@@ -7,6 +7,8 @@
 import { contentKey as norm } from '../util/content-key.ts';
 import { stepNodes } from '../export/common.ts';
 import type { LLMProvider } from '../llm/types.ts';
+import { assessRehearsal } from '../understanding.ts';
+import { cleanUse } from '../service-access.ts';
 import { cleanAssumption } from '../questions.ts';
 import { AUTOMATION_SCHEMA, BriefResult, DryRunResult, type Automation, type Gap, type OwnerQuestion, type Workflow } from '../schemas.ts';
 import { PROMPT_VERSION, BRIEF_SYSTEM, DRYRUN_SYSTEM } from './prompts.ts';
@@ -33,6 +35,10 @@ export function workflowForPrompt(wf: Workflow): string {
       detail: n.detail,
       app: n.app,
       screen: n.screen,
+      // Carry reviewed distinctions (read vs. change, staging vs. production)
+      // without adding observed URLs, screenshots or a tool inventory.
+      serviceUse: cleanUse(n.serviceUse),
+      conflictingAccess: !!n.serviceAlternatives?.length,
       target: n.target,
       action: n.action,
       value: n.value,
@@ -64,10 +70,11 @@ export function cleanBrief(wf: Workflow, brief: BriefResult): BriefResult {
 
 export function cleanDryRun(wf: Workflow, run: DryRunResult): DryRunResult {
   const ids = new Set(stepNodes(wf).map((n) => n.id));
+  const checked = assessRehearsal(wf, run).run;
   return {
-    ...run,
+    ...checked,
     // Only an unclear step is walked on an assumption: a ready one needs none, a blocked one can't go on.
-    walkthrough: run.walkthrough.filter((w) => ids.has(w.nodeId)).map((w) => ({ ...w, ...(w.outcome === 'unclear' ? cleanAssumption(w.assumption, w.confidence) : { assumption: null, confidence: null }) })),
+    walkthrough: checked.walkthrough.map((w) => ({ ...w, ...(w.outcome === 'unclear' ? cleanAssumption(w.assumption, w.confidence) : { assumption: null, confidence: null }) })),
     gaps: run.gaps.map((g) => ({ ...g, nodeId: g.nodeId && ids.has(g.nodeId) ? g.nodeId : null, ...cleanAssumption(g.assumption, g.confidence) })),
   };
 }

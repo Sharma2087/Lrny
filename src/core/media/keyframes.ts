@@ -36,6 +36,10 @@ export const KEYFRAME_RULES = {
   openSearchSec: 3,
   duplicateWindowSec: 60,
   duplicateLevel: 8,
+  // A narrow status line changes several tiles a little. The pointer can
+  // move one or two tiles without indicating a new state.
+  statusLevel: 3,
+  statusRegions: 4,
   duplicateMinComparable: 0.25,
   duplicateMaxDiffering: 1,
   maxFrames: 160,
@@ -119,18 +123,18 @@ export function analyzeScan(scan: ScanResult): SceneAnalysis {
   return { frames: n, fps: scan.fps, regions, video, comparable, meanDiff, area, gallery, change, calm, strength };
 }
 
-/** Two samples show the same screen: ≥ a quarter of the regions comparable (non-video in both), ≤ 1 differs by ≥ 8 levels. */
+/** Ignore video tiles and small localized noise, but preserve distributed status changes. */
 export function sameScreen(scan: ScanResult, a: SceneAnalysis, i: number, j: number): boolean {
   const regions = a.regions;
   let comparable = 0;
   let differing = 0;
+  let status = 0;
   for (let r = 0; r < regions; r++) {
     if (a.video[i * regions + r] || a.video[j * regions + r]) continue;
     comparable++;
-    if (Math.abs((scan.bright[i * regions + r] as number) - (scan.bright[j * regions + r] as number)) >= R.duplicateLevel) {
-      differing++;
-      if (differing > R.duplicateMaxDiffering) return false;
-    }
+    const delta = Math.abs(scan.bright[i * regions + r]! - scan.bright[j * regions + r]!);
+    if (delta >= R.duplicateLevel && ++differing > R.duplicateMaxDiffering) return false;
+    if (delta >= R.statusLevel && ++status >= R.statusRegions) return false;
   }
   return comparable >= regions * R.duplicateMinComparable && differing <= R.duplicateMaxDiffering;
 }

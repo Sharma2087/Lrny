@@ -10,7 +10,7 @@ import type { tracePath } from '../../shared/workflow-trace.ts';
 import { IconArrowRight, IconBranch, IconEye } from '../components/icons.tsx';
 import { Badge, Button, Confidence, Markup } from '../components/ui.tsx';
 import { plainTitle } from '../format.ts';
-import { AccessSummary } from './workflow-access.tsx';
+import { AccessSummary, PathAccess } from './workflow-access.tsx';
 import { EvidencePanel } from './workflow-review.tsx';
 
 export function TraceInspector({ wf, detail, trace, numbers, onMove, onInspect }: {
@@ -65,6 +65,9 @@ export function TraceInspector({ wf, detail, trace, numbers, onMove, onInspect }
         <span class="spacer"/><Confidence value={n.confidence} confirmed={n.confirmed}/>
       </div>}
       <h2 aria-live="polite">{trace.complete && genericEnd ? 'Path summary' : title(n.id)}</h2>
+      {trace.complete && lastDecision >= 0 && trace.route[lastDecision]?.label && <p class="path-choice">
+        <IconBranch size={14}/>{trace.route[lastDecision]!.label}
+      </p>}
       {where && <p class="muted small">{where}</p>}
       {n.detail && <p><Markup text={n.detail}/></p>}
       {n.value && <p><strong>Value</strong> <Markup text={n.value}/></p>}
@@ -80,6 +83,9 @@ export function TraceInspector({ wf, detail, trace, numbers, onMove, onInspect }
       </div> : trace.complete ? <>
         <p class="muted small">This preview didn’t run or approve any steps.</p>
         {lastDecision >= 0 && <Button size="sm" icon={<IconBranch size={14}/>} onClick={() => go(path.slice(0,lastDecision))}>Try another branch</Button>}
+        <PathAccess wf={wf} edges={path} step={id => <button type="button" class="link" onClick={() => go(path.slice(0, trace.route.findIndex(e => e.from === id)))}>
+          {numbers.get(id)} · {title(id)}
+        </button>}/>
         <ol class="path-summary" aria-label="Steps and choices on this path">{trace.route.map((edge, index) => {
           const step = nodes.get(edge.from)!;
           const siblings = outgoing.get(step.id)!;

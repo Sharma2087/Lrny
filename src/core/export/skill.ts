@@ -4,6 +4,7 @@
 // SKILL.md: the instructions an agent follows. Frontmatter, title, draft line, summary, then Rules, When to use,
 // Parameters, Steps (numbered, decisions nested "Decide → If …" with joins at immediate post-dominators), Flow,
 // Tips, Q&A, Resources. Every byte that came from a screen or a meeting is neutralised.
+import { operationNames, stepAccess } from '../service-access.ts';
 import { accessLines } from './service-access.ts';
 import { LOW_CONFIDENCE, nodeById, type StepItem } from '../graph.ts';
 import type { Knowledge, Workflow, WorkflowNode } from '../schemas.ts';
@@ -12,7 +13,7 @@ import {
   branchLabel,
   branchTerminal,
   decisionQuestion,
-  endTitle,
+  branchEnding,
   hasParameter,
   isLowConfidence,
   layoutSteps,
@@ -167,8 +168,7 @@ function renderItems(wf: Workflow, layout: StepLayout, items: StepItem[], indent
       const terminal = branchTerminal(wf, b.items, b.edge.to);
       const tnode = terminal ? nodeById(wf, terminal) : undefined;
       if (tnode?.type === 'end') {
-        const t = endTitle(tnode);
-        out.push(`${inner}- ${b.items.length ? 'Done' : 'Nothing more to do'}: the workflow ends here${t ? ` (${t})` : ''}.`);
+        out.push(`${inner}- ${neutralize(branchEnding(tnode))}`);
       } else if (!b.items.length && terminal && terminal === join) {
         const num = layout.numbers.get(terminal);
         out.push(`${inner}- Nothing to do here${num ? `; continue with step ${num}` : ''}.`);
@@ -191,6 +191,18 @@ export function stepDetails(node: WorkflowNode, wf: Workflow): string[] {
   }
   const where = whereOf(node);
   if (where) lines.push(`Where: ${where}`);
+  // Surface the permission boundary at the actual step, even if a client only
+  // retrieves this step and skips the overview.
+  if (node.serviceUse || node.serviceAlternatives?.length) {
+    const access = stepAccess(node);
+    if (access.alternatives.length || access.identities.length !== 1 || access.operations.includes('unknown')) {
+      lines.push('Stop and confirm the service, target and required operation with the owner before acting.');
+    } else if (access.operations.some(op => op !== 'read')) {
+      const target = [access.service ?? access.identities[0], access.component, access.scope].filter(Boolean).map(v => code(v!)).join(' · ');
+      const effects = access.operations.filter(op => op !== 'read').map(op => operationNames[op]).join(' + ');
+      lines.push(`Before proceeding, confirm the exact target and effect for this run (${effects} · ${target}).`);
+    }
+  }
   const label = oneLine(node.target?.label);
   const role = oneLine(node.target?.role);
   if (label && node.type !== 'decision') {

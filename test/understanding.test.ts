@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanAssumption, foldQuestions } from '../src/core/questions.ts';
 import { AUTOMATION_SCHEMA, Automation, Gap, type OwnerQuestion, type Workflow } from '../src/core/schemas.ts';
+import { cleanDryRun, workflowForPrompt } from '../src/core/pipeline/automate.ts';
+import { renderAutomationMd } from '../src/core/export/automation.ts';
 import { confidenceBand, understand, understandProject, workflowReadiness } from '../src/core/understanding.ts';
 import { triageWorkflow } from './export-fixture.test.ts';
 
@@ -62,6 +64,33 @@ test('files written before assumptions existed still read, with no assumption', 
   assert.deepEqual(cleanAssumption('  two\nlines ', 3), { assumption: 'two lines', confidence: 1 });
   assert.deepEqual(cleanAssumption('', 0.9), { assumption: null, confidence: null }, 'no confidence without an assumption');
   assert.deepEqual(cleanAssumption('x', Number.NaN), { assumption: 'x', confidence: null });
+});
+
+test('a missing branch, a blocked duplicate or conflicting target cannot be rehearsed as ready', () => {
+  const wf = triageWorkflow();
+  const first = steps(wf)[0]!;
+  first.confirmed = true;
+  const a = automation(wf, {}, 'ready');
+  const run = a.dryRun!;
+  const omitted = run.walkthrough.shift()!;
+  assert.equal(cleanDryRun(wf, run).verdict, 'not-ready');
+  assert.equal(understand(wf, a, []).verdict, 'not-ready');
+  assert.equal(understand(wf, a, []).readiness[first.id], 'unknown', 'confirmation is separate from rehearsal');
+  assert.match(renderAutomationMd(wf, a), /NOT REHEARSED/);
+  run.walkthrough.push({ ...omitted, outcome: 'blocked' }, omitted);
+  const checked = cleanDryRun(wf, run);
+  assert.equal(checked.walkthrough.length, steps(wf).length);
+  assert.equal(checked.verdict, 'needs-answers');
+  assert.equal(understand(wf, a, []).readiness[first.id], 'needs-you');
+  assert.doesNotMatch(renderAutomationMd(wf, a), /Ready: every step/);
+  first.serviceUse = { service: 'Deploy', tool: null, component: 'Rollouts', scope: 'staging/orders', operations: ['execute'] };
+  first.serviceAlternatives = [{ ...first.serviceUse, scope: 'production/orders' }];
+  first.surfaces = [{ kind: 'origin', value: 'https://internal.example' }];
+  const prompt = workflowForPrompt(wf);
+  assert.match(prompt, /staging\/orders/);
+  assert.match(prompt, /"conflictingAccess": true/);
+  assert.doesNotMatch(prompt, /internal\.example/);
+  assert.equal(understand(wf, automation(wf, {}, 'ready'), []).verdict, 'needs-answers');
 });
 
 test('each step is ready, assumed or waiting for its owner; the shakiest assumption comes first', () => {

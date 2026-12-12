@@ -219,7 +219,7 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <h2>Capture</h2><a href="#record">Record a demonstration<span>08</span></a>
 <a href="#import">Use a saved video or playback link<span>09</span></a>
 <a href="#reader">Keep your script near the camera<span>10</span></a>
-<h2>Workflow skills</h2><a href="#trace">Try both sides of a decision<span>11</span></a>
+<h2>Workflow skills</h2><a href="#trace">Trace a failure to its next step<span>11</span></a>
 <a href="#review">Check the evidence before approval<span>12</span></a>
 <a href="#access">Find the access an agent needs<span>13</span></a>
 <a href="#preview">Read what the agent will receive<span>14</span></a>
@@ -365,13 +365,13 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Workflow skills<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Workflow map  /  Trace path</p>
-<h1>Try both sides of a decision</h1>
-<p class="lead">In this example, a memory failure and a timeout require different responses. Trace the two paths to catch a wrong turn before an agent learns the procedure.</p>
-<figure style="--limit:458px"><div class="frame"><img src="images/trace.png" alt="The decision has two outcomes. The walkthrough shows source evidence and access for the active step."></div><figcaption>The decision has two outcomes. The walkthrough shows source evidence and access for the active step.</figcaption></figure><ol class="steps">
+<h1>Trace a failure to its next step</h1>
+<p class="lead">The log decides what happens next. A timeout calls for a test review. A confirmed memory failure leads to job settings. An unclear cause needs the job owner.</p>
+<figure style="--limit:458px"><div class="frame"><img src="images/trace.png" alt="The walkthrough shows three choices, the evidence and the access needed for the current step."></div><figcaption>The walkthrough shows three choices, the evidence and the access needed for the current step.</figcaption></figure><ol class="steps">
 <li><p>Open the draft workflow and choose <b>Trace path</b>. Use <b>Next</b> or → to reach the decision. Choose <b>Timed out</b> and check that the path leads to the Tests tab.</p></li>
-<li><p>Go back with ← and choose <b>OOMKilled</b>. This branch should lead to Settings. Select a branch on the map or in the walkthrough. Drag to pan and click the zoom percentage to reset.</p></li>
-<li><p>Choose <b>Inspect step</b> to check the selected instruction or press Esc to exit. A dashed outline flags low confidence. Review the recording before accepting that step.</p></li>
-</ol><aside>Check the path summary and expected result. <b>Try another branch</b> returns to the last decision. Tracing runs no tools and approves no steps.</aside>
+<li><p>Go back with ← and choose <b>Cause unclear</b> if all you have is exit code 137. At <b>Ask the job owner</b>, expand a service under <b>Access on this path</b>. Only reads are needed.</p></li>
+<li><p>Choose <b>Try another branch → OOMKilled</b>. Follow the path to the end. Check which steps need confirmation before changing a setting, running a job or sending a reply.</p></li>
+</ol><aside>Choose <b>Inspect step</b> to check a low-confidence step with a dashed outline. Press Esc to exit. Tracing runs no tools and approves no steps.</aside>
 </main>
 <footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">11 / 24</span><nav class="paging" aria-label="Pages"><a href="#reader">← Previous</a><a href="#review">Next →</a></nav></footer>
 </article>

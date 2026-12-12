@@ -12,7 +12,7 @@ import type { Fact, FactSource, Knowledge, Project, Workflow } from '../schemas.
 import { slugify } from '../../shared/slug.ts';
 import { scopeProjectEvidence, workflowSourcesInProject } from '../../shared/project-scope.ts';
 import { renderMermaid } from './mermaid.ts';
-import { branchLabel, branchTerminal, decisionQuestion, endTitle, layoutSteps, paramToken, sentence, stepRefs, time, type StepLayout } from './common.ts';
+import { branchLabel, branchTerminal, decisionQuestion, branchEnding, layoutSteps, paramToken, sentence, stepRefs, time, type StepLayout } from './common.ts';
 import { boldText, code, neutralize, oneLine, yamlString } from './sanitize.ts';
 import { stepDetails } from './skill.ts';
 
@@ -217,8 +217,7 @@ function stepLines(wf: Workflow, layout: StepLayout, items: readonly StepItem[],
       const terminal = branchTerminal(wf, b.items, b.edge.to);
       const end = terminal ? nodeById(wf, terminal) : undefined;
       if (end?.type === 'end') {
-        const t = endTitle(end);
-        out.push(`${inner}- ${b.items.length ? 'Done' : 'Nothing more to do'}: the workflow ends here${t ? ` (${safe(t)})` : ''}.`);
+        out.push(`${inner}- ${neutralize(branchEnding(end))}`);
       } else if (!b.items.length && terminal && terminal === join) {
         const num = layout.numbers.get(terminal);
         out.push(`${inner}- Nothing to do here${num ? `; continue with step ${num}` : ''}.`);

@@ -52,7 +52,8 @@ const EMPTY_NOTES: NotesResult = { summary: '', topics: [], decisions: [], actio
 const workflowContent = (wf: Workflow) => hashValue({ ...wf, createdAt: null, updatedAt: null, approvedAt: null });
 
 const MEDIA_VERSION = 'media-2';
-const ASSEMBLE_VERSION = 'assemble-4';
+const KEYFRAME_VERSION = 'keyframes-2';
+const ASSEMBLE_VERSION = 'assemble-5';
 
 export interface RunOptions {
   speech?: SpeechOptions;
@@ -163,7 +164,7 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
     const clicks = timeline.filter((e): e is ClickEvent => e.type === 'click');
     const focus = timeline.filter((e): e is FocusEvent => e.type === 'focus');
     const timelineHash = hashValue(timeline);
-    const kf = await cachedStage<Keyframe[]>(ctx, 'keyframes', { MEDIA_VERSION, prep: prep.key, clicks: hashValue(clicks), maxFrames: config.maxFrames }, async () => {
+    const kf = await cachedStage<Keyframe[]>(ctx, 'keyframes', { MEDIA_VERSION, KEYFRAME_VERSION, prep: prep.key, clicks: hashValue(clicks), maxFrames: config.maxFrames }, async () => {
       const { scan } = await loadOrScan(prep.value.path, join(work, 'scan.bin'), {
         signal,
         durationSec: duration || null,

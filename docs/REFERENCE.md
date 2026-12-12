@@ -84,7 +84,7 @@ After approval, linked project skills carry a machine-readable `references/acces
   <kbd>Y</kbd> confirms an assumption as it stands, <kbd>N</kbd> lets you type what's right, <kbd>S</kbd> skips. Every
   answer is saved as you go. A project's **Automation** tab adds its workflows up and answers across all of them.
 - **Automation:** below that, the brief and the dry run's verdict (ready / needs answers / not ready); after edits,
-  **Write again** rebuilds it. An answer changes no step, so a brief that matched the workflow stays current. Each
+  **Write again** rebuilds it. A skipped step appears under **Not rehearsed**. Confirming the instruction during review does not fill that gap. Resolve disputed targets and repeat the dry run to check coverage. An answer alone leaves the workflow version unchanged. Each
   pack's `AUTOMATION.md` is linked from its `SKILL.md` and lists what is still assumed.
 - **Ask:** a project's Ask tab answers a question from the project's own knowledge and workflows, with the sources
   it stands on (who said it, in which recording, when), how sure it is, and what it had to assume. What the project
@@ -146,7 +146,7 @@ The approved snapshot appears under the project’s **Knowledge** and **Agents**
 
 In **Library → Create skill**, choose a screen recording, video, recording link or existing library recording. Process the recording and open a workflow it produced. Each workflow has its own skill.
 
-- **Trace path** opens a read-only walkthrough. Use the arrows to go back or forward. At a decision, choose an outcome on the map or in the walkthrough. At the end, check the expected result and the choices you made. Choose **Try another branch** to revisit the last decision, or select a step in the summary to go farther back. The preview never runs tools or checks off steps.
+- **Trace path** opens a read-only walkthrough. Use the arrows to go back or forward. At a decision, choose an outcome on the map or in the walkthrough. At the end, check the expected result and the choices you made. Expand a service under **Access on this path** to see the operations, target and steps for that route. Selecting a step takes you back to it. Review missing targets with the receiving agent. Choose **Try another branch** to revisit the last decision, or select a step in the summary to go farther back. The preview never runs tools or checks off steps.
   For example, if a build timed out, follow the test branch. When the paths rejoin, check that the reply describes a timeout. A memory increase shown on the other path does not belong in that reply.
 - **Inspect step** returns to the editable workflow. Select a step to see its evidence, correct its wording or check its service access. A dashed outline flags low confidence. Drag the canvas to pan, expand the map for more room, or click the zoom percentage to reset it.
 - **Preview skill** shows when to use the skill, its inputs and the saved `SKILL.md`. Choose **Review workflow** to check the draft. After approval, use **Add skill to** for a personal install or **Project agents** for the linked project.
@@ -264,7 +264,7 @@ In short:
 ## Development
 
 - `npm run fixture` generates a ground-truth meeting (Teamspace + BuildBoard, two voices) in `fixtures/out/`;
-  `npm run score <pack>` scores a workflow pack against it.
+  `npm run score <pack>` scores a workflow pack against it. The CI exercise checks for a separate path that stops at the job owner when the cause is unclear. See [workflow evaluation](WORKFLOW_QUALITY.md) for setup, limits and targets.
 - `npm run stress` synthesises an import-mode stress video (webcam gallery, webcam tile, moving pointer, crf 30) and
   reports keyframe timing; `node scripts/scale-fixture.ts --minutes 40` builds a 40-minute recording for a scale run.
 - `npm run selfcheck` runs the app headless, visits every view and saves screenshots.

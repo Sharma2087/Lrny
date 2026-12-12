@@ -46,8 +46,8 @@ export const LINES: readonly Line[] = [
   {
     id: 'm-oom',
     speaker: 'maya',
-    text: "And there it is. OOMKilled, exit code 137. Exit code 137 means the container ran out of memory and got killed, so it's not a real test failure.",
-    say: "And there it is. O O M killed, exit code 1 37. Exit code 1 37 means the container ran out of memory and got killed, so it's not a real test failure.",
+    text: "Here the reason is OOMKilled. Exit code 137 alone doesn't prove the container ran out of memory. If the reason is missing, stop and ask the job owner.",
+    say: "Here the reason is O O M killed. Exit code 1 37 alone doesn't prove the container ran out of memory. If the reason is missing, stop and ask the job owner.",
   },
   { id: 'a-timeout', speaker: 'alex', text: "What if it's not memory but a timeout?" },
   { id: 'm-tests', speaker: 'maya', text: "Good question. Then you'd open the Tests tab instead." },
@@ -67,8 +67,8 @@ export const LINES: readonly Line[] = [
   {
     id: 'm-rule',
     speaker: 'maya',
-    text: "While it runs, my rule of thumb: when a job gets OOMKilled, double the memory limit. Don't just re-run it as is, because it will fail the same way again.",
-    say: "While it runs, my rule of thumb: when a job gets O O M killed, double the memory limit. Don't just ree-run it as is, because it will fail the same way again.",
+    text: "4096 is approved for this test suite only. Don't double the memory on other jobs. Ask the owner before changing any other limit.",
+    say: "40 96 is approved for this test suite only. Don't double the memory on other jobs. Ask the owner before changing any other limit.",
   },
   { id: 'm-passed', speaker: 'maya', text: 'And it passed. Everything is green.' },
   { id: 'm-reply', speaker: 'maya', text: "Last step, I switch back to Teamspace and reply in the channel, so everyone knows it's fixed." },

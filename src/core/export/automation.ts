@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { nodeById } from '../graph.ts';
 import { Automation as AutomationSchema, type Automation, type OwnerQuestion, type Workflow } from '../schemas.ts';
 import { redactDeep } from '../secrets.ts';
-import { BAND_LABEL, confidenceBand } from '../understanding.ts';
+import { assessRehearsal, BAND_LABEL, confidenceBand } from '../understanding.ts';
 import { readJsonIfExists, writeFileAtomic, writeJson } from '../util/fs.ts';
 import { layoutSteps } from './common.ts';
 import { PACK_FILES, packDir } from './pack.ts';
@@ -88,10 +88,12 @@ export function renderAutomationMd(wf: Workflow, a: Automation, questions: reado
     out.push('');
   }
   if (a.dryRun) {
-    out.push('## Dry run', '', VERDICT[a.dryRun.verdict], '', `Scenario: ${s(a.dryRun.scenario)}`);
-    for (const i of a.dryRun.inputs) out.push(`- ${code(s(i.name))} = ${code(s(i.value))}`);
+    const { run, missing } = assessRehearsal(wf, a.dryRun);
+    out.push('## Dry run', '', VERDICT[run.verdict], '', `Scenario: ${s(run.scenario)}`);
+    for (const i of run.inputs) out.push(`- ${code(s(i.name))} = ${code(s(i.value))}`);
     out.push('');
-    for (const w of a.dryRun.walkthrough) out.push(`- ${OUTCOME[w.outcome]} – ${step(w.nodeId)}: ${s(w.note)}${w.assumption ? ` ${assumedLine(w.assumption, w.confidence)}` : ''}`);
+    for (const w of run.walkthrough) out.push(`- ${OUTCOME[w.outcome]} – ${step(w.nodeId)}: ${s(w.note)}${w.assumption ? ` ${assumedLine(w.assumption, w.confidence)}` : ''}`);
+    for (const id of missing) out.push(`- NOT REHEARSED – ${step(id)}. Stop and verify this step with the owner.`);
     out.push('');
   }
   const open = questions.filter((q) => q.status === 'open');
@@ -119,6 +121,7 @@ export async function readAutomation(library: string, slug: string): Promise<Aut
 
 export async function writeAutomation(library: string, wf: Workflow, a: Automation, questions: readonly OwnerQuestion[]): Promise<void> {
   const dir = packDir(library, wf.slug);
+  if (a.dryRun) a = { ...a, dryRun: assessRehearsal(wf, a.dryRun).run };
   await writeJson(join(dir, AUTOMATION_FILES.json), AutomationSchema.parse(redactDeep(a)));
   await writeFileAtomic(join(dir, AUTOMATION_FILES.md), renderAutomationMd(wf, a, questions));
 }

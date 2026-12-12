@@ -69,7 +69,7 @@ type Speech = Pick<TranscriptSegment, 'start' | 'end' | 'text' | 'speaker'>;
 // Preserve technical values (including signs, decimals and comparison operators).
 // Captions frequently disagree about case and sentence punctuation.
 const words = (text: string) => text.normalize('NFC').toLowerCase()
-  .replace(/[’‘]/gu, "'").replace(/\.(?!\p{N})|[\s,!?;:“”"。！？、，]+/gu, ' ').replace(/\s+/gu, ' ').trim();
+  .replace(/[’‘]/gu, "'").replace(/\.(?![\p{N}\p{L}])|!(?!=)|:(?!\d)|[\s,?;“”"。！？、，]+/gu, ' ').replace(/\s+/gu, ' ').trim();
 
 /** Resolve against the cited cue, allowing the evidence log's tenth-second rounding.
  * A quotation may span consecutive cues from one source. Overlapping matches

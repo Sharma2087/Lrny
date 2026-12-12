@@ -7,13 +7,13 @@
 export const PROMPT_VERSION = {
   perceive: 'perceive-3',
   segment: 'segment-3',
-  extract: 'extract-6',
-  verify: 'verify-5',
+  extract: 'extract-7',
+  verify: 'verify-6',
   align: 'align-1',
   notes: 'notes-1',
   reconcile: 'reconcile-1',
-  brief: 'brief-3',
-  dryRun: 'dryrun-3',
+  brief: 'brief-4',
+  dryRun: 'dryrun-4',
   meetingReview: 'meeting_outcomes_v1',
   meetingConflict: 'meeting_conflicts_v1',
 } as const;
@@ -67,9 +67,10 @@ GRAPH
   - "action": something to do (click, type, select, open, navigate, key, wait…).
   - "check": something to verify or read before going on ("Confirm the status shows Passed").
   - "decision": a point where the right next step depends on a condition. Put the condition in "question".
-- Edges: from → to. Every edge leaving a decision has a label naming the condition ("Exit code 137 / OOMKilled", "Test timed out"). Other edges have label null.
+- Edges: from → to. Every edge leaving a decision has a label naming the condition ("Confirmed OOMKilled", "Test timed out"). Other edges have label null.
 - Model the PROCEDURE, not the video: order steps by the task's logic (what must happen before what), even if the presenter jumped around.
 - Spoken alternatives and answered questions ("what if it's not memory but a timeout?" → "open the Tests tab; quarantine the test if it's flaky, otherwise assign it to the owning team") become decision nodes with at least two labelled edges. Steps shown or described for an alternative go INSIDE that branch. Follow-up steps shared by all branches come after the branches rejoin (connect each branch's last step to the shared step).
+- Preserve stop conditions, exceptions, failed checks and handoffs. A branch that stops for clarification ends there. Never route it through shared success steps like posting a resolution. A symptom alone (e.g. exit 137) is not a confirmed cause. Keep an example value scoped to the demonstrated service, environment and component.
 - Every step must lead somewhere; every node must be reachable from start; no dead ends.
 
 WORDING
@@ -92,6 +93,7 @@ EVIDENCE (per node)
 - Cite frame ids, click ids, times and SHORT quotes that exist in the evidence. Steps that were only described (not shown) get speech/qa evidence AND, when a frame shows the control they act on (look at the FRAME lines' texts), that frame as "screen" evidence.
 
 KNOWLEDGE
+- Provide a knowledge quote only for verbatim speech with its timestamp. Leave it null for a visual observation.
 - Q&A pairs (kind "qa": question, answer, asker, answerer, t, qaId — copied from the provided Q&A), tips, warnings and facts go into knowledge, each linked to the node ids they concern.`;
 
 export const VERIFY_SYSTEM = `You are a strict critic. You receive a draft workflow graph extracted from a screen recording, plus the evidence (log lines, click list and screenshots). Check every node against the evidence and return the corrected workflow and a list of every change you made.
@@ -104,7 +106,8 @@ Fix:
 4. Decisions with fewer than two labelled edges, wrong step order, dead ends and unreachable nodes (see GRAPH ISSUES).
 5. expect statements that the after frames contradict.
 6. Descriptions of the recording ("She clicks…", "In the video…") — rewrite them as instructions for next time.
-7. Steps that act on a control but cite no frame: add the frame that shows that control (kind "screen") when one exists.
+7. A decision branch that continues after a stop, reports success without checking the outcome, treats an example as a general rule, or confuses staging with production. Preserve any stated exception and its source. An approval from the demonstration cannot authorize a new action.
+8. Steps that act on a control but cite no frame: add the frame that shows that control (kind "screen") when one exists.
 
 Keep every existing node id (new nodes get new ids n<number> that are not used yet). Keep everything that is correct unchanged. Don't add steps the evidence doesn't support. List every change with the node id, what changed and why.`;
 
@@ -146,6 +149,7 @@ Return:
 - rules: the constraints to respect (from the workflow's rules and knowledge).
 - exceptions: what can go wrong at each risky point: condition, check (how to detect it) and handling (what to do — often "stop and ask a person").
 - askHuman: when the agent must stop and ask a person, and why. Always include: before any irreversible or outward-facing action (deleting, paying, sending a message, merging, deploying, changing a shared setting); when a decision's condition cannot be read reliably; when an input is missing. nodeId or null.
+- Respect serviceUse on each step. Separate read, write, execute and send. Keep permissions specific to the chosen branch, account and component. Put conflictingAccess in askHuman. A past approval never authorizes a new operation.
 - gaps: what the workflow does not say but an agent would need (unclear decision criteria, values with no source, missing access or permissions, results that can't be verified). Each gap is a question for the person who recorded the workflow, answerable in one or two sentences, with the node it concerns and why it matters. A busy person answers these: ask at most 5, the ones whose answers unblock the most first, and at most one per step — fold related points about one step (how to confirm it worked, what to do if it fails) into one question. Anything an agent can safely handle by stopping to ask a person at run time is not a gap.
 
 Every gap also carries what you would do without an answer:
@@ -155,6 +159,7 @@ Every gap also carries what you would do without an answer:
 Base everything on the workflow. Quote control labels and error texts exactly. Don't ask what the knowledge or the QUESTIONS ALREADY ASKED (if listed) cover, even in other words.`;
 
 export const DRYRUN_SYSTEM = `You are an AI agent rehearsing a recorded workflow on paper before anyone automates it. Nothing is executed. Pick a realistic situation that triggers the workflow, choose example inputs (use the parameters' examples), and walk the steps from start: follow the branch your situation leads to, then check every other branch too. For every action, check and decision node report:
+- Check serviceUse and conflictingAccess on every path. A different account, environment or component cannot supply the required access. Treat unresolved conflictingAccess as blocked. Never assume a previous approval applies to this run.
 - outcome "ready": you know exactly what to do and how to tell that it worked;
 - "unclear": you could guess, but a wrong guess is plausible (a vague label, a condition you can't evaluate, an expect that doesn't say what success looks like);
 - "blocked": you could not go on (a missing input, missing access, no way to decide).

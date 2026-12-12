@@ -1,14 +1,14 @@
 # <img src="assets/lrny.svg" width="38" alt=""> Lrny
 
-**Turn meetings and screen demos into skills your agents can use.**
+**Teach your agent how the work gets done and when to stop.**
 
-Lrny is an open-source desktop app for macOS and Windows. Trace a task on an interactive map, check the steps against the recording and save the reasoning behind each decision. Share approved instructions and project rules with Claude Code, Codex, Cursor or another agent.
+Lrny turns screen demos and meetings into reusable skills and project knowledge for Claude Code, Codex, Cursor and other agents. Trace a decision back to the recording, see what each path would read or change, and approve exactly what reaches the project. Lrny is open source and runs on macOS and Windows.
 
 [Try the preview](#try-the-preview) · [Walk through a meeting](docs/MEETINGS.md) · [User guide (PDF)](docs/Lrny-User-Guide.pdf) · [Agent setup](docs/AGENT_COMPATIBILITY.md) · [Privacy](SECURITY.md)
 
-![A failed build branches into a memory error and a timeout. The reviewer can follow either path and check the evidence.](docs/guide/images/trace.png)
+![A failed build branches into a confirmed memory failure, a timeout and an unclear cause. Each path has its own access requirements.](docs/guide/images/trace.png)
 
-*A build failed. Should you raise the memory limit or check the tests? Trace both paths and inspect the explanation before sharing the skill.*
+*If the log only shows exit code 137, choose **Cause unclear**. The path stops at the job owner. A confirmed memory failure leads to different steps and different permissions.*
 
 ## What should an agent remember from a meeting?
 
@@ -30,7 +30,7 @@ Follow the [meeting walkthrough](docs/MEETINGS.md) with a [sample transcript](do
 ## From a screen demo to a working skill
 
 1. **Show the task.** Open **Library → Create skill**. Record a window, import a video, open a playback link or use a saved recording. Explain what changes from one run to the next.
-2. **Test the exceptions.** Use **Trace path** to try each decision without running tools. Check uncertain steps against screenshots, timestamps and spoken explanations. The path summary shows the choices you made and the expected result when available.
+2. **Test the exceptions.** Use **Trace path** to try each decision without running tools. Check uncertain steps against screenshots, timestamps and spoken explanations. At the end, expand **Access on this path** to see which systems the agent would need and which actions require confirmation.
 3. **Fill the gaps.** Open **Automation** to see what the agent knows, what it assumes and where it needs your input. Check **Required access** for the systems and operations behind each step. A dry run can flag gaps without touching those systems.
 4. **Review the actual instructions.** Open **Preview skill → SKILL.md**. Check the trigger, inputs, verification steps and approval rules. Approve the workflow for a personal install or a linked project. Drafts stay out of agent exports.
 
@@ -72,6 +72,8 @@ npm run preview
 
 Open [the local preview](http://127.0.0.1:5180/). Try **Triage a failed build → Trace path** to explore a screen demonstration, or **Meetings → Returns operations handover → Review next outcome** to review a spoken exception. The preview uses fictional data and a simulated backend. It needs no model account or recording permissions. Use the desktop app to process your own files.
 
+Compare **Cause unclear** with **OOMKilled** using **Try another branch**. A read-only diagnosis needs no permission to change a job or send a reply. See the [workflow quality checks](docs/WORKFLOW_QUALITY.md) for release and refund examples.
+
 In the Library, compare the branching map for **Triage a failed build** with the straight path for **Restart a stuck deploy**. Switch to **Compact list** to scan titles or filter by app. Choose **Dark** for true black, **Night** for warm charcoal, **Light** or **System** at the bottom of the sidebar.
 
 ![Lrny Library in Dark mode. The two workflow maps show where the build investigation branches and where the deployment restart follows a straight path.](docs/guide/images/library.png)
@@ -101,6 +103,10 @@ Choose **Settings → Engines** before processing real material. Use **Read scre
 - **Your choice of provider.** A cloud engine can receive selected screenshots and transcripts. Check the destination before processing and inspect **Sent to engines** afterward. An agent that reads a shared file can send it to its own provider.
 - **Your own accounts.** Engines run on an API key you supply, Claude Code on your cloud provider account, the Codex CLI you signed in to, or a model on this computer. Lrny has no server of its own and never reads or stores a Claude.ai or ChatGPT sign-in. See [engine and account policies](docs/PROVIDER_POLICY.md).
 - **Consent and evidence.** Get permission before recording, processing or sharing meetings. Capture only material you have the right to use. A site’s terms and copyright still apply to anything you record from a link. Hide secrets on screen. Screenshots can capture visible text even with field capture disabled. Speaker estimates and model suggestions need human review.
+
+## How we evaluate workflows
+
+The [workflow evaluation guide](docs/WORKFLOW_QUALITY.md) covers a two-speaker CI recording, a promotion across five systems and a refund with a mismatched payment reference. It explains how to repeat the recording exercise and which accuracy and usability targets still need independent testing.
 
 ## Documentation
 

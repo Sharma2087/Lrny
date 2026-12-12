@@ -71,12 +71,12 @@ export function ReadinessBar({ steps, compact }: { steps: Steps; compact?: boole
 }
 
 const HEADLINE: Record<Understanding['verdict'], (n: number) => { title: string; sub: string }> = {
-  ready: () => ({ title: 'Ready for an agent', sub: 'Every step is clear and nothing is open.' }),
+  ready: () => ({ title: 'Ready for an agent', sub: 'The rehearsal covered every step. Check permissions before use.' }),
   'needs-answers': (n) => ({
-    title: n ? `${plural(n, 'answer')} away from ready` : 'Almost ready',
-    sub: 'Until you answer, an agent goes on the assumptions below and stops where there is none.',
+    title: n ? plural(n, 'item to review', 'items to review') : 'Review the rehearsal',
+    sub: 'Check assumptions and resolve any blocked or skipped steps before using this workflow.',
   }),
-  'not-ready': () => ({ title: 'Not ready to automate', sub: 'Whole parts of the work are missing. Answer what you can, then record the missing part.' }),
+  'not-ready': () => ({ title: 'Not ready to automate', sub: 'Check the dry run for missing steps. Fill in the gaps and rehearse again.' }),
   unknown: () => ({ title: 'Not rehearsed yet', sub: 'Write the brief: a dry run then shows where an agent would have to guess or stop.' }),
 };
 

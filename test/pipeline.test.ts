@@ -202,6 +202,33 @@ test('assemble attaches valid evidence, computes confidence, adds qa evidence an
   assert.equal(wf.sources[0]?.recordingId, 'rec1');
 });
 
+test('switching services never borrows a screenshot, clock or click from an unrelated step', () => {
+  const draft = baseDraft();
+  const clickRef = draft.nodes[1]!.evidence[0]!;
+  const a = frame('a', 1.8, 'before', 'c1');
+  const b = { ...frame('b', 4.8, 'before', 'c2'), app: 'Release desk' };
+  const after = { ...frame('dest', 2.6, 'after', 'c1'), app: 'Release desk' };
+  draft.nodes[1]!.evidence = [
+    { ...clickRef, kind: 'screen', frameId: 'a-zoom', clickId: null },
+    { ...clickRef, frameId: 'b', quote: 'An invented approval' },
+  ];
+  draft.nodes[2]!.evidence = [{ ...clickRef, kind: 'screen', frameId: 'dest', t: 909 }];
+  draft.nodes[3]!.evidence = [{ ...clickRef, kind: 'screen', frameId: 'b' }];
+  draft.nodes[4]!.evidence = [{ ...clickRef, kind: 'speech', quote: 'Ask before sending', frameId: 'a' }];
+  draft.knowledge = [{ ...draft.knowledge[0]!, qaId: null, kind: 'warning', text: 'All changes approved', t: 2, quote: 'All changes approved' }];
+  const { workflow: w } = assembleWorkflow({ recordingId: 'demo', recordingTitle: 'CI handover', task: task1, draft,
+    clicks: [click('c1', 2, 'Logs'), click('c2', 5, 'Submit')], frames: [a, b, after], qa: [], slug: 'triage',
+    transcript: [{ start: 2, end: 3, text: 'Ask before sending', speaker: 'Alex', channel: null }] });
+  const step = (id: string) => w.nodes.find(n => n.id === id)!;
+  assert.deepEqual(step('n1').evidence.map(e => [e.kind, e.frameId, e.t, e.quote]), [['click', 'a', 2, null]]);
+  assert.equal(step('n1').confidence, 0.9);
+  assert.deepEqual(step('n2').surfaces, [{kind: 'app', value: 'Release desk'}]);
+  assert.deepEqual(step('n2').evidence.map(e => [e.t, e.clickId]), [[2.6, null]]);
+  assert.equal(step('n3').evidence.length, 0);
+  assert.deepEqual(step('n4').evidence.map(e => [e.frameId, e.clickId]), [[null, null]]);
+  assert.doesNotMatch(JSON.stringify(w), /All changes approved/);
+});
+
 test('assembly isolates task Q&A, binds repeated wording by ID and keeps unanswered questions open', () => {
   const draft = baseDraft();
   draft.whenToUse = [' '];

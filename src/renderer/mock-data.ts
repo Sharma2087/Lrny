@@ -167,17 +167,17 @@ export function triageWorkflow(): Workflow {
       surfaces: [{ kind: 'origin', value: 'https://buildboard.example' }],
       app: 'BuildBoard',
       screen: 'Logs',
-      detail: '`OOMKilled (exit code 137)` means the job ran out of memory; `Timed out` means it hit the time limit.',
+      detail: 'Look for `OOMKilled` or `Timed out`. If all you see is exit code 137, stop and check the cause with the job owner.',
       expect: 'The log ends with “Container exited: OOMKilled (exit code 137)”.',
       evidence: ev([
         { kind: 'screen', grade: 'high', t: 21.0, frameId: 'f04' },
         { kind: 'speech', grade: 'high', t: 22.4, quote: 'There — OOMKilled, exit code 137. It ran out of memory.' },
       ]),
     }),
-    step('n4', 'decision', 'Memory or timeout?', {
+    step('n4', 'decision', 'Check the failure reason', {
       serviceUse: { service: 'BuildBoard', tool: null, component: 'Job logs', scope: null, operations: ['read'] },
       surfaces: [{ kind: 'origin', value: 'https://buildboard.example' }],
-      question: 'Did the job run out of memory or time out?',
+      question: 'What failure does the log confirm?',
       app: 'BuildBoard',
       evidence: ev([
         { kind: 'speech', grade: 'high', t: 65.3, quote: 'What if it’s not memory but a timeout?' },
@@ -304,14 +304,17 @@ export function triageWorkflow(): Workflow {
         { kind: 'speech', grade: 'high', t: 118.4, quote: 'And always reply in the channel so people know.' },
       ]),
     }),
+    step('pause', 'end', 'Ask the job owner', {
+      detail: 'The failure reason is unclear. Leave the limit unchanged and wait for a diagnosis.',
+    }),
     step('end', 'end', 'Done'),
   ];
   return {
     schema: WORKFLOW_SCHEMA,
     slug: 'triage-a-failed-build',
     title: 'Triage a failed build',
-    summary: 'Find out why a BuildBoard run failed, fix out-of-memory jobs by raising the memory limit, handle timeouts through the Tests tab, and report back in #builds.',
-    goal: 'Get the failed build green again and tell the channel what was done.',
+    summary: 'Check the BuildBoard log, follow the right recovery steps and report verified results in #builds. If the cause is unclear, stop and ask the job owner.',
+    goal: 'Resolve the failure or identify who needs to investigate.',
     whenToUse: ['A BuildBoard alert in #builds says “Build #482 failed”.', 'A job log ends with “OOMKilled (exit code 137)” or “Timed out”.'],
     status: 'draft',
     version: 2,
@@ -325,19 +328,20 @@ export function triageWorkflow(): Workflow {
       { name: 'owning_team', description: 'The team that owns the failing test.', examples: ['payments-team'] },
       { name: 'reply', description: 'What you did, in one sentence.', examples: ['Raised the memory limit to 4096 MB and re-ran #482.'] },
     ],
-    rules: ['Never raise the memory limit above 8192 MB.', 'Always reply in #builds after acting on an alert.'],
+    rules: ['If the cause is unclear, stop and ask the job owner.', 'Never raise the memory limit above 8192 MB.', 'Always reply in #builds after acting on an alert.'],
     nodes,
     edges: edges([
       ['start', 'n1'],
       ['n1', 'n2'],
       ['n2', 'n3'],
       ['n3', 'n4'],
-      ['n4', 'n5', 'OOMKilled (exit code 137)'],
+      ['n4', 'n5', 'OOMKilled'],
       ['n5', 'n6'],
       ['n6', 'n7'],
       ['n7', 'n8'],
       ['n8', 'n13'],
       ['n4', 'n9', 'Timed out'],
+      ['n4', 'pause', 'Cause unclear'],
       ['n9', 'n10'],
       ['n10', 'n11', 'Flaky'],
       ['n10', 'n12', 'Not flaky'],
@@ -373,7 +377,7 @@ export function triageWorkflow(): Workflow {
       knowledge(TRIAGE, {
         id: 'k3',
         kind: 'tip',
-        text: 'Exit code 137 means the container was killed for memory — raise the limit before re-running.',
+        text: 'The log confirmed OOMKilled on this run. Exit code 137 alone is insufficient.',
         t: 22.4,
         nodeIds: ['n3', 'n6'],
         quote: 'OOMKilled, exit code 137. It ran out of memory.',
@@ -677,7 +681,7 @@ export function triageNotes(): MeetingNotes {
     summary:
       'Maya walks Alex through a failed payments-service build. The job was OOMKilled, so she raises the memory limit to 4096 MB, re-runs it and replies in #builds. Timed-out jobs go through the Tests tab instead: quarantine a flaky test, otherwise assign it to the owning team.',
     topics: ['Failed builds', 'Memory limits', 'Timeouts', 'Flaky tests', '#builds'],
-    decisions: [{ id: 'd1', text: 'Raise the memory limit to 4096 MB when a job is OOMKilled (exit code 137).', madeBy: 'Maya Chen', t: 38.1, quote: '4096 is enough for the integration suite.', taskId: 't1' }],
+    decisions: [{ id: 'd1', text: 'Use 4096 MB for this integration suite after a confirmed OOMKilled failure.', madeBy: 'Maya Chen', t: 38.1, quote: '4096 is enough for the integration suite.', taskId: 't1' }],
     actions: [{ id: 'a1', text: 'Take the next failed-build alert on your own.', owner: 'Alex Rivera', due: 'next on-call shift', t: 126.0, quote: 'Next one’s yours, Alex.', taskId: null }],
     facts: [
       { id: 'f1', kind: 'rule', text: 'Never set the memory limit above 8192 MB: the runners only have 8 GB.', speaker: 'Maya Chen', t: 40.2, quote: 'Never above 8192, the runners only have eight gigs.', taskId: 't1' },
@@ -704,7 +708,7 @@ export function handoverNotes(): MeetingNotes {
     summary:
       'Priya hands BuildBoard on-call over to Maya and Alex: how big the runners are, what to do with out-of-memory and timed-out jobs, and when a stuck deploy may be restarted. Two questions about dashboards and alerts were left open.',
     topics: ['On-call', 'Runner capacity', 'Memory limits', 'Timeouts', 'Deploys'],
-    decisions: [{ id: 'd1', text: 'Raise the memory limit to 4096 MB when a job is OOMKilled.', madeBy: 'Priya Natarajan', t: 402, quote: 'We just bump it to 4096 and re-run.', taskId: null }],
+    decisions: [{ id: 'd1', text: 'The team used 4096 MB for the failed integration job.', madeBy: 'Priya Natarajan', t: 402, quote: 'We just bump it to 4096 and re-run.', taskId: null }],
     actions: [
       { id: 'a1', text: 'Move the integration suite to the large runners.', owner: 'Priya Natarajan', due: 'by Friday 14 Nov', t: 1105, quote: 'I’ll move the suite to the large runners by Friday.', taskId: null },
       { id: 'a2', text: 'Add the memory-limit check to the #builds alert template.', owner: 'Alex Rivera', due: null, t: 1190, quote: 'I can add that to the alert template.', taskId: null },
@@ -804,7 +808,7 @@ export function buildReliabilityProject(): Project {
   const oldRule = 'A timed-out job is re-run once before anyone investigates.';
   const newRule = 'A timed-out job isn’t re-run: open the Tests tab and check whether the test is flaky.';
   const facts: Fact[] = [
-    fact('k1', 'decision', 'Raise the memory limit to 4096 MB when a job is OOMKilled (exit code 137).', {
+    fact('k1', 'decision', 'Use 4096 MB for this integration suite after a confirmed OOMKilled failure.', {
       status: 'approved',
       sources: [src(HANDOVER_ID, 402, 'Priya Natarajan', 'We just bump it to 4096 and re-run.'), src(TRIAGE, 38.1, 'Maya Chen', '4096 is enough for the integration suite.')],
       updatedAt: tNotes,
@@ -907,7 +911,7 @@ export function triageAutomation(): Automation {
     engine: 'Claude Code (opus)',
     brief: {
       summary:
-        'An agent can run this end to end once a failed-build alert arrives: read the job log, raise the memory limit for out-of-memory failures or route timeouts through the Tests tab, re-run, and report back in #builds. Changing the memory limit is the one step only seen on screen.',
+        'Read the job log. If the cause is unclear, ask the job owner. Check timeouts on the Tests tab. For a confirmed memory failure, verify the proposed limit and get approval before changing it or running the job again.',
       trigger: {
         kind: 'event',
         description: 'A BuildBoard alert in #builds says a run of payments-service failed.',
@@ -915,7 +919,7 @@ export function triageAutomation(): Automation {
       },
       inputs: [
         { name: 'build_number', description: 'The failed run.', source: 'the alert in #builds', example: '482' },
-        { name: 'memory_limit', description: 'The new memory limit in MB; never above 8192.', source: 'the rule in the recording (4096 MB)', example: '4096' },
+        { name: 'memory_limit', description: 'The new memory limit in MB; never above 8192.', source: 'the approved value for this job', example: '4096' },
         { name: 'owning_team', description: 'The team that owns the failing test.', source: 'the Tests tab', example: 'payments-team' },
       ],
       outputs: [
@@ -930,22 +934,22 @@ export function triageAutomation(): Automation {
       steps: [
         { nodeId: 'n1', mode: 'api', how: 'Read the alert message and take the run number from it.', verify: 'The message names a run of payments-service.' },
         { nodeId: 'n2', mode: 'cli', how: 'Fetch the job log instead of opening the tab: `bb runs logs {{build_number}}`.', verify: 'The command prints the log.' },
-        { nodeId: 'n3', mode: 'cli', how: 'Read the last 50 lines for “OOMKilled (exit code 137)” or “Timed out”.', verify: null },
-        { nodeId: 'n4', mode: 'cli', how: 'Branch on the exit reason found in the log.', verify: null },
+        { nodeId: 'n3', mode: 'cli', how: 'Look for an explicit OOMKilled or Timed out reason. Exit code 137 alone leaves the cause unclear.', verify: null },
+        { nodeId: 'n4', mode: 'cli', how: 'If the reason is unclear, stop and ask the job owner. Leave the settings unchanged.', verify: null },
         { nodeId: 'n5', mode: 'ui', how: 'Open the run’s **Settings** tab in BuildBoard.', verify: 'The Resources form shows.' },
-        { nodeId: 'n6', mode: 'ui', how: 'Set **Memory limit (MB)** to {{memory_limit}}: 4096 unless told otherwise, never above 8192.', verify: 'The field shows the new value.' },
+        { nodeId: 'n6', mode: 'ui', how: 'Confirm the job and limit with its owner. Set **Memory limit (MB)** to {{memory_limit}} only after approval. The example used 4096 MB for this suite. Never exceed 8192 MB.', verify: 'The field shows the new value.' },
         { nodeId: 'n7', mode: 'ui', how: 'Click **Save**.', verify: '“Saved” appears.' },
-        { nodeId: 'n8', mode: 'cli', how: '`bb runs rerun {{build_number}}`', verify: 'The run’s status changes to Running.' },
+        { nodeId: 'n8', mode: 'cli', how: '`bb runs rerun {{build_number}}`', verify: 'Check the new run’s final result before reporting success. Running is still pending.' },
         { nodeId: 'n9', mode: 'cli', how: 'List the failing test’s recent results: `bb tests history {{build_number}}`.', verify: null },
         { nodeId: 'n10', mode: 'cli', how: 'A test that both passes and fails on the same commit is flaky.', verify: null },
         { nodeId: 'n11', mode: 'ui', how: 'Click **Quarantine** next to the test.', verify: 'The test shows Quarantined.' },
         { nodeId: 'n12', mode: 'human', how: 'Assign the test to {{owning_team}}; ask a person when no owner is listed.', verify: 'The test shows the team as its owner.' },
         { nodeId: 'n13', mode: 'api', how: 'Reply in the alert’s thread with what was done and the run number.', verify: 'The reply appears under the alert.' },
       ],
-      rules: ['Never raise the memory limit above 8192 MB.', 'Always reply in #builds after acting on an alert.', 'Re-run only after the new limit is saved.'],
+      rules: ['Never raise the memory limit above 8192 MB.', 'Report only verified results in #builds.', 'Re-run only after the new limit is saved.'],
       exceptions: [
-        { condition: 'The log shows neither OOMKilled nor Timed out', check: 'Search the last 200 lines for “exit code”', handling: 'Stop, and reply in #builds that the failure needs a person.' },
-        { condition: 'The re-run is OOMKilled again at 4096 MB', check: 'The new run’s exit reason', handling: 'Raise the limit once more, to 8192 at most; after that, ask a person.' },
+        { condition: 'The log shows neither OOMKilled nor Timed out', check: 'Search the last 200 lines for “exit code”', handling: 'Stop and ask the job owner for the failure reason before making changes.' },
+        { condition: 'The re-run is OOMKilled again at 4096 MB', check: 'The new run’s exit reason', handling: 'Stop and ask the job owner to investigate before changing the limit again.' },
       ],
       askHuman: [
         { when: 'The failing test has no owning team', why: 'Nobody said who gets tests without an owner.', nodeId: 'n12' },

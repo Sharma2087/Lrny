@@ -3,7 +3,7 @@
 
 // What Lrny knows about a workflow, what it assumed, and what it needs from its owner — one view built from
 // the workflow, its automation brief and dry run, and the questions on file. Pure, shared with the renderer.
-import type { Automation, Fact, OwnerQuestion, Workflow, WorkflowNode } from './schemas.ts';
+import type { Automation, DryRunResult, Fact, OwnerQuestion, Workflow, WorkflowNode } from './schemas.ts';
 
 /** Confidence in words. Shown with the reason, never as a bare percentage. */
 export type Band = 'likely' | 'unsure' | 'guess';
@@ -57,6 +57,31 @@ export interface Understanding {
 
 const isStep = (n: WorkflowNode) => n.type === 'action' || n.type === 'check' || n.type === 'decision';
 
+/** A rehearsal covers every branch. Keep the least certain result for a
+ * repeated step, including when opening a brief from an older version. */
+export function assessRehearsal(wf: Workflow, run: DryRunResult) {
+  const steps = wf.nodes.filter(isStep);
+  const nodes = new Map(steps.map(n => [n.id, n]));
+  const worst = new Map<string, DryRunResult['walkthrough'][number]>();
+  const rank = { ready: 0, unclear: 1, blocked: 2 };
+  for (const entry of run.walkthrough) {
+    const node = nodes.get(entry.nodeId);
+    if (!node) continue;
+    if (node.serviceAlternatives?.length) {
+      worst.set(node.id, { ...entry, outcome: 'blocked', note: 'Recordings disagree about the service or target. Resolve access before continuing.', assumption: null, confidence: null });
+      continue;
+    }
+    const prior = worst.get(entry.nodeId);
+    if (!prior || rank[entry.outcome] > rank[prior.outcome]) worst.set(entry.nodeId, entry);
+  }
+  const missing = steps.filter(n => !worst.has(n.id)).map(n => n.id);
+  const walkthrough = [...worst.values()];
+  let verdict = run.verdict;
+  if (!walkthrough.length || (verdict === 'ready' && missing.length)) verdict = 'not-ready';
+  if (verdict === 'ready' && (run.gaps.length || walkthrough.some(w => w.outcome !== 'ready'))) verdict = 'needs-answers';
+  return { run: { ...run, walkthrough, verdict }, missing };
+}
+
 /**
  * `current` = the brief was written for this version of the workflow. An older dry run still shows its assumptions
  * (they are the latest ones on file), but no step counts as ready on its word.
@@ -79,7 +104,8 @@ export function understand(wf: Workflow, automation: Automation | null, question
     assumed.push({ id: q.id, nodeId: q.nodeId, text: q.assumption, confidence: q.confidence, band: confidenceBand(q.confidence), because: q.why, questionId: q.id, from: q.source });
     if (q.nodeId) assumedNodes.add(q.nodeId);
   }
-  const walk = new Map((automation?.dryRun?.walkthrough ?? []).map((w) => [w.nodeId, w] as const));
+  const assessment = automation?.dryRun ? assessRehearsal(wf, automation.dryRun) : null;
+  const walk = new Map((assessment?.run.walkthrough ?? []).map((w) => [w.nodeId, w] as const));
   for (const w of walk.values()) {
     if (w.outcome !== 'unclear' || !w.assumption || !ids.has(w.nodeId) || assumedNodes.has(w.nodeId) || settled.has(w.nodeId)) continue;
     assumed.push({ id: `walk:${w.nodeId}`, nodeId: w.nodeId, text: w.assumption, confidence: w.confidence, band: confidenceBand(w.confidence), because: w.note, questionId: openByNode.get(w.nodeId)?.id ?? null, from: 'dry-run' });
@@ -92,7 +118,9 @@ export function understand(wf: Workflow, automation: Automation | null, question
   for (const n of steps) {
     const w = walk.get(n.id);
     const q = openByNode.get(n.id);
-    if (settled.has(n.id) && !q) readiness[n.id] = 'ready';
+    if (n.serviceAlternatives?.length) readiness[n.id] = 'needs-you';
+    else if (current && assessment && !w && !q) readiness[n.id] = 'unknown';
+    else if (settled.has(n.id) && !q && w?.outcome !== 'blocked') readiness[n.id] = 'ready';
     else if (w?.outcome === 'blocked') readiness[n.id] = 'needs-you';
     // An assumption from the question itself, or from the dry run's walk of the same step: an agent goes on.
     else if (assumedNodes.has(n.id)) readiness[n.id] = 'assumed';
@@ -106,9 +134,14 @@ export function understand(wf: Workflow, automation: Automation | null, question
   const rank = (q: OwnerQuestion) => (q.nodeId && readiness[q.nodeId] === 'needs-you' ? 0 : q.assumption ? 2 : 1);
   const needs = [...open].sort((a, b) => rank(a) - rank(b) || (a.confidence ?? 0) - (b.confidence ?? 0));
 
-  const dry = automation?.dryRun?.verdict ?? null;
-  const verdict: Understanding['verdict'] =
-    !automation || !dry || !current ? (open.length ? 'needs-answers' : 'unknown') : dry === 'not-ready' ? 'not-ready' : count('needs-you') + count('assumed') + open.length > 0 ? 'needs-answers' : 'ready';
+  const dry = assessment?.run.verdict;
+  // Confirming an instruction doesn't rehearse the branch or establish access.
+  let verdict: Understanding['verdict'] = open.length ? 'needs-answers' : 'unknown';
+  if (assessment && current) {
+    if (dry === 'not-ready') verdict = 'not-ready';
+    else if (open.length || count('needs-you') || count('assumed') || dry === 'needs-answers') verdict = 'needs-answers';
+    else verdict = 'ready';
+  }
 
   return {
     steps: { total: steps.length, ready: count('ready'), assumed: count('assumed'), needsYou: count('needs-you'), unknown: count('unknown'), confirmed: steps.filter((n) => n.confirmed).length },

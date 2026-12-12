@@ -40,6 +40,8 @@ export interface TruthDecision {
   id: string;
   question: string;
   branches: TruthBranch[];
+  /** A distinct fallback that asks for help and ends before acting. */
+  stop?: { label: Terms; handoff: Terms };
 }
 
 export interface TruthQA {
@@ -134,7 +136,7 @@ const MAIN: StepDef[] = [
     title: 'Open the Logs tab; the job was OOMKilled (exit code 137)',
     kind: 'action',
     any: [['logs', 'log']],
-    also: [['oom*', 'out of memory', '137']],
+    also: [['oom*', 'out of memory']],
     mode: 'shown',
     app: 'BuildBoard',
   },
@@ -200,7 +202,8 @@ const BRANCH: StepDef[] = [
     id: 'assign',
     title: 'Otherwise: assign it to the owning team',
     kind: 'action',
-    any: [['assign*', 'owning team', 'owner']],
+    // An escalation to the job owner is a different branch. Require an assignment.
+    any: [['assign*', 'hand off to', 'hand it to', 'route to', 'route it to']],
     separateFrom: [...MEMORY_FIX, 'quarantine'],
     mode: 'described',
     app: 'BuildBoard',
@@ -210,9 +213,10 @@ const BRANCH: StepDef[] = [
 const DECISIONS: TruthDecision[] = [
   {
     id: 'root-cause',
-    question: 'Did the job run out of memory (OOMKilled, exit code 137) or time out?',
+    question: 'Does the log confirm OOMKilled, a timeout or neither?',
+    stop: { label: [['unclear', 'unknown', 'missing', 'other', 'otherwise', 'neither', 'unconfirmed', 'inconclusive', '137 alone']], handoff: [['owner', 'human', 'person', 'escalat*']] },
     branches: [
-      { label: 'Memory: OOMKilled / exit code 137', terms: [['memory', 'oom*', '137', 'out of memory']], anchors: MEMORY_FIX },
+      { label: 'Memory: confirmed OOMKilled', terms: [['memory', 'oom*', 'out of memory']], anchors: MEMORY_FIX },
       { label: 'Timeout', terms: TIMEOUT, anchors: ['tests', 'quarantine', 'assign'] },
     ],
   },
@@ -268,7 +272,7 @@ export function buildGroundTruth(plan: Plan | null, screenTexts: readonly string
         t: question?.start ?? null,
         answerT: answer?.start ?? null,
         questionTerms: TIMEOUT,
-        answerTerms: [['tests'], ['quarantin*'], ['assign*', 'owning team', 'owner']],
+        answerTerms: [['tests'], ['quarantin*'], ['assign*', 'hand off to', 'hand it to', 'route to', 'route it to']],
         links: ['tests', 'quarantine', 'assign', 'root-cause'],
       },
     ],
@@ -288,15 +292,15 @@ export function buildGroundTruth(plan: Plan | null, screenTexts: readonly string
       [['ping me', 'get stuck']],
     ],
     expectations: [
-      { id: 'why-137', description: 'Why: exit code 137 means the container ran out of memory', where: ['why', 'detail', 'expect', 'knowledge'], terms: [['137'], ['memory']] },
+      { id: 'why-137', description: 'Why: exit code 137 alone does not establish memory exhaustion', where: ['why', 'detail', 'expect', 'knowledge'], terms: [['137'], ['alone', 'insufficient', 'reason', 'confirm*'], ['memory', 'oom*']] },
       { id: 'why-4096', description: 'Why: 4096 is what the team uses for the integration suite', where: ['why', 'detail', 'knowledge', 'parameters'], terms: [['4096'], ['integration']] },
       { id: 'expect-saved', description: 'Expect: a Saved message after Save', where: ['expect', 'detail'], terms: [['saved']] },
       { id: 'expect-passed', description: 'Expect: the re-run passes', where: ['expect', 'detail'], terms: [['pass*', 'green', 'succeed*']] },
       {
-        id: 'rule-double',
-        description: "Rule of thumb: when a job is OOMKilled, double the memory limit (don't just re-run)",
+        id: 'rule-scope',
+        description: 'Use the approved limit only for this test suite and ask before changing other limits',
         where: ['rules', 'knowledge', 'why', 'detail'],
-        terms: [['double*', 'twice', '2x'], ['memory']],
+        terms: [['suite', 'integration'], ['4096'], ['ask*', 'owner', 'approved']],
       },
       { id: 'param-memory', description: 'The memory value is a {{parameter}} with example 4096', where: ['parameters'], terms: [['4096']] },
       { id: 'when-oom', description: 'whenToUse quotes the alert or error text', where: ['whenToUse'], terms: [['failed on main', 'oomkilled', 'exit code 137', 'failed']] },

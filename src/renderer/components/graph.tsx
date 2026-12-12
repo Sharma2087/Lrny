@@ -10,7 +10,7 @@ import type { Readiness } from '../../core/understanding.ts';
 import { percent, plainTitle } from '../format.ts';
 import type { WorkflowPreview } from '../../shared/workflow-preview.ts';
 import { nodeKind, tracePath } from '../../shared/workflow-trace.ts';
-import { IconArrowRight, IconBranch, IconCheckCircle, IconChevronLeft, IconClock, IconEye, IconFit, IconKeyboard, IconMinus, IconPlus, IconPointer, IconRefresh, IconShield, IconWindow, IconX } from './icons.tsx';
+import { IconArrowRight, IconBranch, IconCheckCircle, IconChevronLeft, IconClock, IconEye, IconFit, IconFlag, IconKeyboard, IconMinus, IconPlus, IconPointer, IconRefresh, IconShield, IconWindow, IconX } from './icons.tsx';
 import { Button, cx } from './ui.tsx';
 
 interface Pt {
@@ -161,7 +161,8 @@ function Miniature({ preview }: { preview: WorkflowPreview }) {
         return <g key={i} class={`kind-${kind}`} transform={`translate(${pt.x} ${pt.y})`}>
           {kind === 'decision' ? <path d="M0 -9 9 0 0 9 -9 0Z" /> :
            kind === 'start' || kind === 'end' ? <circle r="6" /> : <rect x="-9" y="-7" width="18" height="14" rx="3.5" />}
-          {kind === 'check' || kind === 'end' ? <path d="m-3 0 2 2 4-4" /> :
+          {kind === 'end' ? <path d="M-2 3v-6h4l-1 1.5L2 0h-4" /> :
+           kind === 'check' ? <path d="m-3 0 2 2 4-4" /> :
            kind === 'start' ? <path class="mini-play" d="M-1.5 -2.5 2.5 0 -1.5 2.5Z" /> :
            kind !== 'decision' && <path d="M-4 -1.5H4M-4 1.5H1" />}
         </g>;
@@ -405,7 +406,7 @@ const KINDS = {
   decision: { label: 'Decision', icon: IconBranch },
   check: { label: 'Check', icon: IconCheckCircle },
   start: { label: 'Start', icon: IconArrowRight },
-  end: { label: 'End', icon: IconCheckCircle },
+  end: { label: 'End', icon: IconFlag },
 };
 
 const READY_TIP: Record<Readiness, string> = { ready: 'Clear to an agent', assumed: 'An agent relies on an assumption here', 'needs-you': 'Waits for your answer', unknown: '' };

@@ -11,7 +11,7 @@ import type { WorkflowDetail } from '../../shared/api.ts';
 import { IconAlert, IconChat, IconRefresh, IconZap } from '../components/icons.tsx';
 import { Badge, Button, EmptyState, Markup, Notice, type Tone } from '../components/ui.tsx';
 import { plainTitle, plural, when } from '../format.ts';
-import type { Understanding } from '../../core/understanding.ts';
+import { assessRehearsal, type Understanding } from '../../core/understanding.ts';
 import { OwnerQuestionList } from './owner-questions.tsx';
 import { BandPill, UnderstandingPanel, type FlowItem } from './understanding.tsx';
 
@@ -78,6 +78,7 @@ export function AutomationTab({
   onShowKnowledge: () => void;
 }) {
   const a = detail.automation;
+  const rehearsal = a?.dryRun ? assessRehearsal(wf, a.dryRun) : null;
   const step = (id: string | null) => (id ? <StepRef wf={wf} id={id} numbers={numbers} onShow={onShowStep} /> : null);
   const panel = und ? <UnderstandingPanel u={und} items={flow} stepRef={step} onStart={onStartFlow} onConfirm={onConfirm} onShowKnowledge={onShowKnowledge} /> : null;
 
@@ -324,11 +325,18 @@ export function AutomationTab({
       <section class="au-section">
         <h3 class="subhead">
           Dry run
-          {a.dryRun ? (
-            <Badge tone={VERDICT[a.dryRun.verdict].tone}>{VERDICT[a.dryRun.verdict].label}</Badge>
-          ) : null}
+          {rehearsal && detail.automationCurrent && (
+            <Badge tone={VERDICT[rehearsal.run.verdict].tone}>{VERDICT[rehearsal.run.verdict].label}</Badge>
+          )}
         </h3>
-        {a.dryRun ? <DryRun run={a.dryRun} step={step} /> : <p class="muted">No dry run yet. Write the brief again to rehearse it.</p>}
+        {rehearsal ? <>
+          {detail.automationCurrent && !!rehearsal.missing.length && <div class="au-box">
+            <strong>Not rehearsed</strong>
+            <p class="muted small">Review these steps and write the brief again before relying on this path.</p>
+            <ul>{rehearsal.missing.map(id => <li key={id}>{step(id)}</li>)}</ul>
+          </div>}
+          <DryRun run={rehearsal.run} step={step} current={detail.automationCurrent} />
+        </> : <p class="muted">No dry run yet. Write the brief again to rehearse it.</p>}
       </section>
 
       {questions}
@@ -336,10 +344,10 @@ export function AutomationTab({
   );
 }
 
-function DryRun({ run, step }: { run: DryRunResult; step: (id: string | null) => ComponentChildren }) {
+function DryRun({ run, step, current }: { run: DryRunResult; current: boolean; step: (id: string | null) => ComponentChildren }) {
   return (
     <div class="au-box">
-      <p class="muted small">{VERDICT[run.verdict].text}</p>
+      <p class="muted small">{current ? VERDICT[run.verdict].text : "This rehearsal covers an older version."}</p>
       <p>
         <span class="au-label">Scenario</span> {run.scenario}
       </p>

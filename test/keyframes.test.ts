@@ -52,6 +52,19 @@ function click(id: string, t: number, nx = 0.5, ny = 0.5): ClickEvent {
 const kinds = (kfs: Keyframe[]) => kfs.map((k) => `${k.kind}@${k.t}`);
 const near = (kfs: Keyframe[], kind: Keyframe['kind'], lo: number, hi: number) => kfs.filter((k) => k.kind === kind && k.t >= lo && k.t <= hi);
 
+test('a settled CI result survives deduplication when only small status labels change', () => {
+  // Same dashboard as before the rerun. A narrow line of low-contrast
+  // letters changes in six cells. Each mean moves by only four levels.
+  const scan = buildScan(32, (_i, t, img) => {
+    if (t >= 6 && t < 15) rect(img, 30, 20, 108, 42, 216);
+    if (t >= 15) rect(img, 20, 31, 60, 1, 140);
+    if (t >= 19) rect(img, 99, 72, 2, 2, 82);
+  });
+  const frames = selectKeyframes(scan, [click('rerun', 5.5)], { durationSec: 32 });
+  assert.deepEqual(near(frames, 'change', 14, 16).map(f => f.t), [15]);
+  assert.equal(frames.filter(f => f.t >= 19).length, 0, 'moving the pointer is still a duplicate');
+});
+
 test('a static screen: the opening frame, then coverage only once the last kept frame is over 60 s old', () => {
   const scan = buildScan(100, () => {});
   const kfs = selectKeyframes(scan, [], { durationSec: 100 });

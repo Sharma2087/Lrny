@@ -52,12 +52,12 @@ export function workflowStats(wf: Workflow, low: number): WorkflowStats {
   };
 }
 
-const GENERIC_END = /^(end|done|finish|finished|stop|complete|completed)\.?$/i;
+const GENERIC_END = /^(end|done|finish|finished|complete|completed)\.?$/i;
 
-/** The end node's title when it says something beyond "End". */
-export function endTitle(node: WorkflowNode): string | null {
-  const t = oneLine(node.title);
-  return t && !GENERIC_END.test(t) ? t : null;
+/** A terminal can be a handoff or an unresolved stop. Never imply the task succeeded. */
+export function branchEnding(node: WorkflowNode): string {
+  const title = oneLine(node.title);
+  return title && !GENERIC_END.test(title) ? sentence(title) + ' End this path here.' : 'End this path here.';
 }
 
 const LOWER_FIRST = /^(a|an|the|yes|no|not|it|its|there|this|that|these|those|they|we|you|none|some|any|only|both|either|neither|nothing|something)\b/;

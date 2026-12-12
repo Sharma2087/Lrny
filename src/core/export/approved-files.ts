@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { redactDeep } from '../secrets.ts';
 import type { Automation, Workflow } from '../schemas.ts';
 import { writeFileAtomic, writeJson } from '../util/fs.ts';
+import { assessRehearsal } from '../understanding.ts';
 import { readAutomation, renderAutomationMd } from './automation.ts';
 import { framePath, isSafeSegment } from './common.ts';
 import { renderMermaid } from './mermaid.ts';
@@ -64,6 +65,9 @@ export async function writeApprovedInstructions(library: string, wf: Workflow, d
   await writeFileAtomic(join(dest, skillFile), renderSkillMd(reviewed, { automation: current, recordingFiles, accessFile: true, knowledgeSkill }));
   if (current) {
     await writeFileAtomic(join(dest, PACK_FILES.automation), renderAutomationMd(reviewed, redactDeep(brief)));
-    if (withJson) await writeJson(join(dest, PACK_FILES.automationJson), redactDeep(brief));
+    if (withJson) {
+      const dryRun = brief.dryRun ? assessRehearsal(wf, brief.dryRun).run : null;
+      await writeJson(join(dest, PACK_FILES.automationJson), redactDeep({ ...brief, dryRun }));
+    }
   }
 }

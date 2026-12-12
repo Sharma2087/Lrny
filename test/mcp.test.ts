@@ -115,6 +115,14 @@ test('service access discovery and comparison use the approved revision and curr
   const reply = JSON.parse(firstText(await call(client,'check_workflow_access',args)));
   assert.deepEqual(reply.results.map((x: {status:string})=>x.status),['available','missing']);
   assert.equal(reply.questions.length,1);assert.match(reply.questions[0],/send/);
+  const route = { slug, version: first.version, edgeIds: ['e1','e2','e3','e5','e8','e9','e10','e11'] };
+  const selected = JSON.parse(firstText(await call(client,'check_workflow_access',route)));
+  assert.equal(selected.selection.kind, 'path');
+  assert.deepEqual(selected.selection.confirmSteps, [n.id]);
+  assert.deepEqual(selected.requirements.map((row: { step: string }) => row.step), ['n1','n2','d1','n5','n6','n8','n9']);
+  for (const change of [{ edgeIds: ['e1'] }, { edgeIds: ['e1','e5'] }, { version: first.version + 1 }, { version: undefined }, { stepIds: [n.id] }]) {
+    assert.equal((await call(client, 'check_workflow_access', { ...route, ...change })).isError, true);
+  }
   const id = 'access-test';
   const now = new Date().toISOString();
   await writeProject(lib,{schema:PROJECT_SCHEMA,slug:id,title:'Access test',description:'',createdAt:now,updatedAt:now,merged:[],facts:[]});

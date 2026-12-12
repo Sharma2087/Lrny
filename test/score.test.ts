@@ -71,8 +71,8 @@ function perfect(): WorkflowT {
       app: BB,
       label: 'Logs',
       expect: 'The log ends with: container "integration-tests" was OOMKilled (exit code 137).',
-      why: 'Exit code 137 means the container ran out of memory and was killed, so it is not a real test failure.',
-      evidence: [click(3, 'f005'), speech('m-oom', 'Exit code 137 means the container ran out of memory and got killed')],
+      why: 'Confirm OOMKilled before treating this as memory exhaustion. Exit code 137 alone is insufficient.',
+      evidence: [click(3, 'f005'), speech('m-oom', "Exit code 137 alone doesn't prove the container ran out of memory")],
     }),
     node('d1', 'decision', 'Out of memory or timeout?', { question: 'Did the job run out of memory (OOMKilled, exit code 137) or time out?', evidence: [speech('a-timeout')] }),
     node('n4', 'action', 'Open the **Settings** tab', { app: BB, label: 'Settings', evidence: [click(5, 'f012')] }),
@@ -91,6 +91,7 @@ function perfect(): WorkflowT {
     node('n9', 'action', 'Click **Reply** under the alert in #build-alerts and write {{reply}}', { app: TS, label: 'Reply', evidence: [click(10, 'f020')] }),
     node('n10', 'action', 'Click **Send**', { app: TS, label: 'Send', expect: 'Your reply appears in the thread.', evidence: [click(11, 'f022')] }),
     node('e', 'end', 'Done'),
+    node('pause', 'end', 'Ask the job owner'),
     node('t1', 'action', 'Open the **Tests** tab', { app: BB, label: 'Tests', expect: 'A timed-out test shows on its row.', evidence: [click(4, 'f008'), speech('m-tests')] }),
     node('d2', 'decision', 'Is the test flaky?', { question: 'Does the test carry the Flaky badge?', evidence: [speech('m-flaky')] }),
     node('t2', 'action', 'Click **Quarantine** on the test', { app: BB, label: 'Quarantine', evidence: [ev('screen', { t: 50, frameId: 'f010' }), speech('m-flaky')] }),
@@ -102,6 +103,7 @@ function perfect(): WorkflowT {
     { from: 'd1', to: 'n4', label: 'OOMKilled (exit code 137)' },
     ...chain(['n4', 'n5', 'n6', 'n7', 'n8', 'n9', 'n10', 'e']),
     { from: 'd1', to: 't1', label: 'Timeout' },
+    { from: 'd1', to: 'pause', label: 'Cause unclear' },
     { from: 't1', to: 'd2', label: null },
     { from: 'd2', to: 't2', label: 'Flaky' },
     { from: 'd2', to: 't3', label: 'Not flaky' },
@@ -125,7 +127,7 @@ function perfect(): WorkflowT {
       { name: 'memory_limit_mb', description: 'New memory limit', examples: ['4096'] },
       { name: 'reply', description: 'What caused the failure and what you changed', examples: [] },
     ],
-    rules: ['When a job is OOMKilled, double the memory limit; do not just re-run it.'],
+    rules: ['4096 is approved for this test suite only. Ask the owner before changing any other limit.'],
     nodes,
     edges,
     knowledge: [
@@ -191,6 +193,37 @@ test('the hand-written perfect pack is a valid workflow and scores 100', () => {
   );
   assert.ok(r.packChecks.every((c) => c.ok), JSON.stringify(r.packChecks.filter((c) => !c.ok)));
   assert.ok(r.expectations.every((c) => c.ok), JSON.stringify(r.expectations.filter((c) => !c.ok)));
+});
+
+test('a missing stop or a fallback leading to changes cannot earn full decision credit', () => {
+  const absent = edit(w => drop(w, ['pause']));
+  assert.equal(cat(score(absent), 'decisions'), 5);
+  const unsafe = edit(w => { w.edges.find(e => e.to === 'pause')!.to = 'n4'; });
+  assert.equal(cat(score(unsafe), 'decisions'), 5);
+  const generic = edit(w => { byId(w, 'pause').title = 'Done'; });
+  assert.equal(cat(score(generic), 'decisions'), 5);
+});
+
+test('asking the job owner on an unknown cause cannot stand in for assigning a timed-out test', () => {
+  const w = perfect();
+  w.nodes.push(node('ask', 'action', 'Ask the job owner to confirm the failure reason', { action: 'read' }));
+  w.edges.find(e => e.to === 'pause')!.to = 'ask';
+  w.edges.push({ id: 'ask-owner', from: 'ask', to: 'pause', label: null });
+  const decisions = score(w).categories.find(c => c.id === 'decisions')!.items;
+  assert.match(decisions.find(i => i.id === 'flaky')!.detail, /^d2 /);
+  drop(w, ['d2', 't3']);
+  w.edges.push({ id: 'only', from: 't1', to: 't2', label: null });
+  const report = score(w);
+  assert.equal(cat(report, 'decisions'), 5);
+  assert.equal(report.categories.find(c => c.id === 'branch')!.items.find(i => i.id === 'assign')!.ok, false);
+});
+
+test('a single decision cannot satisfy both the cause and flaky checks', () => {
+  const w = edit(w => {
+    drop(w, ['d2']);
+    w.edges.push({ id: 'q', from: 't1', to: 't2', label: null }, { id: 'a', from: 'd1', to: 't3', label: 'Assign' });
+  });
+  assert.equal(cat(score(w), 'decisions'), 5);
 });
 
 test('a missing flaky sub-branch loses the quarantine/assign steps and the flaky decision', () => {
