@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:12.000 --> 00:00:19.000
+<v Sam>Today we are walking through a return with a payment exception.</v>
+
+00:12:08.000 --> 00:12:31.000
+<v Sam>Open the return, locate the original payment and compare its reference with the receipt.</v>
+
+00:12:45.000 --> 00:13:01.000
+<v Alex>If the references differ, stop. The returns lead reviews the exception.</v>
+
+00:24:40.000 --> 00:25:04.000
+<v Alex>The approval limit might have changed. We need the regional policy owner to confirm it.</v>
+
+00:39:40.000 --> 00:40:01.000
+<v Sam>We could automatically collect the payment reference in a future version.</v>
+
+00:59:00.000 --> 01:00:00.000
+<v Lee>I will send the supplier spreadsheet on Friday.</v>

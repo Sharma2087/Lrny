@@ -4,6 +4,7 @@
 // Stage "automate" (reasoning): for each workflow, an automation brief (trigger, inputs, systems, per-step mode,
 // exception checks, when to ask a person, gaps) and a dry run on paper. Gaps from both become questions for the
 // person who recorded the workflow. Also used on demand (`visuallearner automate <slug>`) after a workflow is edited.
+import { contentKey as norm } from '../util/content-key.ts';
 import { stepNodes } from '../export/common.ts';
 import type { LLMProvider } from '../llm/types.ts';
 import { cleanAssumption } from '../questions.ts';
@@ -134,7 +135,7 @@ export async function automateWorkflow(
  * per step is what keeps the list answerable.
  */
 export function automationGaps(a: Automation, onFile: readonly OwnerQuestion[] = [], limit = MAX_NEW_QUESTIONS): Gap[] {
-  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
   // What's on file first: repeats are skipped before the caps, so they can't crowd out a new question, and a step
   // (or the general pool) that already has an open question isn't asked about again.
   const seen = new Set(onFile.map((q) => norm(q.question)));

@@ -4,14 +4,13 @@
 // Merging another recording of the same task into an existing workflow. The model only aligns nodes; code merges,
 // adds support counts and compounds confidence. A merge that changes anything a person reviewed (steps, fields,
 // knowledge, rules) turns an approved workflow back into a draft; pooled evidence and support counts don't.
+import { contentKey as norm } from '../util/content-key.ts';
 import { unionSurfaces, cleanUse } from '../service-access.ts';
 import { compareReview, reviewBaseline } from '../workflow-review.ts';
 import { nodeConfidence, outEdges, reachableFrom, repairGraph, validateGraph } from '../graph.ts';
 import type { LLMProvider } from '../llm/types.ts';
 import { AlignResult, Workflow, type AlignResult as AlignResultT, type Workflow as WorkflowT, type WorkflowNode } from '../schemas.ts';
 import { ALIGN_SYSTEM } from './prompts.ts';
-
-const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 function nodeLine(n: WorkflowNode): string {
   const target = n.target?.label ? ` [${n.target.role ?? 'control'} “${n.target.label}”]` : '';
@@ -161,7 +160,9 @@ export function mergeWorkflows(existing: WorkflowT, incoming: WorkflowT, align: 
   };
   for (const k of incoming.knowledge) {
     const nodeIds = k.nodeIds.map((id) => map.get(id)).filter((x): x is string => Boolean(x));
-    const same = wf.knowledge.filter((x) => norm(x.question ?? x.text) === norm(k.question ?? k.text));
+    const same = wf.knowledge.filter(x => x.kind === k.kind &&
+      norm(x.question ?? x.text) === norm(k.question ?? k.text) &&
+      (!nodeIds.length || !x.nodeIds.length || x.nodeIds.some(id => nodeIds.includes(id))));
     if (!same.length) {
       wf.knowledge.push({ ...k, id: nextKnowledgeId(), nodeIds });
       continue;

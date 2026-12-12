@@ -117,7 +117,7 @@ export function MeetingNotesCard({ notes, noteId }: { notes: MeetingNotes; noteI
               <p class="mn-meta">
                 <span class="k-who">{q.asker ?? 'Someone'}</span>
                 <Badge tone="warning" icon={<IconAlert size={11} />}>
-                  Not answered
+                  Open question
                 </Badge>
                 <At t={q.t} />
               </p>

@@ -3,8 +3,10 @@
 
 // Stage 7 (reasoning): the tasks in the recording and every question with its answer, asker and answerer.
 // Logs above 120k characters are processed in overlapping windows; tasks with the same title merge and Q&A ids are remapped.
+import { speechCitation } from '../transcript-speakers.ts';
+import { contentKey as norm } from '../util/content-key.ts';
 import type { LLMProvider } from '../llm/types.ts';
-import { SegmentResult, type SegQA, type SegTask, type Session } from '../schemas.ts';
+import { SegmentResult, type SegQA, type SegTask, type Session, type TranscriptSegment } from '../schemas.ts';
 import { addUsage, fmtT, type PipelineContext } from './context.ts';
 import { renderLine, type EvidenceLine } from './evidence.ts';
 import { SEGMENT_SYSTEM } from './prompts.ts';
@@ -35,12 +37,14 @@ export function splitWindows(lines: readonly string[], maxChars = MAX_SEGMENT_CH
   return windows;
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const STOP = new Set(['a', 'an', 'the', 'and', 'or', 'of', 'to', 'for', 'in', 'on', 'with', 'from', 'it', 'its']);
 const words = (s: string) => new Set(norm(s).split(' ').filter((w) => w && !STOP.has(w)));
 
 /** Overlapping windows name the same task slightly differently ("Triage a failed build" / "Triage and resolve a failed build"). */
 export function similarTitles(a: string, b: string): boolean {
+  // Opposite conditions often have almost every word in common.
+  const conditions = (title: string) => norm(title).match(/\b(?:no|not|never|without|unless|except)\b|[<>]=?|[≤≥]|[+-]?\d+(?:\.\d+)?/gu) ?? [];
+  if (JSON.stringify(conditions(a)) !== JSON.stringify(conditions(b))) return false;
   const x = words(a);
   const y = words(b);
   if (!x.size || !y.size) return false;
@@ -50,22 +54,25 @@ export function similarTitles(a: string, b: string): boolean {
 }
 
 /** Bumped when the window merge changes, so cached segment results are re-merged. */
-export const SEGMENT_MERGE_VERSION = 'merge-2';
+export const SEGMENT_MERGE_VERSION = 'merge-3';
 
 /** Merges per-window results: same-title tasks become one (union of spans); Q&A deduplicated and renumbered. */
 export function mergeSegments(parts: readonly SegmentResult[]): SegmentResult {
   const tasks: SegTask[] = [];
   const qa: SegQA[] = [];
-  const byTitle = new Map<string, SegTask>();
+
   for (const part of parts) {
+    // Only merge across windows with overlapping times. Distinct procedures in a single result
+    // can have the same name, especially repeat demonstrations on different systems.
+    const priorTasks = tasks.slice();
+    const priorQuestions = qa.slice();
     const remap = new Map<string, string>();
     for (const t of part.tasks) {
       const k = norm(t.title);
-      const existing =
-        byTitle.get(k) ??
-        tasks.find((x) => overlapRatio(x, t) > 0 && similarTitles(x.title, t.title)) ??
-        tasks.find((x) => overlapRatio(x, t) > 0.6 && norm(x.goal) === norm(t.goal));
+      const existing = priorTasks.find(x => overlapRatio(x, t) > 0 && norm(x.title) === k)
+        ?? priorTasks.find(x => overlapRatio(x, t) > 0 && similarTitles(x.title, t.title));
       if (existing) {
+        priorTasks.splice(priorTasks.indexOf(existing), 1);
         existing.start = Math.min(existing.start, t.start);
         existing.end = Math.max(existing.end, t.end);
         if (existing.mode !== t.mode) existing.mode = 'mixed';
@@ -75,16 +82,17 @@ export function mergeSegments(parts: readonly SegmentResult[]): SegmentResult {
         const id = `t${tasks.length + 1}`;
         const copy = { ...t, id };
         tasks.push(copy);
-        byTitle.set(k, copy);
         remap.set(t.id, id);
       }
     }
     for (const item of part.qa) {
-      const dup = qa.find((x) => norm(x.question) === norm(item.question) && Math.abs(x.t - item.t) < 30);
       const taskId = item.taskId ? (remap.get(item.taskId) ?? null) : null;
+      const dup = priorQuestions.find(x => x.taskId === taskId && Math.abs(x.t - item.t) < 1 &&
+        x.asker === item.asker && norm(x.question) === norm(item.question) &&
+        (!x.answer || !item.answer || (norm(x.answer) === norm(item.answer) && x.answerer === item.answerer)));
       if (dup) {
         if (!dup.answer && item.answer) Object.assign(dup, { answer: item.answer, answerer: item.answerer, answerT: item.answerT });
-        dup.taskId ??= taskId;
+        priorQuestions.splice(priorQuestions.indexOf(dup), 1);
         continue;
       }
       qa.push({ ...item, id: `q${qa.length + 1}`, taskId });
@@ -117,7 +125,18 @@ export function segmentHeader(session: Session): string {
     .join('\n');
 }
 
-export async function segmentRecording(ctx: PipelineContext, provider: LLMProvider, lines: readonly EvidenceLine[]): Promise<SegmentResult> {
+/** Speaker names and verbatim answers come from the same transcript as graph citations. */
+export function groundQuestion(q: SegQA, transcript: readonly TranscriptSegment[]): SegQA {
+  const question = speechCitation(transcript, q.t, q.question);
+  const answer = question && q.answer && q.answerT !== null && q.answerT >= q.t
+    ? speechCitation(transcript, q.answerT, q.answer) : null;
+  return {
+    ...q, asker: question?.speaker ?? null, answerer: answer?.speaker ?? null,
+    answer: answer ? q.answer : null, answerT: answer ? q.answerT : null,
+  };
+}
+
+export async function segmentRecording(ctx: PipelineContext, provider: LLMProvider, lines: readonly EvidenceLine[], transcript: readonly TranscriptSegment[]): Promise<SegmentResult> {
   const rendered = lines.map(renderLine);
   const windows = splitWindows(rendered);
   const parts: SegmentResult[] = [];
@@ -134,13 +153,20 @@ export async function segmentRecording(ctx: PipelineContext, provider: LLMProvid
     });
     addUsage(ctx.usage, r.usage.inputTokens, r.usage.outputTokens, r.cached);
     ctx.emit({ type: 'usage', ...ctx.usage });
-    parts.push(r.value);
+    let unsupported = 0;
+    const qa = r.value.qa.map(q => {
+      const checked = groundQuestion(q, transcript);
+      if (q.answer && !checked.answer) unsupported++;
+      return checked;
+    });
+    if (unsupported) ctx.warn('segment', `Left ${unsupported} answer(s) open because the words or timing could not be verified.`, 'Check the transcript before using these answers.');
+    parts.push({ ...r.value, qa });
   }
   ctx.emit({ type: 'progress', stage: 'segment', done: windows.length, total: windows.length });
   const merged = mergeSegments(parts);
   const duration = ctx.session.media.durationSec ?? Infinity;
   for (const t of merged.tasks) {
-    t.start = Math.max(0, Math.min(t.start, t.end));
+    t.start = Math.max(0, Math.min(duration, t.start, t.end));
     t.end = Math.min(duration, Math.max(t.start, t.end));
   }
   ctx.emit({ type: 'log', message: `Found ${merged.tasks.length} task(s): ${merged.tasks.map((t) => `${t.title} [${fmtT(t.start)}–${fmtT(t.end)}]`).join('; ')}` });

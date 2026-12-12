@@ -13,6 +13,7 @@ import { sourceLine } from './export/project.ts';
 import { neutralize, oneLine } from './export/sanitize.ts';
 import { stepDetails } from './export/skill.ts';
 import { nodeById, outEdges } from './graph.ts';
+import { contentKey } from './util/content-key.ts';
 import { FACT_KIND_LABEL, factState } from './knowledge.ts';
 import type { LLMProvider } from './llm/types.ts';
 import type { Evidence, Fact, Knowledge, OwnerQuestion, Project, Workflow, WorkflowNode } from './schemas.ts';
@@ -182,7 +183,7 @@ export function gatherAskSources(project: Project, workflows: readonly Workflow[
 
     const answered = (questions[wf.slug] ?? []).filter((q) => q.status === 'answered' && q.answer?.trim());
     // An owner's answer is also saved as Q&A on the workflow; it is listed once, as the owner's answer with its date.
-    const onFile = new Set(answered.map((q) => `${norm(q.question)}\u0000${norm(q.answer)}`));
+    const onFile = new Set(answered.map((q) => `${contentKey(q.question)}\u0000${contentKey(q.answer)}`));
     for (const k of wf.knowledge) {
       const nodeId = k.nodeIds.find((id) => nodeById(wf, id));
       const ref = { workflow: wf.slug, ...(nodeId ? { nodeId } : {}) };
@@ -192,8 +193,8 @@ export function gatherAskSources(project: Project, workflows: readonly Workflow[
         continue;
       }
       const q = oneLine(k.question) || oneLine(k.text);
-      const a = oneLine(k.answer) || (k.question && oneLine(k.text) !== q ? oneLine(k.text) : '');
-      if (!a || onFile.has(`${norm(q)}\u0000${norm(a)}`)) continue;
+      const a = oneLine(k.answer);
+      if (!a || onFile.has(`${contentKey(q)}\u0000${contentKey(a)}`)) continue;
       const people = `Asked by ${oneLine(k.asker) || 'someone'}, answered by ${oneLine(k.answerer) || 'someone'}`;
       add('A', { kind: 'answer', ref, title: `${title}: ${clip(q, TEXT_MAX)}`, text: clip(a, TEXT_MAX), evidence: [people, when].filter(Boolean).join('. '), status: wf.status });
     }

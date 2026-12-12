@@ -4,6 +4,8 @@
 // Stage "notes" (reasoning): decisions, action items with owners, and the facts, rules and risks that were stated.
 // Who spoke comes from the transcript (code). Long logs use the same overlapping windows as segment; items repeated
 // in two windows are kept once.
+import { speechCitation } from '../transcript-speakers.ts';
+import { contentKey as norm } from '../util/content-key.ts';
 import type { LLMProvider } from '../llm/types.ts';
 import { NOTES_SCHEMA, NotesResult, type MeetingNotes, type SegmentResult, type Session, type SpeakerStat, type TranscriptSegment } from '../schemas.ts';
 import { addUsage, fmtT, type PipelineContext } from './context.ts';
@@ -11,12 +13,11 @@ import { renderLine, type EvidenceLine } from './evidence.ts';
 import { NOTES_SYSTEM } from './prompts.ts';
 import { segmentHeader, splitWindows } from './segment.ts';
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
 /** Talk time per named speaker. Unnamed channels take the participant's name for that channel. */
 export function speakerStats(segments: readonly TranscriptSegment[], participants: Session['participants']): SpeakerStat[] {
   const byName = new Map<string, SpeakerStat>();
-  for (const s of segments) {
+  const lastEnd = new Map<string, number>();
+  for (const s of [...segments].sort((a,b) => a.start - b.start)) {
     let name = s.speaker?.trim();
     if (!name && (s.channel === 'left' || s.channel === 'right')) {
       const assigned = participants.filter(p => p.channel === s.channel && p.name.trim());
@@ -24,7 +25,9 @@ export function speakerStats(segments: readonly TranscriptSegment[], participant
     }
     if (!name) continue;
     const stat = byName.get(name) ?? { name, seconds: 0, turns: 0, firstT: s.start };
-    stat.seconds += Math.max(0, s.end - s.start);
+    const end = lastEnd.get(name) ?? s.start;
+    stat.seconds += Math.max(0, s.end - Math.max(end, s.start));
+    lastEnd.set(name, Math.max(end, s.end));
     stat.turns++;
     stat.firstT = Math.min(stat.firstT, s.start);
     byName.set(name, stat);
@@ -32,13 +35,14 @@ export function speakerStats(segments: readonly TranscriptSegment[], participant
   return [...byName.values()].map((s) => ({ ...s, seconds: Math.round(s.seconds * 10) / 10 })).sort((a, b) => b.seconds - a.seconds);
 }
 
-/** Joins per-window notes: summaries in order, items once each (same words), renumbered. */
+/** Join summaries in order. Identical wording can have a different speaker, task, owner or due date. */
 export function mergeNotes(parts: readonly NotesResult[]): NotesResult {
-  const once = <T extends { text: string }>(items: T[]): T[] => {
+  const once = <T extends { text: string; taskId: string | null }>(items: T[], context: (x: T) => unknown[]): T[] => {
     const seen = new Set<string>();
     return items.filter((x) => {
-      const k = norm(x.text);
-      if (!k || seen.has(k)) return false;
+      const text = norm(x.text);
+      const k = JSON.stringify([text, x.taskId, ...context(x)]);
+      if (!text || seen.has(k)) return false;
       seen.add(k);
       return true;
     });
@@ -47,13 +51,13 @@ export function mergeNotes(parts: readonly NotesResult[]): NotesResult {
   return {
     summary: parts.map((p) => p.summary.trim()).filter(Boolean).join(' '),
     topics,
-    decisions: once(parts.flatMap((p) => p.decisions)).map((d, i) => ({ ...d, id: `d${i + 1}` })),
-    actions: once(parts.flatMap((p) => p.actions)).map((a, i) => ({ ...a, id: `a${i + 1}` })),
-    facts: once(parts.flatMap((p) => p.facts)).map((f, i) => ({ ...f, id: `f${i + 1}` })),
+    decisions: once(parts.flatMap((p) => p.decisions), d => [d.madeBy]).map((d, i) => ({ ...d, id: `d${i + 1}` })),
+    actions: once(parts.flatMap((p) => p.actions), a => [a.owner, a.due]).map((a, i) => ({ ...a, id: `a${i + 1}` })),
+    facts: once(parts.flatMap((p) => p.facts), f => [f.kind, f.speaker]).map((f, i) => ({ ...f, id: `f${i + 1}` })),
   };
 }
 
-export async function writeNotes(ctx: PipelineContext, provider: LLMProvider, lines: readonly EvidenceLine[], seg: SegmentResult): Promise<NotesResult> {
+export async function writeNotes(ctx: PipelineContext, provider: LLMProvider, lines: readonly EvidenceLine[], seg: SegmentResult, transcript: readonly TranscriptSegment[]): Promise<NotesResult> {
   if (!lines.some((l) => l.kind === 'SPEECH')) {
     // Nothing was said: no decisions or commitments to find, so no model call.
     const titles = seg.tasks.map((t) => t.title);
@@ -75,7 +79,20 @@ export async function writeNotes(ctx: PipelineContext, provider: LLMProvider, li
     });
     addUsage(ctx.usage, r.usage.inputTokens, r.usage.outputTokens, r.cached);
     ctx.emit({ type: 'usage', ...ctx.usage });
-    parts.push(r.value);
+    const source = (item: { t: number | null; quote: string | null }) =>
+      item.quote?.trim() && item.t !== null ? speechCitation(transcript, item.t, item.quote) : null;
+    parts.push({
+      ...r.value,
+      decisions: r.value.decisions.map(d => {
+        const cue = source(d);
+        return { ...d, madeBy: cue?.speaker ?? null, quote: cue ? d.quote : null };
+      }),
+      actions: r.value.actions.map(a => ({ ...a, quote: source(a) ? a.quote : null })),
+      facts: r.value.facts.map(f => {
+        const cue = source(f);
+        return { ...f, speaker: cue?.speaker ?? null, quote: cue ? f.quote : null };
+      }),
+    });
   }
   ctx.emit({ type: 'progress', stage: 'notes', done: windows.length, total: windows.length });
   const merged = mergeNotes(parts);

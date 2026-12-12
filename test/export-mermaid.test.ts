@@ -60,3 +60,13 @@ test('long labels are shortened on a word boundary', () => {
   assert.ok(s.length <= 40);
   assert.ok(s.endsWith('…'));
 });
+
+test('portable graph preserves the distinguishing end of long conditional labels', () => {
+  const wf = triageWorkflow();
+  const prefix = 'When the external billing reference matches the invoice and the limit is ';
+  wf.edges[0]!.label = prefix + '< 100';
+  wf.edges[1]!.label = prefix + '>= 100';
+  const md = renderMermaid(wf);
+  assert.ok(md.includes(prefix + '#lt; 100'));
+  assert.ok(md.includes(prefix + '#gt;= 100'));
+});

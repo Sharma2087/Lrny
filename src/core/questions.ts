@@ -4,6 +4,7 @@
 // Questions for a recording's owner: workflows/<slug>/questions.jsonl. Dry runs, agents (over MCP) and reviewers ask;
 // the owner answers in the app, and the answer becomes Q&A knowledge on the workflow. The file is append-only so
 // several processes can add to it at once; foldQuestions() turns the events into the current questions.
+import { contentKey as norm } from './util/content-key.ts';
 import { join } from 'node:path';
 import { lib } from './paths.ts';
 import { QuestionEvent, type Knowledge, type OwnerQuestion, type QuestionSource, type Workflow } from './schemas.ts';
@@ -12,8 +13,6 @@ import { touch } from './review.ts';
 
 export const QUESTIONS_FILE = 'questions.jsonl';
 const MAX_QUESTION = 600;
-
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 /** An assumption as stored: one line, and a confidence between 0 and 1 only when there is an assumption. */
 export function cleanAssumption(assumption: string | null | undefined, confidence: number | null | undefined): { assumption: string | null; confidence: number | null } {

@@ -130,11 +130,27 @@ test('a fresh sync writes approved workflows and the knowledge skill into both s
     assert.equal(w.path, join(folder, ...w.rel.split('/')));
     assert.ok(existsSync(join(w.path, 'SKILL.md')), w.rel);
   }
+  for (const root of ['.claude', '.agents']) {
+    const skill = await read(folder, root, 'skills', SLUG, 'SKILL.md');
+    assert.ok(skill.includes('consult `' + root + '/skills/' + KNOWLEDGE + '/SKILL.md` in this project'));
+    assert.match(skill, /Cite the relevant fact IDs/);
+    assert.match(skill, /Step 1 · `/);
+  }
   assert.deepEqual(r.removed, []);
   assert.deepEqual(r.skipped, []);
   assert.match(await read(folder, '.agents', 'skills', SLUG, 'SKILL.md'), /^---\nname: triage-a-failed-build\n/);
   for (const root of ['.claude', '.agents']) assert.deepEqual((await readdir(join(folder, root, 'skills'))).sort(), [KNOWLEDGE, SLUG], 'no temp folders left behind');
   assert.deepEqual((await readdir(folder)).sort(), ['.agents', '.claude'], 'memory is opt-in');
+});
+
+test('a blocked project knowledge folder is never referenced by its workflow, even when another root succeeded', async () => {
+  const { folder, sync } = await setup();
+  await mkdir(join(folder, '.claude', 'skills', KNOWLEDGE), { recursive: true });
+  await writeFile(join(folder, '.claude', 'skills', KNOWLEDGE, 'SKILL.md'), 'Owner content');
+  const r = await sync();
+  assert.ok(r.skipped.some(x => x.what === '.claude/skills/' + KNOWLEDGE));
+  assert.ok(!(await read(folder, '.claude', 'skills', SLUG, 'SKILL.md')).includes(KNOWLEDGE));
+  assert.ok((await read(folder, '.agents', 'skills', SLUG, 'SKILL.md')).includes(KNOWLEDGE));
 });
 
 test('with memory on, AGENTS.md and CLAUDE.md get a block that lists the skills, knowledge first, each pointing at its own root', async () => {
@@ -210,6 +226,10 @@ test('the knowledge skill: approved facts only, rules and decisions inline, evid
   assert.ok(!skill.includes('Alex said runners must never restart'), 'a conflict warning omits unreviewed wording');
   assert.match(skill, /- Runners restart every night \(k4\)\n.*\n {2}- Disputed\. Ask a person before relying on it\./);
   assert.ok(!skill.includes('cache can fill'), 'other kinds are in the reference file');
+  assert.match(skill, /check \[the full project reference\]\(references\/KNOWLEDGE\.md\).*1 approved risk\./);
+  const detached = renderKnowledgeSkill(project({ merged: [] }), NOW)!;
+  assert.match(detached.knowledge, /Facts from 1 recording, approved/);
+  assert.doesNotMatch(detached.knowledge, /Facts from 0 recordings/);
   assert.match(skill, /\[references\/KNOWLEDGE\.md\]\(references\/KNOWLEDGE\.md\) lists every approved item \(4\)/);
 
   const knowledge = await read(folder, '.agents', 'skills', KNOWLEDGE, 'references', 'KNOWLEDGE.md');

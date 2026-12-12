@@ -468,9 +468,9 @@ function renderKnowledge(wf: Workflow, items: readonly Knowledge[], query: strin
     const refs = stepRefs(k.nodeIds, wf, layout.numbers);
     const at = time(k.t);
     if (k.kind === 'qa') {
-      const who = `${k.asker ?? 'someone'} → ${k.answerer ?? 'unanswered'}`;
+      const who = `${k.asker ?? 'someone'} → ${k.answer ? k.answerer ?? 'speaker unknown' : 'open question'}`;
       lines.push(`- Q&A (${who}${at ? `, ${at}` : ''}): ${k.question ?? k.text}`);
-      lines.push(`  A: ${k.answer ?? (k.question ? k.text : 'Not answered in the recording.')}`);
+      lines.push(`  A: ${k.answer || 'No verified answer. Ask the owner before relying on it.'}`);
     } else {
       lines.push(`- ${k.kind[0]?.toUpperCase()}${k.kind.slice(1)}${at ? ` (${at})` : ''}: ${k.text}`);
     }

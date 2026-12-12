@@ -37,7 +37,8 @@ export function TranscriptSpeakers({ summary, readPage, usePassage }: Props) {
   const estimates = summary.groups.filter(g => g.kind === 'estimate');
   const channels = summary.groups.filter(g => g.kind === 'channel');
   const totalLabels = names.length + channels.length + estimates.length;
-  const heading = estimates.length ? 'Estimated speakers' : channels.length ? 'Audio sources' : 'Speakers';
+  const mixed = estimates.length > 0 && channels.length > 0;
+  const heading = mixed ? 'Audio sources' : estimates.length ? 'Estimated speakers' : channels.length ? 'Audio sources' : 'Speakers';
   const selected = summary.groups.find(g => g.key === current);
   const ready = result?.group === current && result.offset === offset ? result : null;
   const page = ready?.page;
@@ -47,11 +48,11 @@ export function TranscriptSpeakers({ summary, readPage, usePassage }: Props) {
     type="button" class="speaker-filter" aria-controls={id} aria-pressed={open && current === key} onClick={() => select(key)}>
     {label}{count !== undefined && <span title={plural(count, 'passage')} aria-label={plural(count, 'passage')}>{count}</span>}
   </button>;
-  return <Card class="speakers-card" title={<>{heading}{totalLabels > 0 && <span class="section-count">{estimates.length || totalLabels}</span>}</>}
+  return <Card class="speakers-card" title={<>{heading}{totalLabels > 0 && <span class="section-count">{totalLabels}</span>}</>}
     actions={<button type="button" class="link speakers-toggle" aria-controls={id} aria-expanded={open} onClick={() => {
       if (open) setOpen(false); else select(null);
     }}>{open ? 'Hide transcript' : 'View transcript'}</button>}>
-    <p class="speakers-caption">{estimates.length ? 'Voice groups are estimates for this recording. Check overlapping speech before relying on an attribution.' : channels.length ? 'On-device transcription groups speech by audio channel. A channel can include several people.'
+    <p class="speakers-caption">{mixed ? plural(estimates.length, 'estimated voice') + ' plus ' + channels.map(c => c.label.toLowerCase()).join(' and ') + '. A channel can contain several voices. Check overlaps in the transcript.' : estimates.length ? 'Voice groups are estimates for this recording. Check overlapping speech before relying on an attribution.' : channels.length ? 'On-device transcription groups speech by audio channel. A channel can include several people.'
       : names.length ? plural(summary.total, 'passage') + ' grouped by transcript label.' : 'This transcript has no speaker labels.'}</p>
     {totalLabels > 0 && <div class="speaker-filters" role="group" aria-label="Filter transcript passages">
       {(expanded ? summary.groups : summary.groups.slice(0, 6)).map(g => button(g.key, g.label, g.passages))}

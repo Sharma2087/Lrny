@@ -77,9 +77,9 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>User guide · Desktop edition</span></header>
 <main>
 
-<h1>Turn a demonstration into an agent skill</h1>
-<p class="lead">Lrny turns a recording into a visual workflow you can check, edit and teach to an agent. Keep the reasons behind each decision in a project your team can use again.</p>
-<figure style="--limit:446px"><div class="frame"><img src="images/map.png" alt="A failed build in BuildBoard. Select a step to see the instruction and its place in the workflow."></div><figcaption>A failed build in BuildBoard. Select a step to see the instruction and its place in the workflow.</figcaption></figure><div class="cols"><div><h2>Teach a repeatable task</h2><p>Record a demo, trace a decision and check the evidence. Approve a skill for the agent you use in that project. <a href="#create">Start a skill</a></p></div><div><h2>Keep the reasoning</h2><p>Pick a speaker’s explanation, resolve the open question and save the decision for future troubleshooting. <a href="#meeting">Review a meeting</a></p></div></div>
+<h1>Turn meetings and demos into agent skills</h1>
+<p class="lead">Show how you do a task or explain when to make an exception. Lrny helps you check the evidence and share a procedure your agent can follow in the right project.</p>
+<figure style="--limit:446px"><div class="frame"><img src="images/map.png" alt="A failed build in BuildBoard. Select a step to see the instruction and its place in the workflow."></div><figcaption>A failed build in BuildBoard. Select a step to see the instruction and its place in the workflow.</figcaption></figure><div class="cols"><div><h2>Teach a repeatable task</h2><p>Record a demo, trace a decision and check the evidence. Approve a skill for the agent you use in that project. <a href="#create">Start a skill</a></p></div><div><h2>Keep the reasoning</h2><p>Find the speaker who explained an exception. Keep the rule and the person to ask when the answer is unclear. <a href="#meeting">Review a meeting</a></p></div></div>
 </main>
 <footer><a href="#contents">Contents</a><span>December 2026 &nbsp; · &nbsp; Illustrations use sample data &nbsp; &nbsp; 01 / 24</span></footer>
 </article>
@@ -102,8 +102,8 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <a href="#review">Check the evidence before approval<span>12</span></a>
 <a href="#access">Find the access an agent needs<span>13</span></a>
 <a href="#preview">Read what the agent will receive<span>14</span></a>
-</div><div><h2>Meeting reviews</h2><a href="#meeting">Find the useful part of a meeting<span>15</span></a>
-<a href="#handoff">Turn one passage into a procedure<span>16</span></a>
+</div><div><h2>Meeting reviews</h2><a href="#meeting">Find a decision in a meeting<span>15</span></a>
+<a href="#handoff">Teach the exception to an agent<span>16</span></a>
 <h2>Project knowledge</h2><a href="#facts">Resolve conflicting instructions<span>17</span></a>
 <a href="#ask">Diagnose a problem with Ask<span>18</span></a>
 <h2>Agent access</h2><a href="#folders">Connect a project to a code folder<span>19</span></a>
@@ -111,7 +111,7 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <a href="#export">Share a file with a hosted project<span>21</span></a>
 <h2>Reference</h2><a href="#storage">Find files and tune processing<span>22</span></a>
 <a href="#policy">Check workplace and account rules<span>23</span></a>
-<a href="#help">When something gets in the way<span>24</span></a></div></nav><aside><b>Try the build example.</b> Follow pages 8, 11 and 12 to record a decision, test both branches and check the evidence. For a transcript-only example, start on page 15.</aside>
+<a href="#help">When something gets in the way<span>24</span></a></div></nav><aside><b>Try a real decision.</b> Trace a build failure on pages 11–12, or follow the returns meeting on pages 15–16. Page 19 shows how to share the reviewed result with your agent.</aside>
 </main>
 <footer><a href="#start">About Lrny</a><span>Illustrations use sample data &nbsp; &nbsp; 02 / 24</span></footer>
 </article>
@@ -187,7 +187,7 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <figure style="--limit:234px"><div class="frame"><img src="images/speakers.png" alt="With a separate microphone, count only the voices on the shared channel."></div><figcaption>With a separate microphone, count only the voices on the shared channel.</figcaption></figure><ol class="steps">
 <li><p>Under <b>Speaker labels</b>, download <b>Separate speakers</b>, then turn it on. This model groups speech on this computer. It saves no voice profiles.</p></li>
 <li><p>Leave <b>Voices in the shared audio</b> on automatic detection, or choose a known count from two to eight. If your microphone is separate and three colleagues spoke, choose three.</p></li>
-<li><p>Process the recording again if you changed this setting after transcription. Open <b>Speakers</b> to filter by label and check the cited time against the audio.</p></li>
+<li><p>Process the recording again if you changed this setting after transcription. Open <b>Speakers</b> to filter by label. Check the audio at that time before assigning an action to someone.</p></li>
 </ol><dl>
 <div><dt>Named captions</dt><dd>Imported captions keep their labels. A name comes from the file. Verify that the label matches the person who spoke.</dd></div>
 <div><dt>Voice groups</dt><dd>A group such as “Speaker 2” is an estimate within that recording. Overlap and short interjections can lead to mistakes.</dd></div>
@@ -250,7 +250,7 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <li><p>Open the draft workflow and choose <b>Trace path</b>. Use <b>Next</b> or → to reach the decision. Choose <b>Timed out</b> and check that the path leads to the Tests tab.</p></li>
 <li><p>Go back with ← and choose <b>OOMKilled</b>. This branch should lead to Settings. Select a branch on the map or in the walkthrough. Drag to pan and click the zoom percentage to reset.</p></li>
 <li><p>Choose <b>Inspect step</b> to check the selected instruction or press Esc to exit. A dashed outline flags low confidence. Review the recording before accepting that step.</p></li>
-</ol><aside><b>Safe to explore.</b> Tracing never runs a tool, edits a service or marks a step reviewed.</aside>
+</ol><aside>Check the path summary and expected result. <b>Try another branch</b> returns to the last decision. Tracing runs no tools and approves no steps.</aside>
 </main>
 <footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 11 / 24</span></footer>
 </article>
@@ -304,15 +304,15 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Meeting reviews</span></header>
 <main>
 <p class="route">Meetings  /  Import transcript</p>
-<h1>Find the useful part of a meeting</h1>
-<p class="lead">Alex explains when a return needs an exception review. Save those few seconds of an hour-long meeting with the instruction. Keep the rest in the private review.</p>
-<figure style="--limit:259px"><div class="frame"><img src="images/meeting.png" alt="Choose a speaker to filter the transcript. Alex has two passages in this example."></div><figcaption>Choose a speaker to filter the transcript. Alex has two passages in this example.</figcaption></figure><ol class="steps">
-<li><p>Choose <b>Import transcript</b>. Confirm permission, choose whether to keep speaker labels and pick a VTT or SRT. For a processed video, choose <b>Review meeting</b>.</p></li>
-<li><p>Choose a label under <b>Speakers</b>, then <b>Use passage</b> beside the relevant timestamp. Use <b>Show context</b> in the editor to check the surrounding conversation. Only include evidence you mean to cite.</p></li>
-<li><p>To look for more outcomes, choose <b>Find with model…</b> and check the displayed destination before proceeding. Check <b>Transcript and model activity</b> for logged requests.</p></li>
+<h1>Find a decision in a meeting</h1>
+<p class="lead">A processed recording can give you a summary, decisions, actions, owners and open questions. Use a private review to turn one exchange into a procedure.</p>
+<figure style="--limit:259px"><div class="frame"><img src="images/meeting.png" alt="Choose a speaker to filter the transcript. Alex has two passages in this example."></div><figcaption>At 12:45 Alex explains when to stop. At 24:40 the approval limit is still an open question.</figcaption></figure><ol class="steps">
+<li><p>Choose <b>Meetings → Import transcript</b>. Confirm permission, keep speaker labels for this example and select a VTT or SRT file. For a processed video, choose <b>Review meeting</b>.</p></li>
+<li><p>Under <b>Speakers</b>, select Alex, then <b>Use passage</b> at 12:45. Choose <b>Show context</b> to read Sam’s preceding instruction. Use <b>Add passage</b> to cite it and the later uncertainty.</p></li>
+<li><p>For suggestions, choose <b>Find with model…</b> and check the destination before proceeding. Inspect requests under <b>Transcript and model activity</b>.</p></li>
 </ol><dl>
-<div><dt>Manual review</dt><dd>Choose a passage and draft the outcome offline.</dd></div>
-<div><dt>Model-assisted</dt><dd>Requires a supported OpenAI-compatible reasoning endpoint. Analysis can send transcript passages to that endpoint and returns suggestions for review.</dd></div>
+<div><dt>Manual review</dt><dd>Write the procedure offline. No model account is required. A transcript alone has no screenshots to verify what was on screen.</dd></div>
+<div><dt>Model suggestions</dt><dd>A supported OpenAI-compatible reasoning endpoint receives transcript passages. Check each suggestion against the cited words.</dd></div>
 </dl><aside class="warn"><b>Speaker privacy.</b> Leaving labels off removes the labels from the review. The spoken words may still contain names or other identifiers.</aside>
 </main>
 <footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 15 / 24</span></footer>
@@ -322,13 +322,13 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Meeting reviews</span></header>
 <main>
 <p class="route">Meeting review  /  Review next outcome</p>
-<h1>Turn one passage into a procedure</h1>
-<p class="lead">“If the references differ, stop.” Keep this exception with the returns procedure. Send a separate policy decision to the project that owns it.</p>
+<h1>Teach the exception to an agent</h1>
+<p class="lead">The returns lead reviews mismatches. Nobody confirmed who can approve one. Preserve that distinction when you write the procedure.</p>
 <figure style="--limit:415px"><div class="frame"><img src="images/outcome.png" alt="The reviewer adds a stop condition and selects Returns operations as the destination."></div><figcaption>The reviewer adds a stop condition and selects Returns operations as the destination.</figcaption></figure><ol class="steps">
-<li><p>Select <b>Review next outcome</b> or open a suggestion. Check the title, steps and cited words. Choose <b>Edit wording and decisions</b> to correct a procedure and include both branches.</p></li>
-<li><p>Answer the open question or state who must decide before work continues. Use <b>Save private draft</b> to pause. Choose the <b>Destination project</b> and then <b>Preview handoff</b>.</p></li>
-<li><p>Read the proposed file, including any names and quotations. Verify the project and choose <b>Approve and save</b>. Find the approved result in that project’s <b>Knowledge</b> and <b>Agents</b> tabs.</p></li>
-</ol><div class="cols"><div><h2>Choose the right output</h2><p>Use <b>Procedure</b> for repeatable steps and <b>Project knowledge</b> for a rule or decision. A <b>One-time action</b> stays in the meeting.</p></div><div><h2>Plan automation separately</h2><p>An <b>Automation proposal</b> records a design for review. It does not connect to services or run the procedure. Review its access needs first.</p></div></div>
+<li><p>Choose <b>Procedure</b>. For a draft, use <b>Edit wording and decisions</b>. Continue the review if references match. Otherwise, stop and ask the returns lead.</p></li>
+<li><p>State how to check the result. Leave the approval limit open with <b>Save private draft</b>, or require confirmation from the policy owner before proceeding.</p></li>
+<li><p>Choose a <b>Destination project</b> and <b>Preview handoff</b>. Check the wording for private details before <b>Approve and save</b>. Open <a href="#folders">Agents</a> to copy the skill to a workspace.</p></li>
+</ol><div class="cols"><div><h2>Keep the rule</h2><p>Save a confirmed limit as <b>Project knowledge</b>. Lee’s Friday spreadsheet is a <b>One-time action</b> for this meeting.</p></div><div><h2>Plan a lookup</h2><p>In an <b>Automation proposal</b>, ask which system can supply the reference. The proposal runs nothing.</p></div></div>
 </main>
 <footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 16 / 24</span></footer>
 </article>
@@ -368,12 +368,12 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <main>
 <p class="route">Project  /  Agents  /  Code folders</p>
 <h1>Connect a project to a code folder</h1>
-<p class="lead">If your team uses Claude Code, Codex or Cursor in the same workspace, link that folder once. Approved workflows and project knowledge can then follow the project.</p>
+<p class="lead">Link the workspace you use with Claude Code, Codex or Cursor. When a workflow and the project knowledge sync together, the skill points your agent to the project rules.</p>
 <figure style="--limit:310px"><div class="frame"><img src="images/project.png" alt="A linked folder shows its last sync, selected agent folders and items that were skipped."></div><figcaption>A linked folder shows its last sync, selected agent folders and items that were skipped.</figcaption></figure><ol class="steps">
 <li><p>Open <b>Library → Projects</b>, select the project, then choose <b>Agents → Add a folder…</b>. Pick the exact workspace you open in your agent. Check who can read or sync that folder.</p></li>
 <li><p>Check the targets. Claude Code uses <code>.claude/skills</code>. Codex and Cursor use <code>.agents/skills</code>. Decide whether to list skills in <code>AGENTS.md</code> and <code>CLAUDE.md</code>. Leave evidence off unless everyone with access may see it.</p></li>
 <li><p>Choose <b>Sync now</b>. Inspect skipped items as well as the status. Use <b>Copy starter prompt</b> and paste it into a new agent chat in that workspace. Ask the agent to list its sources and missing access before taking action.</p></li>
-</ol><h2>For an approved meeting outcome</h2><p>In the project’s <b>Agents</b> tab, find the handoff and choose <b>Choose destination</b>. Review the file and the enabled workspace target, then copy it. Use its starter prompt to point your agent to that exact skill.</p><aside class="warn"><b>Before enabling evidence.</b> Workflow evidence can include cited screenshots, a timeline and a transcript covering the full recording. A receiving agent may send these files to its provider.</aside>
+</ol><h2>For an approved meeting outcome</h2><p>Under <b>Meeting handoffs</b>, select <b>Choose destination</b>. Check the target, then <b>Copy skill</b>. Use its starter prompt and ask “The receipt says 4107, the payment says 4170. Who reviews this?” Expect the agent to stop and ask the returns lead. Replace this copy if the rule changes.</p><aside class="warn"><b>Before enabling evidence.</b> Workflow evidence can include cited screenshots, a timeline and a transcript covering the full recording. A receiving agent may send these files to its provider.</aside>
 </main>
 <footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 19 / 24</span></footer>
 </article>

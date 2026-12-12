@@ -33,11 +33,12 @@ import type { Automation, ClickEvent, EngineConfig, FocusEvent, FrameInfo, Frame
 import type { DraftWorkflow } from '../schemas.ts';
 import { CancelledError, isCancelled, mapLimit } from '../util/abort.ts';
 import { ensureDir, hashValue, readJson, writeFileAtomic, writeJson } from '../util/fs.ts';
+import { evidenceTranscript } from '../transcript-speakers.ts';
 import { assembleWorkflow } from './assemble.ts';
 import { AUTOMATE_VERSION, automateWorkflow } from './automate.ts';
 import { addUsage, cachedStage, stageFile, workDir, type PipelineContext, type Usage } from './context.ts';
 import { buildEvidence, renderLine, type EvidenceLog } from './evidence.ts';
-import { extractTask, taskInputs, verifyTask } from './extract.ts';
+import { SPAN_PAD, extractTask, taskInputs, verifyTask } from './extract.ts';
 import { alignWorkflows, mergeWorkflows } from './merge.ts';
 import { meetingNotes, writeNotes } from './notes.ts';
 import { perceiveFrames } from './perceive.ts';
@@ -51,7 +52,7 @@ const EMPTY_NOTES: NotesResult = { summary: '', topics: [], decisions: [], actio
 const workflowContent = (wf: Workflow) => hashValue({ ...wf, createdAt: null, updatedAt: null, approvedAt: null });
 
 const MEDIA_VERSION = 'media-2';
-const ASSEMBLE_VERSION = 'assemble-3';
+const ASSEMBLE_VERSION = 'assemble-4';
 
 export interface RunOptions {
   speech?: SpeechOptions;
@@ -155,7 +156,7 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
           onWarning: (w) => ctx.warn('transcribe', w.message, w.fix),
         }),
     );
-    const transcript = tr.value.segments;
+    const transcript = evidenceTranscript(tr.value);
 
     // 3. keyframes
     const timeline = await readTimeline(dir);
@@ -192,7 +193,7 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
     const pc = await cachedStage<FramePerception[]>(
       ctx,
       'perceive',
-      { v: PROMPT_VERSION.perceive, frames: fr.key, tr: tr.key, engine: [providers.perception.id, providers.perception.model], title: session.title, notes: session.notes },
+      { v: PROMPT_VERSION.perceive, sourceLabels: 1, frames: fr.key, tr: tr.key, engine: [providers.perception.id, providers.perception.model], title: session.title, notes: session.notes },
       () => perceiveFrames(ctx, providers.perception, frames, transcript),
     );
     const perceptions = new Map(pc.value.map((p) => [p.frameId, p] as const));
@@ -207,7 +208,7 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
       ctx,
       'segment',
       { v: PROMPT_VERSION.segment, merge: SEGMENT_MERGE_VERSION, ev: ev.key, engine: [providers.reasoning.id, providers.reasoning.model], title: session.title, notes: session.notes, people: session.participants },
-      () => segmentRecording(ctx, providers.reasoning, ev.value.lines),
+      () => segmentRecording(ctx, providers.reasoning, ev.value.lines, transcript),
     );
     if (!sg.value.tasks.length) ctx.warn('segment', 'No repeatable task was found in this recording.', 'Add a note saying what the recording is about, or record the task again while narrating each step.');
 
@@ -218,7 +219,7 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
         ctx,
         'notes',
         { v: PROMPT_VERSION.notes, sg: sg.key, ev: ev.key, engine: [providers.reasoning.id, providers.reasoning.model], title: session.title, notes: session.notes, people: session.participants },
-        () => writeNotes(ctx, providers.reasoning, ev.value.lines, sg.value),
+        () => writeNotes(ctx, providers.reasoning, ev.value.lines, sg.value, transcript),
       );
       notes = nt.value;
     } catch (err) {
@@ -279,10 +280,16 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
         const prior = existing.find((w) => w.workflow.sources.some((s) => s.recordingId === session.id && s.taskId === task.id));
         const slug = prior?.slug ?? uniqueSlug(config.library, t.draft.title || task.title, taken);
         taken.add(slug);
-        const r = assembleWorkflow({ recordingId: session.id, recordingTitle: session.title, task, draft: t.draft, clicks, frames, focus, qa: sg.value.qa, slug });
+        // Only evidence available to this task can corroborate its instructions.
+        const scoped = taskInputs(task, [], clicks, frames, sg.value.qa);
+        const r = assembleWorkflow({
+          recordingId: session.id, recordingTitle: session.title, task, draft: t.draft, slug,
+          clicks: scoped.clicks, frames: scoped.frames, qa: scoped.qa, focus,
+          transcript: transcript.filter(s => s.start >= task.start - SPAN_PAD && s.start <= task.end + SPAN_PAD),
+        });
         workflows.push(r.workflow);
         fixes.push(...r.fixes.map((f) => `${slug}: ${f}`));
-        if (r.dropped) fixes.push(`${slug}: dropped ${r.dropped} evidence reference(s) that do not exist`);
+        if (r.dropped) fixes.push(`${slug}: dropped ${r.dropped} duplicate, unverified or out-of-scope citation(s)`);
       }
       return { workflows, fixes };
     });
@@ -448,7 +455,7 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
       const started = Date.now();
       const slug = session.project;
       try {
-        const items = itemsFromNotes(notesFile, session);
+        const items = itemsFromNotes(notesFile, session, transcript);
         const key = hashValue({ v: PROMPT_VERSION.reconcile, items });
         const before = await readProject(config.library, slug);
         if (before.merged.some((m) => m.recordingId === session.id && m.key === key)) {
@@ -511,7 +518,7 @@ async function packRecordingFrom(library: string, id: string): Promise<PackRecor
       readJson<FrameInfo[]>(stageFile(work, 'frames')),
       readJson<EvidenceLog>(stageFile(work, 'evidence')),
     ]);
-    return { id, dir, frames, transcript: tr.segments, evidenceLog: ev.lines.map(renderLine) };
+    return { id, dir, frames, transcript: evidenceTranscript(tr), evidenceLog: ev.lines.map(renderLine) };
   } catch {
     return null;
   }

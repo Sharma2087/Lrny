@@ -63,3 +63,41 @@ export function evidenceTranscript(transcript: Transcript) {
     return { ...segment, speaker: source.kind === 'unlabelled' ? null : source.label };
   });
 }
+
+type Speech = Pick<TranscriptSegment, 'start' | 'end' | 'text' | 'speaker'>;
+
+// Preserve technical values (including signs, decimals and comparison operators).
+// Captions frequently disagree about case and sentence punctuation.
+const words = (text: string) => text.normalize('NFC').toLowerCase()
+  .replace(/[’‘]/gu, "'").replace(/\.(?!\p{N})|[\s,!?;:“”"。！？、，]+/gu, ' ').replace(/\s+/gu, ' ').trim();
+
+/** Resolve against the cited cue, allowing the evidence log's tenth-second rounding.
+ * A quotation may span consecutive cues from one source. Overlapping matches
+ * can substantiate words, but cannot establish who said them. */
+export function speechCitation(transcript: readonly Speech[], at: number | null, quote: string | null) {
+  const needle = words(quote ?? '');
+  if (!needle && (quote || at === null)) return null;
+  const names = new Set<string | null>();
+  for (let i = 0; i < transcript.length; i++) {
+    const s = transcript[i]!;
+    if (at !== null && (s.start > at + 0.051 || s.end < at)) continue;
+    let text = words(s.text);
+    if (needle) {
+      if (!text) continue;
+      // Require some matching words in the cited cue itself.
+      const firstLength = text.length;
+      let j = i;
+      while (text.length < firstLength + needle.length && j + 1 < transcript.length) {
+        const next = transcript[j + 1]!;
+        if (!s.speaker || next.speaker !== s.speaker || next.start - transcript[j]!.end > 1.5) break;
+        text += ' ' + words(next.text);
+        j++;
+      }
+      const start = (' ' + text + ' ').indexOf(' ' + needle + ' ');
+      if (start < 0 || start >= firstLength) continue;
+    }
+    names.add(s.speaker?.trim() || null);
+  }
+  if (!names.size) return null;
+  return { speaker: names.size === 1 ? [...names][0] ?? null : null };
+}

@@ -29,7 +29,7 @@ export function EvidencePanel({ node, detail }: { node: WorkflowNode; detail: Wo
   const frame = frames[at];
   const quotes = citations.filter((c) => c.e.quote);
   const extra = citations.filter((c) => !c.src && !c.e.quote);
-  const answers = detail.workflow.knowledge.filter((k) => k.nodeIds.includes(node.id) && k.question && k.answer);
+  const answers = detail.workflow.knowledge.filter((k) => k.nodeIds.includes(node.id) && k.question);
   const context = (c: typeof citations[number]) => [c.speaker, c.source, c.e.t === null ? null : duration(c.e.t)].filter(Boolean).join(' · ');
   return <aside class="review-evidence" aria-label="Recording evidence">
     <h3>Recording evidence</h3>
@@ -40,8 +40,8 @@ export function EvidencePanel({ node, detail }: { node: WorkflowNode; detail: Wo
     </figure>}
     {quotes.map((c, i) => <blockquote key={i}><p>“{c.e.quote}”</p><cite>{context(c)}</cite></blockquote>)}
     {extra.map((c, i) => <p key={i} class="review-citation">{c.e.frameId ? 'Screenshot unavailable' : ({ qa: 'Recorded Q&A', speech: 'Speech', click: 'Click', screen: 'Screen' }[c.e.kind])}<small>{context(c)}</small></p>)}
-    {answers.map(k => <details key={k.id} class="review-answer"><summary>{k.question}</summary><p>{k.answer}</p>
-      <small>{[k.answerer, k.recordingId ? sources.get(k.recordingId) ?? k.recordingId : null, k.t === null ? null : duration(k.t)].filter(Boolean).join(' · ')}</small></details>)}
+    {answers.map(k => <details key={k.id} class="review-answer"><summary>{!k.answer && <strong>Open question · </strong>}{k.question}</summary><p>{k.answer || 'No verified answer. Ask the owner before relying on this step.'}</p>
+      <small>{[k.asker ? 'Asked by ' + k.asker : null, k.answer && k.answerer ? 'Answered by ' + k.answerer : null, k.recordingId ? sources.get(k.recordingId) ?? k.recordingId : null, k.t === null ? null : 'Question at ' + duration(k.t)].filter(Boolean).join(' · ')}</small></details>)}
     {!citations.length && !answers.length && <p class="muted small">This step has no cited moment in the recording.</p>}
   </aside>;
 }

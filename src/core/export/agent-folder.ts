@@ -127,10 +127,13 @@ export function renderKnowledgeSkill(project: Project, now: Date = new Date(), s
   if (!approved.length) return null;
   const title = safe(project.title) || project.slug;
   const about = safe(project.description);
-  const description = `Decisions, rules, facts, risks, action items and answered questions a person approved for the project “${title}”, each with who said it and when. Use when you work in this folder and need to know what was decided, which rules apply, who owns a task, or why something is done the way it is.`;
+  const description = `Decisions, rules, facts, risks, action items and answered questions a person approved for the project “${title}”, with sources where available. Use when you work in this folder and need to know what was decided, which rules apply, who owns a task, or why something is done the way it is.`;
   const out = [frontmatter(knowledgeSkillName(project.slug), description), `# ${title} — project knowledge`, ''];
   if (about) out.push(about, '');
   out.push(HOW_TO_USE, '');
+  const risks = approved.filter(f => f.kind === 'risk').length;
+  const riskCount = risks ? ` This project has ${risks} approved risk${risks === 1 ? '' : 's'}.` : '';
+  out.push('Before acting, check [the full project reference](references/KNOWLEDGE.md) for relevant risks, exceptions and owners. Cite the fact IDs behind your choice.' + riskCount, '');
   if (services.length) out.push('## Services used by approved workflows', '', 'Use these identities to find related procedures. Check the actual tool, operation and target in this session before using it.', '', ...services, '');
   for (const kind of ['rule', 'decision'] as const) out.push(...inlineSection(project, approved.filter((f) => f.kind === kind), now));
   out.push(
@@ -316,12 +319,12 @@ interface Item {
   /** One line for the memory block. */
   description: string;
   /** Writes the skill's files into a new, empty folder. */
-  fill: (dir: string) => Promise<void>;
+  fill: (dir: string, knowledgeSkill?: string) => Promise<void>;
   validate?: () => Promise<void>;
 }
 
 /** Writes one skill folder; returns why it was not written, or null. A folder that is not ours for this project is never replaced. */
-async function writeSkill(base: Base, rel: string, item: Item, projectSlug: string, tracked: boolean): Promise<string | null> {
+async function writeSkill(base: Base, rel: string, item: Item, projectSlug: string, tracked: boolean, knowledgeSkill?: string): Promise<string | null> {
   const reason = await blocked(base, rel);
   if (reason) return reason;
   const dest = abs(base, rel);
@@ -332,7 +335,7 @@ async function writeSkill(base: Base, rel: string, item: Item, projectSlug: stri
   }
   if (!tracked && await kindOf(dest) === 'dir') return 'this installation did not write the existing copy. Move it aside to publish a new copy.';
   try {
-    await publishSkill(dest, { tool: 'visuallearner', kind: item.kind, slug: item.slug, version: item.version, status: 'approved', project: projectSlug } satisfies FolderMarker, item.fill, item.validate);
+    await publishSkill(dest, { tool: 'visuallearner', kind: item.kind, slug: item.slug, version: item.version, status: 'approved', project: projectSlug } satisfies FolderMarker, dir => item.fill(dir, knowledgeSkill), item.validate);
   } catch (err) {
     if (err instanceof ExportError && err.code === 'conflict') return err.message;
     throw err;
@@ -462,9 +465,9 @@ export async function syncAgentFolder(input: AgentFolderSyncInput): Promise<Agen
               throw new ExportError('conflict', 'The workflow or its source project changed.', 'Review its sources and sync the project again.');
             }
           },
-          fill: async (dir) => {
+          fill: async (dir, knowledgeSkill) => {
             const reviewed = await readWorkflow(library, wf.slug);
-            await writeApprovedInstructions(library, reviewed, dir, PACK_FILES.skill, false, options.screenshots, project.slug);
+            await writeApprovedInstructions(library, reviewed, dir, PACK_FILES.skill, false, options.screenshots, project.slug, knowledgeSkill);
           },
         });
       }
@@ -476,7 +479,8 @@ export async function syncAgentFolder(input: AgentFolderSyncInput): Promise<Agen
   for (const item of items) {
     for (const root of roots) {
       const rel = `${root.rel}/${item.slug}`;
-      const place = () => writeSkill(base, rel, item, project.slug, previous.has(rel));
+      const hasKnowledge = result.written.some(w => w.kind === 'knowledge' && w.rel === `${root.rel}/${knowledgeName}`);
+      const place = () => writeSkill(base, rel, item, project.slug, previous.has(rel), hasKnowledge ? `${root.rel}/${knowledgeName}/SKILL.md` : undefined);
       const reason = item.kind === 'knowledge' ? await place() : await withWorkflowWrite(library, item.slug, async () => {
         const wf = await readWorkflow(library, item.slug).catch(() => null);
         if (wf?.status !== 'approved' || wf.version !== item.version) return 'the workflow changed before it could be synced';

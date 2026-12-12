@@ -5,6 +5,7 @@
 // on a timer, a failed one with a fix, a recording timer, permissions, engines and a speech-model download, a project
 // whose facts are reviewed with the same pure functions the app uses (core/knowledge.ts), automation briefs and
 // questions for the owner. Errors follow main's convention: "<what went wrong> — <how to fix it>".
+import { contentKey as norm } from '../core/util/content-key.ts';
 import { summarizeSpeakers, transcriptPage } from '../core/transcript-speakers.ts';
 import { API_ORIGIN, apiOrigin, connectionKey, isKeyProvider, providerConnections } from '../shared/engine-config.ts';
 import { editRecordingDetails, type RecordingDetails } from '../core/recording-details.ts';
@@ -131,7 +132,7 @@ const PLAN: Record<StageName, { total: number; llm: boolean; msg: (done: number,
 
 const clone = <T>(x: T): T => structuredClone(x);
 const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
 
 function detectPlatform(): VLApi['platform'] {
   const forced = new URLSearchParams(globalThis.location?.search ?? '').get('platform');

@@ -460,7 +460,7 @@ async function recognizeSpool(fh: FileHandle, samples: number, plan: ChannelPlan
       const from = Math.max(paddedEnd, vadSeg.start - Math.round(PRE_PAD_SEC * SAMPLE_RATE), 0);
       const to = Math.min(samples, vadSeg.start + vadSeg.samples.length + Math.round(POST_PAD_SEC * SAMPLE_RATE));
       paddedEnd = to;
-      for (const part of split(from, to)) {
+      for (const part of split(from, to, vadSeg.start, vadSeg.start + vadSeg.samples.length)) {
         const padded: SpeechSegment = { start: part.from, samples: await read(part.from, part.to) };
         for (const seg of splitLongSegment(padded)) {
           throwIfAborted(signal);

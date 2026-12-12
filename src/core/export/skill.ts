@@ -34,17 +34,21 @@ export const SKILL_SECTIONS = ['Rules', 'When to use', 'Parameters', 'Steps', 'F
 
 export function skillDescriptionOf(wf: Workflow): string {
   const end = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
+  // Discovery reads only this field. Budget the identifying details first so
+  // even a very long meeting summary cannot displace the trigger or draft flag.
+  const short = (value: string, limit: number) => value.length <= limit ? value :
+    value.slice(0, limit - 1).replace(/[\ud800-\udbff]$/, '').trimEnd() + '…';
   const parts: string[] = [];
-  const title = oneLine(wf.title);
-  const summary = oneLine(wf.summary);
-  if (title && !summary.toLowerCase().startsWith(title.toLowerCase())) parts.push(end(title));
-  if (summary) parts.push(end(summary));
-  // Items are joined with '; ', so drop each one's closing full stop (keep ? ! … and quotes).
-  const when = wf.whenToUse.map((w) => oneLine(w).replace(/\.+$/, '')).filter(Boolean);
-  if (when.length) parts.push(end(`Use when: ${when.join('; ')}`));
-  const apps = wf.apps.map(oneLine).filter(Boolean);
-  if (apps.length) parts.push(end(`Apps: ${apps.join(', ')}`));
   if (wf.status === 'draft') parts.push('Draft, not yet reviewed by a person.');
+  const title = oneLine(wf.title);
+  if (title) parts.push(end(short(title, 140)));
+  const when = wf.whenToUse.map(w => oneLine(w).replace(/\.+$/, '')).filter(Boolean);
+  const trigger = when.join('; ') || oneLine(wf.goal);
+  if (trigger) parts.push(end('Use when: ' + short(trigger, 380)));
+  const apps = wf.apps.map(oneLine).filter(Boolean);
+  if (apps.length) parts.push(end('Apps: ' + short(apps.join(', '), 100)));
+  const summary = oneLine(wf.summary);
+  if (summary && summary !== title && summary !== trigger) parts.push(end(short(summary, 240)));
   return parts.join(' ') || 'A recorded workflow.';
 }
 
@@ -56,6 +60,8 @@ export interface SkillOptions {
   /** A tool client retrieves resources through MCP without access to the owner's filesystem. */
   mcp?: boolean;
   accessFile?: boolean;
+  /** Only supplied after the sibling skill was successfully synced to this root. */
+  knowledgeSkill?: string;
 }
 
 export function renderSkillMd(wf: Workflow, opts: SkillOptions = {}): string {
@@ -66,9 +72,14 @@ export function renderSkillMd(wf: Workflow, opts: SkillOptions = {}): string {
   if (wf.status === 'draft') out.push(DRAFT_LINE, '');
   out.push(summaryParagraph(wf), '');
 
-  section(out, 'Rules', rulesSection(wf));
+  section(out, 'Rules', [
+    ...(opts.knowledgeSkill ? [
+      '- Before following this workflow, consult ' + code(opts.knowledgeSkill) + ' in this project for applicable rules, exceptions and service scope. Cite the relevant fact IDs. If a required rule is missing, disputed, stale or conflicts with this workflow, stop and ask the owner.',
+    ] : []),
+    ...rulesSection(wf),
+  ]);
   section(out, 'When to use', whenSection(wf));
-  section(out, 'Service access', [...accessLines(wf), ...(opts.accessFile ? ['', '[Step requirements and stable service identities](references/access.json)'] : [])]);
+  section(out, 'Service access', [...accessLines(wf, layout.numbers), ...(opts.accessFile ? ['', '[Step requirements and stable service identities](references/access.json)'] : [])]);
   section(out, 'Parameters', parametersSection(wf));
   section(out, 'Steps', stepsSection(wf, layout));
   if (wf.nodes.length <= MERMAID_MAX_NODES) section(out, 'Flow', [fenced(renderMermaid(wf).trimEnd(), 'mermaid')]);
@@ -175,6 +186,9 @@ function stepHeading(node: WorkflowNode): string {
 /** Instruction lines under a step: where, control, value, detail, expect, why, check rule, low confidence. */
 export function stepDetails(node: WorkflowNode, wf: Workflow): string[] {
   const lines: string[] = [];
+  if (wf.edges.filter(edge => edge.to === node.id).length > 1) {
+    lines.push('Paths rejoin here. Use only values and outcomes verified on the chosen path. Stop if a later instruction assumes a step you skipped.');
+  }
   const where = whereOf(node);
   if (where) lines.push(`Where: ${where}`);
   const label = oneLine(node.target?.label);
@@ -191,7 +205,15 @@ export function stepDetails(node: WorkflowNode, wf: Workflow): string[] {
   }
   const detail = oneLine(cleanText(node.detail));
   if (detail) lines.push(detail);
-  if (node.expect) lines.push(`Expect: ${oneLine(node.expect)}`);
+  if (node.expect) {
+    lines.push(`Expect: ${oneLine(node.expect)}`);
+    if (node.value && hasParameter(node.value)) {
+      const example = oneLine(node.example) || exampleFromParams(node.value, wf);
+      if (example && example !== node.value && node.expect.includes(example)) {
+        lines.push('Check the value supplied for this run. If the recorded example might be a fixed requirement, ask the owner before proceeding.');
+      }
+    }
+  }
   if (node.why) lines.push(`Why: ${oneLine(node.why)}`);
   if (node.type === 'check') lines.push('If this does not hold, stop and ask the human.');
   if (isLowConfidence(node, LOW_CONFIDENCE)) lines.push(`Low confidence (${percent(node.confidence)}): ask the human to confirm this step before doing it.`);
@@ -244,12 +266,12 @@ function qaSection(wf: Workflow, layout: StepLayout): string[] {
   const lines: string[] = [];
   for (const k of items) {
     const q = oneLine(k.question) || oneLine(k.text);
-    const who = k.asker || k.answerer ? `${oneLine(k.asker) || 'someone'} → ${oneLine(k.answerer) || 'unanswered'}` : '';
+    const who = k.asker || k.answerer ? `${oneLine(k.asker) || 'someone'} → ${k.answer ? oneLine(k.answerer) || 'speaker unknown' : 'open question'}` : '';
     const at = time(k.t);
     const meta = [who, at].filter(Boolean).join(', ');
     lines.push(`- Q: ${q}${meta ? ` (${meta})` : ''}`);
-    const a = oneLine(k.answer) || (k.question && k.text && oneLine(k.text) !== q ? oneLine(k.text) : '');
-    lines.push(`  - A: ${a || 'Not answered in the recording.'}`);
+    const a = oneLine(k.answer);
+    lines.push(`  - A: ${a || 'No verified answer. Ask the owner before relying on it.'}`);
     const refs = stepRefs(k.nodeIds, wf, layout.numbers);
     if (refs) lines.push(`  - Applies to ${refs}.`);
   }

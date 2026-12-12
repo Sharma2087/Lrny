@@ -9,6 +9,8 @@ type MapData = { nodes: Pick<WorkflowNode, 'id' | 'type'>[]; edges: WorkflowEdge
 export function tracePath(map: MapData, history: readonly string[]) {
   const nodes = new Map(map.nodes.map(n => [n.id, n]));
   const edges = new Map(map.edges.map(e => [e.id, e]));
+  if (nodes.size !== map.nodes.length || edges.size !== map.edges.length) return null;
+  const route: WorkflowEdge[] = [];
   const starts = map.nodes.filter(n => n.type === 'start');
   const start = starts[0];
   if (!start || starts.length !== 1) return null;
@@ -20,13 +22,14 @@ export function tracePath(map: MapData, history: readonly string[]) {
     if (!edge || current.type === 'end' || edge.from !== current.id || visited.has(edge.to)) return null;
     const dest = nodes.get(edge.to);
     if (!dest) return null;
+    route.push(edge);
     taken.add(id);
     visited.add(dest.id);
     current = dest;
   }
   const complete = current.type === 'end';
   const choices = complete ? [] : map.edges.filter(e => e.from === current.id && nodes.has(e.to) && !visited.has(e.to));
-  return { current, visited, taken, choices, complete };
+  return { current, visited, taken, choices, complete, route };
 }
 
 export function nodeKind(n: Pick<WorkflowNode, 'type' | 'action'> & Partial<Pick<WorkflowNode,'serviceUse' | 'serviceAlternatives'>>) {

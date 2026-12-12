@@ -210,7 +210,7 @@ function qaBlock(wf: Workflow, k: Knowledge, layout: StepLayout): string[] {
   const lines = [`### ${q || 'Question'}`, ''];
   lines.push(`- Asked by: ${oneLine(k.asker) || 'unknown'}`);
   lines.push(`- Answered by: ${oneLine(k.answerer) || (k.answer ? 'unknown' : 'nobody yet')}`);
-  lines.push(`- Answer: ${oneLine(k.answer) || (k.text && oneLine(k.text) !== q ? oneLine(k.text) : 'Not answered in the recording.')}`);
+  lines.push(`- Answer: ${oneLine(k.answer) || 'No verified answer. Ask the owner before relying on it.'}`);
   if (k.quote) lines.push(`- Quote: “${oneLine(k.quote)}”`);
   const prov = provenance(k);
   if (prov) lines.push(`- When: ${prov}`);

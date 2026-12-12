@@ -9,7 +9,7 @@ import { buildEvidence, renderEvidence } from '../src/core/pipeline/evidence.ts'
 import { selectTaskImages, spread, uncitedClicks, taskInputs } from '../src/core/pipeline/extract.ts';
 import { mergeWorkflows } from '../src/core/pipeline/merge.ts';
 import { planBatches, narrationAround, fallbackPerception } from '../src/core/pipeline/perceive.ts';
-import { mergeSegments, similarTitles, splitWindows } from '../src/core/pipeline/segment.ts';
+import { groundQuestion, mergeSegments, similarTitles, splitWindows } from '../src/core/pipeline/segment.ts';
 import type { ClickEvent, DraftWorkflow, FrameInfo, FramePerception, SegQA, SegTask, TimelineEvent } from '../src/core/schemas.ts';
 import { fmtT } from '../src/core/pipeline/context.ts';
 import { draftNode } from './helpers.ts';
@@ -129,6 +129,8 @@ test('windows that name one task slightly differently merge when their spans ove
     ['Rotate the API keys', 2200, 2300],
   ]);
   assert.equal(similarTitles('Triage a failed build', 'Deploy the web app'), false);
+  assert.equal(similarTitles('Approve this invoice if the supplier is verified', 'Approve this invoice if the supplier is not verified'), false);
+  assert.equal(similarTitles('Use the refund process for invoices < 500', 'Use the refund process for invoices > 500'), false);
 });
 
 test('task images: click-before frames and alert frames first, at most 10, spread in time', () => {
@@ -198,6 +200,67 @@ test('assemble attaches valid evidence, computes confidence, adds qa evidence an
   assert.equal(k?.answerer, 'Maya Chen');
   assert.equal(k?.question, qa1.question, 'Q&A provenance comes from the segment verbatim');
   assert.equal(wf.sources[0]?.recordingId, 'rec1');
+});
+
+test('assembly isolates task Q&A, binds repeated wording by ID and keeps unanswered questions open', () => {
+  const draft = baseDraft();
+  draft.whenToUse = [' '];
+  const open = { ...qa1, answer: null, asker: null, answerer: null, answerT: null };
+  const other = { ...qa1, id: 'q2', taskId: 't2', answer: 'Unrelated finance decision.' };
+  const specific = { ...qa1, id: 'q3', answer: 'Call the owner.', answerT: 42, answerer: null };
+  draft.knowledge.push({ ...draft.knowledge[0]!, qaId: other.id, text: other.answer, nodeIds: ['n3'] },
+    { ...draft.knowledge[0]!, qaId: specific.id, nodeIds: ['n3'] });
+  const ref = draft.nodes.find(n => n.id === 'n2')!.evidence[0]!;
+  ref.quote = 'Unverified guess';
+  draft.nodes.find(n => n.id === 'n3')!.evidence = [{ ...ref, qaId: specific.id }, { ...ref, qaId: specific.id }];
+  const { workflow: wf } = assembleWorkflow({ recordingId: 'r', recordingTitle: 'Stand-up', task: task1, draft, clicks: [], frames: [], qa: [open, other, specific], slug: 'triage' });
+  assert.doesNotMatch(JSON.stringify(wf), /Unrelated finance|Unverified guess|paraphrased|wrong/);
+  assert.deepEqual(wf.whenToUse, ['Build failed']);
+  assert.equal(wf.knowledge.length, 2);
+  assert.equal(wf.knowledge[0]!.answer, null);
+  assert.equal(wf.knowledge[0]!.asker, null);
+  assert.equal(wf.nodes.find(n => n.id === 'n2')!.confidence, 0);
+  assert.deepEqual(wf.nodes.find(n => n.id === 'n3')!.evidence.map(e => [e.qaId, e.t, e.quote]), [['q3', 42, 'Call the owner.']]);
+  assert.equal(wf.knowledge[1]!.answerer, null);
+});
+
+test('repeated click references and zoom crops count only once and use the observed time', () => {
+  const draft = baseDraft();
+  const clicks = draft.nodes.find(n => n.id === 'n1')!.evidence;
+  clicks.push({ ...clicks[0]!, t: 17 });
+  const images = draft.nodes.find(n => n.id === 'n5')!.evidence;
+  images.push({ ...images[0]!, frameId: 'f999-zoom' });
+  const { workflow } = assembleWorkflow({ recordingId: 'demo', recordingTitle: 'Test', task: task1, draft,
+    clicks: [click('c1', 3, 'Logs')], frames: [frame('f999', 9, 'change')], qa: [], slug: 'triage' });
+  const n = workflow.nodes.find(n => n.id === 'n1')!;
+  assert.equal(n.confidence, 0.9);
+  assert.deepEqual(n.evidence.map(e => e.t), [3]);
+  assert.equal(workflow.nodes.find(n => n.id === 'n5')!.evidence.length, 1);
+});
+
+test('grounded Q&A uses the timed source, abstains on ambiguous voices and rejects invented answers', () => {
+  const transcript = [
+    { start: 20.04, end: 22, text: qa1.question, speaker: 'Ana', channel: null },
+    { start: 23.01, end: 24, text: 'Keep it', speaker: 'Meeting audio', channel: null },
+    { start: 24, end: 26, text: 'below 1.5.', speaker: 'Meeting audio', channel: null },
+  ];
+  const item = { ...qa1, answer: 'Keep it below 1.5.' };
+  const result = groundQuestion(item, transcript);
+  assert.equal(result.asker, 'Ana');
+  assert.equal(result.answerer, 'Meeting audio');
+  assert.equal(result.answer, item.answer);
+  assert.equal(groundQuestion({ ...item, answer: 'Keep it below 15.' }, transcript).answer, null);
+  assert.equal(groundQuestion({ ...item, answerT: 3 }, transcript).answerer, null);
+  const overlap = [...transcript, { ...transcript[1]!, speaker: 'Bea', text: item.answer }];
+  assert.equal(groundQuestion(item, overlap).answerer, null);
+});
+
+test('window merge preserves distinct tasks, speakers, scope, repeated questions and opposite answers', () => {
+  const next = { ...task1, id: 't2', start: 120, end: 150 };
+  const part = { tasks: [task1, next], qa: [qa1, { ...qa1, t: 24, answer: 'No', asker: 'Bea' }, { ...qa1, taskId: 't2', t: 127 }] };
+  const result = mergeSegments([part, { tasks: [next], qa: [{ ...qa1, taskId: 't2', t: 127 }, { ...qa1, taskId: 't2', t: 127, answer: 'No' }] }]);
+  assert.equal(result.tasks.length, 2);
+  assert.deepEqual(result.qa.map(q => q.taskId), ['t1', 't1', 't2', 't2']);
 });
 
 test('uncited clicks: meaningful clicks no node cites', () => {

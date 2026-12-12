@@ -24,6 +24,8 @@ test('trace exposes real choices, distinguishes parallel edges, backtracks and s
   assert.equal(tracePath(flow, ['1', '2', '5'])?.complete, true);
   assert.equal(tracePath(flow, ['1', '4'])?.choices.length, 0);
   assert.equal(tracePath(flow, ['1'])?.current.id, 'q');
+  assert.deepEqual(tracePath(flow, ['1', '3', '5'])?.route.map(e => e.label), [null, 'Maybe', null]);
+  assert.equal(tracePath({ ...flow, edges: [...map.edges, { ...map.edges[2]!, id: '2' }] }, ['1','2']), null);
   assert.deepEqual(flow, before);
 });
 test('a changed, cyclic or incomplete map never silently jumps to another step', () => {

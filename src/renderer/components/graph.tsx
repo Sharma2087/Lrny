@@ -212,17 +212,25 @@ export function WorkflowGraph({
     if (!el) return;
     const node = targets.get(active ?? '') ?? laid.nodes.find(n => n.node.type === 'start');
     if (!node) return;
-    const mid = (el.scrollWidth - laid.width * scale) / 2 + node.x * scale;
+    // When a decision and its immediate alternatives fit, frame them together.
+    // With a wider fork keep the selected step visible and use the inspector for the full labels.
+    const children = choices.flatMap(e => targets.get(e.to) ?? []);
+    const focus = [node, ...children];
+    const left = Math.min(...focus.map(n => n.x - n.w / 2));
+    const right = Math.max(...focus.map(n => n.x + n.w / 2));
+    const frameFork = children.length > 1 && (right - left) * scale + 16 <= el.clientWidth;
+    const center = frameFork ? (left + right) / 2 : node.x;
+    const mid = (el.scrollWidth - laid.width * scale) / 2 + center * scale;
     const y = node.y * scale + 12;
     const offX = Math.abs(mid - el.scrollLeft - el.clientWidth / 2) + node.w * scale / 2 + 8 > el.clientWidth / 2;
     const offY = Math.abs(y - el.scrollTop - el.clientHeight / 2) + node.h * scale / 2 + 12 > el.clientHeight / 2;
     if (!active && !offX) return;
     el.scrollTo({
-      left: offX ? mid - el.clientWidth / 2 : el.scrollLeft,
+      left: offX || frameFork ? mid - el.clientWidth / 2 : el.scrollLeft,
       top: active && (offY || tracing) ? y - el.clientHeight * (trace?.complete ? 0.7 : 0.34) : el.scrollTop,
       behavior: !active || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
-  }, [active, scale, avail, tracing, trace?.complete, laid]);
+  }, [active, scale, avail, tracing, trace?.complete, laid, trace?.choices, targets]);
 
   const traced = (e: LaidEdge) => trace ? trace.taken.has(e.id) : e.from === selected;
   const adjacent = new Set(choices.map(e => e.to));

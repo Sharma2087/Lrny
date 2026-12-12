@@ -58,8 +58,43 @@ test('notes become items: decisions, actions, facts and answered questions only'
   assert.deepEqual(items.map((i) => [i.id, i.kind]), [['N1', 'decision'], ['N2', 'action'], ['N3', 'risk'], ['N4', 'qa']]);
   assert.equal(items[1]?.owner, 'Alex Rivera');
   assert.equal(items[1]?.due, 'by Friday');
+  assert.equal(items[1]?.source.speaker, null, 'assignment does not prove who spoke');
+  notes.actions[0]!.quote = 'Alex, can you do this?';
+  const assigned = itemsFromNotes(notes, { id: 'r1', title: 'Sync', createdAt: T0 },
+    [{ start: 40, end: 41, text: 'Alex, can you do this?', speaker: 'Ana', channel: null }])[1]!;
+  assert.equal(assigned.owner, 'Alex Rivera');
+  assert.equal(assigned.source.speaker, 'Ana');
   assert.equal(items[3]?.question, 'What if it is a timeout?');
   assert.equal(items[3]?.source.t, 52, 'a Q&A fact points at the answer');
+});
+
+test('a changed assignment, new deadline or inverted threshold cannot reconfirm the old rule', () => {
+  const before = applyReconcile(emptyProject(), [
+    item('N1', 'action', 'Rotate the on-call shift', src('r1', T0), { owner: 'Ana', due: 'Tuesday' }),
+    item('N2', 'rule', 'Warn if p95 < 10', src('r1', T0)),
+  ], [], T0).project;
+  const p = approveReady(before, T0);
+  const result = applyReconcile(p, [
+    item('N1', 'action', 'Rotate the on-call shift', src('r2', T1), { owner: 'Bea', due: 'Wednesday' }),
+    item('N2', 'rule', 'Warn if p95 > 10'),
+  ], [
+    { newId: 'N1', existingId: 'k1', relation: 'updates', note: null },
+    { newId: 'N2', existingId: 'k2', relation: 'updates', note: null },
+  ], T1);
+  assert.equal(result.updated, 2);
+  assert.equal(result.confirmed, 0);
+  assert.equal(result.project.facts[0]!.owner, 'Bea');
+  assert.equal(result.project.facts[0]!.due, 'Wednesday');
+  assert.ok(result.project.facts.every(f => f.status === 'draft'));
+  const mislabeled = applyReconcile(p, [
+    item('N1', 'action', 'Rotate the on-call shift', src('r2', T1), { owner: 'Bea' }),
+    item('N2', 'rule', 'Warn if p95 > 10'),
+  ], [
+    { newId: 'N1', existingId: 'k1', relation: 'same', note: null },
+    { newId: 'N2', existingId: 'k2', relation: 'same', note: null },
+  ], T1);
+  assert.equal(mislabeled.conflicts, 2);
+  assert.equal(readyFacts(mislabeled.project).length, 0);
 });
 
 test('reconcile: same adds a source, updates makes a new version for review, contradicts flags both', () => {
@@ -182,6 +217,18 @@ test('projects on disk: create, list, KNOWLEDGE.md written, delete unfiles recor
   await assert.rejects(readProject(lib, 'build-reliability'), /no project/);
   await assert.rejects(readProject(lib, '../x'), /not a valid project/);
   await updateSession(r.dir, (s) => void (s.project = 'build-reliability-2'));
+});
+
+test('notes preserve operators, language, task context and distinct action owners', () => {
+  const action = { id: 'a', text: 'Review', owner: 'Ana', due: 'Friday', t: 1, quote: null, taskId: 't1' };
+  const facts = ['確認する', '確認済み', 'p95 < 10', 'p95 > 10'].map(text => ({ ...action, text, speaker: 'Ana', kind: 'rule' as const }));
+  const actions = [action, { ...action, owner: 'Li' }, { ...action, due: 'Monday' }, { ...action, taskId: 't2' }];
+  const part = { summary: '', topics: [], decisions: [], actions, facts };
+  const merged = mergeNotes([part, part]);
+  assert.deepEqual(merged.facts, facts.map((f,i) => ({ ...f, id: 'f' + (i+1) })));
+  assert.deepEqual(merged.actions, actions.map((a,i) => ({ ...a, id: 'a' + (i+1) })));
+  const cue = { start: 0, end: 4, speaker: 'Ana', channel: null, text: 'Hi' };
+  assert.equal(speakerStats([{ ...cue, start: 2, end: 6 }, cue], [])[0]!.seconds, 6);
 });
 
 test('notes: windows merge without repeats; talk time per named speaker', () => {

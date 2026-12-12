@@ -36,7 +36,7 @@ export { ChecksumError, downloadFile, ensureModel, type DownloadOptions, type Do
 export { planChannels, speakerForChannel, type AsrChannel, type AsrProgress, type AsrWarning, type ChannelPlan, type SpeechEngine } from './sherpa.ts';
 
 /** Bump when segmentation or speaker logic changes, so cached transcripts are rebuilt. */
-export const ASR_VERSION = 2;
+export const ASR_VERSION = 3;
 
 export const MODEL_MISSING_FIX = 'Download the speech model in Settings → Recording → Speech to text, or run `visuallearner models download`.';
 

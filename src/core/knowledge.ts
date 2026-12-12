@@ -6,8 +6,10 @@
 // existing facts and applyReconcile() merges them: repeated facts gain a source, revised facts get a new version and a
 // "changed" flag, conflicting facts are both flagged. Every merged or edited fact needs a person's approval again
 // before agents rely on it.
+import { speechCitation } from './transcript-speakers.ts';
+import { contentKey } from './util/content-key.ts';
 import { STALE_DAYS } from './constants.ts';
-import type { Fact, FactFlag, FactKind, FactSource, MeetingNotes, Project, ReconcileResult, Session } from './schemas.ts';
+import type { Fact, FactFlag, FactKind, FactSource, MeetingNotes, Project, ReconcileResult, Session, TranscriptSegment } from './schemas.ts';
 
 export type Now = Date | string | number;
 
@@ -15,7 +17,7 @@ function iso(now: Now = new Date()): string {
   return (now instanceof Date ? now : new Date(now)).toISOString();
 }
 
-const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const norm = (s: string | null | undefined) => (s ?? '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 
 export const FACT_KIND_LABEL: Record<FactKind, string> = {
   decision: 'Decision',
@@ -41,7 +43,7 @@ export interface NewItem {
   source: FactSource;
 }
 
-export function itemsFromNotes(notes: MeetingNotes, session: Pick<Session, 'id' | 'title' | 'createdAt'> & { recordedAt?: string | null }): NewItem[] {
+export function itemsFromNotes(notes: MeetingNotes, session: Pick<Session, 'id' | 'title' | 'createdAt'> & { recordedAt?: string | null }, transcript: readonly TranscriptSegment[] = []): NewItem[] {
   const out: NewItem[] = [];
   const src = (t: number | null, speaker: string | null, quote: string | null): FactSource => ({
     recordingId: session.id,
@@ -55,13 +57,22 @@ export function itemsFromNotes(notes: MeetingNotes, session: Pick<Session, 'id' 
     if (item.text.trim()) out.push({ ...item, id: `N${out.length + 1}` });
   };
   for (const d of notes.decisions) push({ kind: 'decision', text: d.text, question: null, owner: null, due: null, source: src(d.t, d.madeBy, d.quote) });
-  for (const a of notes.actions) push({ kind: 'action', text: a.text, question: null, owner: a.owner, due: a.due, source: src(a.t, a.owner, a.quote) });
+  for (const a of notes.actions) {
+    const speaker = a.quote && a.t !== null ? speechCitation(transcript, a.t, a.quote)?.speaker ?? null : null;
+    push({ kind: 'action', text: a.text, question: null, owner: a.owner, due: a.due, source: src(a.t, speaker, a.quote) });
+  }
   for (const f of notes.facts) push({ kind: f.kind, text: f.text, question: null, owner: null, due: null, source: src(f.t, f.speaker, f.quote) });
   for (const q of notes.qa) {
     if (!q.answer) continue;
     push({ kind: 'qa', text: q.answer, question: q.question, owner: null, due: null, source: src(q.answerT ?? q.t, q.answerer, null) });
   }
   return out;
+}
+
+function differsOnLimit(a: string, b: string): boolean {
+  const limits = (s: string) => s.match(/(?:[<>]=?|[≤≥])\s*[+-]?\d+(?:[.,]\d+)?/gu)?.map(v => v.replace(/\s/g, '')).sort();
+  const old = limits(a), next = limits(b);
+  return !!old && !!next && JSON.stringify(old) !== JSON.stringify(next);
 }
 
 /** Facts a reconcile compares against and agents can see (everything not rejected). */
@@ -106,7 +117,7 @@ export function nextFactId(p: Project): string {
 }
 
 function sameSource(a: FactSource, b: FactSource): boolean {
-  return a.recordingId === b.recordingId && a.t === b.t && norm(a.quote) === norm(b.quote);
+  return a.recordingId === b.recordingId && a.t === b.t && a.speaker === b.speaker && contentKey(a.quote) === contentKey(b.quote);
 }
 
 function addSource(f: Fact, s: FactSource): FactSource[] {
@@ -166,6 +177,22 @@ export function applyReconcile(project: Project, items: readonly NewItem[], pair
     let relation = existing && existing.status !== 'rejected' ? (pair?.relation ?? 'new') : 'new';
     // Only a fact of the same kind can be the same or revised; any kind can be contradicted.
     if (existing && existing.kind !== item.kind && relation !== 'contradicts') relation = 'new';
+    // Matching words alone do not confirm a reassignment, deadline change
+    // or an answer to a different question. Keep ambiguous matches for review.
+    const changesContext = existing && (
+      (item.owner && item.owner !== existing.owner) || (item.due && item.due !== existing.due) ||
+      (item.kind === 'qa' && contentKey(item.question) !== contentKey(existing.question)));
+    if (existing && relation === 'same') {
+      if (item.kind === 'qa' && changesContext) relation = 'new';
+      if (item.kind === 'action' && changesContext) {
+        const conflicts = (item.owner && existing.owner && item.owner !== existing.owner) ||
+          (item.due && existing.due && item.due !== existing.due);
+        if (conflicts) relation = 'contradicts';
+        else if (existing.status === 'approved') relation = 'new';
+      }
+      // An explicit comparison that changed is never evidence confirming the old limit.
+      if (relation === 'same' && differsOnLimit(existing.text, item.text)) relation = 'contradicts';
+    }
     // An older recording can't revise what a newer one said: a person decides which is right.
     if (existing && relation === 'updates' && item.source.recordedAt < (factState(existing).lastSeen ?? '')) relation = 'contradicts';
     if (!existing || relation === 'new') {
@@ -176,7 +203,7 @@ export function applyReconcile(project: Project, items: readonly NewItem[], pair
       continue;
     }
     const note = pair?.note?.trim() || null;
-    if (relation === 'same' || (relation === 'updates' && norm(existing.text) === norm(item.text))) {
+    if (relation === 'same' || (relation === 'updates' && !changesContext && contentKey(existing.text) === contentKey(item.text))) {
       existing.sources = addSource(existing, item.source);
       // What agents see of an approved fact changes only through a person: only drafts get the missing details.
       if (existing.status !== 'approved') {

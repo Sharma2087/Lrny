@@ -70,19 +70,14 @@ speakers** while it records (for a recording playing in another app, not for a l
 
 Open **Workflow → Automation → Required access**. Expand a service to see the steps that use it, their components and the requested operations. Read, Change, Send and Run are separate. A recorded browser origin or desktop app identifies the interface the person used. The service behind it, a demonstrated tool and its account or environment can be reviewed under **Edit access** on the step. If a demo only shows a terminal, the service remains unknown until other evidence or a reviewer identifies it.
 
-After approval, linked project skills carry a machine-readable `references/access.json` as well as instructions. A project knowledge skill indexes the services referenced by its approved, in-project workflows. Open the linked workspace in your agent and use **Copy starter prompt**. The agent can check a selected branch against the tools in that session. With the optional Lrny MCP connection, `check_workflow_access` performs the comparison locally. For example, permission to read Gmail and Kubernetes logs can satisfy diagnosis while a deployment change still needs an authorized person or a separate connection. [Agent handoff and verification](AGENT_COMPATIBILITY.md)
+After approval, linked project skills carry a machine-readable `references/access.json` as well as instructions. A project knowledge skill indexes the services referenced by its approved, in-project workflows. When both skills sync to the same destination, the workflow names the project knowledge skill’s `SKILL.md`, which links to `references/KNOWLEDGE.md`. Check **Service access** against the numbered steps. Ask the agent to cite the rule it used and flag missing or disputed guidance before it acts. Open the linked workspace in your agent and use **Copy starter prompt**. The agent can check a selected branch against the tools in that session. With the optional Lrny MCP connection, `check_workflow_access` performs the comparison locally. For example, permission to read Gmail and Kubernetes logs can satisfy diagnosis while a deployment change still needs an authorized person or a separate connection. [Agent handoff and verification](AGENT_COMPATIBILITY.md)
 
 ### Projects, questions and automation briefs
 
-- **Projects:** create one in Projects, then pick it when you record or import (or file a recording later from its
-  page). Each new recording's notes merge into the project: new facts, confirmations, changes and contradictions.
-  Another take of a task the project already has merges into that workflow instead of making a second one.
-  Review them in the project — approve, edit, reject, settle a contradiction, or approve every unflagged draft — and
-  `KNOWLEDGE.md` in the project folder always holds the approved facts.
+- **Projects.** Create one in **Library → Projects**. Pick it when recording or importing, or file an existing recording from its page. Review new facts, confirmations and contradictions against their sources. Another demonstration of a known task can update the workflow. The project’s `KNOWLEDGE.md` holds approved facts.
 - **Questions and assumptions:** a workflow's open questions come from its dry run, from agents (`report_gap`) and
   from reviewers. Each can carry what the asker **assumes until you answer**, with how sure it is (Likely / Unsure /
-  A guess). Answer one in a sentence and it becomes Q&A knowledge on that step, with your name and the date, which
-  every agent then sees.
+  A guess). Answer one in a sentence to add dated Q&A to that step. Review the updated workflow before publishing it. Replace any standalone copies that need the new answer.
 - **What I know · what I assumed · what I need from you:** Workflow → Automation opens with where the workflow
   stands for an agent: steps that are clear, steps an agent would walk on an assumption, and steps that wait for you.
   The graph marks each step the same way. **Answer now** goes through everything open one card at a time:
@@ -119,7 +114,9 @@ Both Cohere options run the [Nano](https://huggingface.co/whisperian/cohere-tran
 
 **Speaker labels** is optional. Download the 46 MB add-on and switch on **Separate speakers**. Leave the count on **Detect automatically** or select 2–8 if you know how many people spoke on the shared channel. A separate microphone is excluded from that count. For mixed audio all voices count. Run processing again to apply the change to an existing recording.
 
-Open **Estimated speakers** and select a label to check its passages. Labels apply to this recording only. Check them before assigning actions or quoting anyone. Noise, interruptions and simultaneous voices can cause grouping errors. Beyond two hours, or if separation fails, Lrny keeps the channel-based transcript and shows a warning. No saved voice profiles or external speaker service are involved.
+Open **Estimated speakers** or **Audio sources** and select a label to check its passages. Labels apply to this recording only. Check them before assigning actions or quoting anyone. Noise, interruptions and simultaneous voices can cause grouping errors. Beyond two hours, or if separation fails, Lrny keeps the channel-based transcript and shows a warning. No saved voice profiles or external speaker service are involved.
+
+For a meeting with several procedures, check **Knowledge** on each workflow. An answer must match the transcript at the cited time to support a step. A paraphrase, a missing timestamp or a cut between voices can leave a question open even if someone spoke. Check the passage before filling the gap. The person assigned an action may be different from the person who proposed it. Microphone and Meeting audio identify channels. A numbered speaker is an estimate for that recording.
 
 **Custom speech server** connects to a model you already serve on this computer. Download **Voice detection** if needed. Enter a loopback HTTP URL with a port, such as `http://127.0.0.1:8080/v1`, and your server’s model ID. Click **Use this server**. The server must accept OpenAI-compatible multipart requests to `/v1/audio/transcriptions` without authentication and return JSON with a `text` field. No remote addresses, credentials, model scripts or redirects are accepted. Choose a server you trust with raw audio. **Keep everything on this computer** disables this option because a separate server could forward speech. Choose a downloaded model to resume offline transcription.
 
@@ -127,9 +124,13 @@ Your screenshot and workflow engines remain separate choices. They can receive t
 
 ## Review a meeting transcript
 
+[Practice with six fictional passages](MEETINGS.md) · [Download the VTT sample](examples/returns-handover.vtt)
+
+For a summary, decisions, assigned actions and visual workflows, process a recording first. A transcript import lets you prepare individual outcomes from the words alone. It does not join a call or capture what was on screen.
+
 Open **Meetings → Import transcript** and choose a Zoom or Teams VTT or SRT file. You can also drop a transcript on the app or open **Review meeting** on a processed recording. Confirm permission and choose whether to retain the file’s speaker labels. The review keeps its own local transcript revision.
 
-On a recording or private review, **Speakers** counts the distinct labels in the full transcript. Select a name to read its timestamped passages. In a private review, **Use passage** starts a draft with that citation. When on-device transcription separates the microphone and meeting audio, **Audio sources** lists the channels. A shared channel can contain several voices.
+Open **Speakers** to filter named captions by label and read the timestamped passages. **Estimated speakers** groups similar voices within a recording. **Audio sources** lists channels such as the microphone and meeting audio. A shared channel can contain several voices. Check the evidence before assigning an owner. In a private review, **Use passage** starts a draft with that citation.
 
 Procedures, project knowledge and automation proposals appear together for review. One-time actions stay under **Meeting only**. **Show context** displays the passages immediately before and after a citation. Reading them keeps the original evidence selection intact.
 
@@ -137,13 +138,14 @@ Select a passage to draft an outcome yourself, or choose **Find with model**. Mo
 
 Review the proposed procedure, project knowledge or automation design alongside its passages. Answer an open question or give the operator a stop condition. Set aside irrelevant suggestions. One-time actions stay in the meeting. Choose a project and inspect the exact skill file before approving. A second outcome can go to a different project.
 
-The approved snapshot appears under the project’s **Knowledge** and **Agents** tabs. **Choose destination** copies it to one enabled Claude Code or Codex/Cursor skill folder in a linked workspace. Check the destination and file before copying. **Copy starter prompt** then gives the next chat the exact project-relative file to read. The underlying recording and private review have independent lifetimes. [Meeting privacy](../SECURITY.md#private-meeting-reviews)
+The approved snapshot appears under the project’s **Knowledge** and **Agents** tabs. In **Agents → Meeting handoffs**, use **Choose destination** to select an enabled Claude Code or Codex/Cursor skill folder in a linked workspace. Inspect the file and destination before **Copy skill**. Use **Copy starter prompt** to give the next chat the exact project-relative file to read. Replace that copy manually when guidance changes. The underlying recording and private review have independent lifetimes. [Meeting privacy](../SECURITY.md#private-meeting-reviews)
 
 ## Create and preview a skill
 
 In **Library → Create skill**, choose a screen recording, video, recording link or existing library recording. Process the recording and open a workflow it produced. Each workflow has its own skill.
 
-- **Trace path** opens a read-only walkthrough. Use the arrows to go back or forward. At a decision, choose an outcome on the map or in the walkthrough. You can revisit a previous step and try another outcome. The preview never runs tools or checks off steps.
+- **Trace path** opens a read-only walkthrough. Use the arrows to go back or forward. At a decision, choose an outcome on the map or in the walkthrough. At the end, check the expected result and the choices you made. Choose **Try another branch** to revisit the last decision, or select a step in the summary to go farther back. The preview never runs tools or checks off steps.
+  For example, if a build timed out, follow the test branch. When the paths rejoin, check that the reply describes a timeout. A memory increase shown on the other path does not belong in that reply.
 - **Inspect step** returns to the editable workflow. Select a step to see its evidence, correct its wording or check its service access. A dashed outline flags low confidence. Drag the canvas to pan, expand the map for more room, or click the zoom percentage to reset it.
 - **Preview skill** shows when to use the skill, its inputs and the saved `SKILL.md`. Choose **Review workflow** to check the draft. After approval, use **Add skill to** for a personal install or **Project agents** for the linked project.
 

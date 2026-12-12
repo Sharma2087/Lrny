@@ -33,7 +33,7 @@ async function copyRecordingFile(pack: string, dest: string, rel: string): Promi
   return true;
 }
 
-export async function writeApprovedInstructions(library: string, wf: Workflow, dest: string, skillFile: string, withJson: boolean, recordingMaterial = false, project: string | null = null): Promise<void> {
+export async function writeApprovedInstructions(library: string, wf: Workflow, dest: string, skillFile: string, withJson: boolean, recordingMaterial = false, project: string | null = null, knowledgeSkill?: string): Promise<void> {
   if (wf.status !== 'approved') throw new Error('Only approved workflows can be published to agents.');
   const pack = packDir(library, wf.slug);
   if (!(await lstat(pack)).isDirectory()) throw new Error('The workflow source must be a regular folder.');
@@ -61,7 +61,7 @@ export async function writeApprovedInstructions(library: string, wf: Workflow, d
   await writeFileAtomic(join(dest, PACK_FILES.mermaid), renderMermaid(reviewed));
   await writeFileAtomic(join(dest, PACK_FILES.steps), renderStepsMd(reviewed, { frames }));
   await writeFileAtomic(join(dest, PACK_FILES.knowledge), renderKnowledgeMd(reviewed));
-  await writeFileAtomic(join(dest, skillFile), renderSkillMd(reviewed, { automation: current, recordingFiles, accessFile: true }));
+  await writeFileAtomic(join(dest, skillFile), renderSkillMd(reviewed, { automation: current, recordingFiles, accessFile: true, knowledgeSkill }));
   if (current) {
     await writeFileAtomic(join(dest, PACK_FILES.automation), renderAutomationMd(reviewed, redactDeep(brief)));
     if (withJson) await writeJson(join(dest, PACK_FILES.automationJson), redactDeep(brief));

@@ -1,43 +1,52 @@
 # <img src="assets/lrny.svg" width="38" alt=""> Lrny
 
-**Teach your AI agents how your work actually gets done.**
+**Turn meetings and screen demos into skills your agents can use.**
 
-Lrny turns screen demonstrations and meeting transcripts into **interactive workflow maps, reusable agent skills and reviewed project knowledge**. Show the steps, explain the exceptions, then decide what your agent should learn.
+Lrny is an open-source desktop app for macOS and Windows. Trace a task on an interactive map, check the steps against the recording and save the reasoning behind each decision. Share approved instructions and project rules with Claude Code, Codex, Cursor or another agent.
 
-[Try the preview](#try-the-preview) · [User guide (PDF)](docs/Lrny-User-Guide.pdf) · [Agent setup](docs/AGENT_COMPATIBILITY.md) · [Privacy](SECURITY.md) · [License](#license)
+[Try the preview](#try-the-preview) · [Walk through a meeting](docs/MEETINGS.md) · [User guide (PDF)](docs/Lrny-User-Guide.pdf) · [Agent setup](docs/AGENT_COMPATIBILITY.md) · [Privacy](SECURITY.md)
 
-![Lrny’s workflow map showing the decision between a memory failure and a timeout, with the recorded evidence alongside it](docs/guide/images/trace.png)
+![A failed build branches into a memory error and a timeout. The reviewer can follow either path and check the evidence.](docs/guide/images/trace.png)
 
-*One failed build, two different fixes. Trace either path, check the original explanation and go back to try the other branch. The walkthrough runs no commands.*
+*A build failed. Should you raise the memory limit or check the tests? Trace both paths and inspect the explanation before sharing the skill.*
 
-## What one demonstration can teach
+## What should an agent remember from a meeting?
 
-Imagine an engineer showing a teammate how to investigate a failed build. The most useful part of the demo might be a single sentence. **“If it timed out, check for a flaky test before you rerun it.”**
+At 12:45 in a returns handover, Alex says **“If the references differ, stop. The returns lead reviews the exception.”** That's the sentence a new teammate needs on their first difficult return.
 
-| What you keep | How it helps next time |
+Lrny can transcribe a meeting recording and draft a summary, decisions, action items, owners, risks and open questions. In **Meetings**, filter by speaker and check the conversation around a timestamp. Then decide what should change the next time your team does the work.
+
+| What came up | What you can do with it |
 | --- | --- |
-| **A visual workflow** | Follow the timeout branch to the Tests tab or inspect the memory limit on an out-of-memory failure. Check steps against screenshots and timestamps. |
-| **An agent skill** | Preview the actual `SKILL.md`, check the inputs and approve the instructions. Supply a new build number each time you use it. |
-| **Project knowledge** | Keep the reasoning behind the rule. If a later meeting contradicts it, compare both sources before changing the approved guidance. |
-| **An access checklist** | See which steps need log access, a settings change or a message to the team. A recorded action grants no permission to repeat it. |
+| Compare the receipt with the original payment. Stop on a mismatch. | **Teach a procedure.** Give the agent both branches, the verification check and the person to ask. |
+| The approval limit might have changed. | **Keep the uncertainty.** Leave the limit open until the policy owner confirms it. Save the confirmed rule to the right project. |
+| Could we look up the reference automatically? | **Draft an automation proposal.** Identify the missing data source and propose a read-only check for review. |
+| I'll send the spreadsheet on Friday. | **Keep a one-time action in the meeting.** The next person handling a return won't inherit that promise. |
 
-After linking the project, try this request.
+![A reviewer compares a returns procedure with three timestamped passages and adds a stop condition before choosing the destination project.](docs/guide/images/outcome.png)
 
-> Use the failed-build skill to investigate this run. Show me the evidence for your diagnosis and tell me which tools you’re missing. Ask before changing settings, rerunning the job or posting a reply.
+Follow the [meeting walkthrough](docs/MEETINGS.md) with a [sample transcript](docs/examples/returns-handover.vtt), or open **Meetings → Returns operations handover** in the preview. Manual VTT and SRT review works offline without a model account. Lrny doesn't join live calls.
 
-## From recording to reviewed skill
+## From a screen demo to a working skill
 
-1. **Capture a task.** In **Library → Create skill**, record a window, import a video, use a recording link or choose a saved recording. Add a project and explain where the procedure branches.
-2. **Check the draft.** Open **Trace path** to explore decisions. Inspect uncertain steps, the source material and **Automation → Required access**. Correct missing details or define when to ask a person.
-3. **Approve and share.** Read **Preview skill → SKILL.md**, review the steps, then approve the workflow. Choose a personal install or link the project’s code folder. Drafts stay out of agent exports.
+1. **Show the task.** Open **Library → Create skill**. Record a window, import a video, open a playback link or use a saved recording. Explain what changes from one run to the next.
+2. **Test the exceptions.** Use **Trace path** to try each decision without running tools. Check uncertain steps against screenshots, timestamps and spoken explanations. The path summary shows the choices you made and the expected result when available.
+3. **Fill the gaps.** Open **Automation** to see what the agent knows, what it assumes and where it needs your input. Check **Required access** for the systems and operations behind each step. A dry run can flag gaps without touching those systems.
+4. **Review the actual instructions.** Open **Preview skill → SKILL.md**. Check the trigger, inputs, verification steps and approval rules. Approve the workflow for a personal install or a linked project. Drafts stay out of agent exports.
 
-### Start with a meeting instead
+## How a project gets more useful over time
 
-Open **Meetings → Import transcript** with an authorized VTT or SRT file. Filter by speaker, select a passage and decide what belongs in a project. A returns team might keep a refund procedure, route an approval rule to a separate policy project and leave a one-time follow-up in the meeting.
+A demo teaches the agent **how to investigate a failed build**. A later engineering meeting explains **why the memory limit can only change after an out-of-memory error**. Keep the workflow and the rule together.
 
-![A returns procedure with two decision branches, timestamped quotations and a destination project](docs/guide/images/outcome.png)
+- **Ask a question.** In **Project → Ask**, try “Why did we change the memory limit?” Inspect the cited facts and steps, any assumptions and what the project still can't answer.
+- **Review a change.** If a later recording contradicts a rule, compare sources before deciding which version to keep. Review changed facts before sharing them.
+- **Give the agent context.** When the workflow and project knowledge sync to the same agent folder, the workflow points to the project's knowledge skill. It asks the agent to check relevant rules and risks, cite fact IDs and pause on conflicts.
 
-*Review the evidence, add a stop condition and preview the handoff before saving it. Lrny can also prepare an automation proposal for a human to review.*
+Once the project is linked, try this in the agent's workspace.
+
+> Build 511 timed out. Use the failed-build skill and the project rules. Explain which branch applies, cite the rule and list any missing access. Stop before changing settings, rerunning the job or posting a reply.
+
+A useful answer should point to the test results, explain why a timeout alone does not justify a memory change, and ask for the log if the agent cannot read it.
 
 ## Bring it to your agent
 
@@ -47,6 +56,8 @@ Open **Meetings → Import transcript** with an authorized VTT or SRT file. Filt
 | **Codex or Cursor** | Link the workspace and enable `.agents/skills`. Check the sync result and use **Copy starter prompt** in a new chat. |
 | **ChatGPT or Claude Projects** | Preview a Markdown file of approved material, choose which source details to include, then save and upload it yourself. Replace it when the guidance changes. |
 | **MCP clients** | Use **Settings → Agents & integrations** for setup. The local server can expose approved material across the library. Use a linked folder or file for narrower access. |
+
+**Private meeting reviews have a separate sharing step.** Approve each outcome for its destination project. To give it to an agent, use **Choose destination** on that handoff and check the exact file before copying. Linking a folder alone does not share your private review.
 
 The receiving agent uses its own tools, permissions and model settings. Lrny helps identify missing access. It does not sign in to those services or execute the workflow for you.
 
@@ -59,7 +70,7 @@ npm ci
 npm run preview
 ```
 
-Open [the local preview](http://127.0.0.1:5180/) and select **Triage a failed build → Trace path**. The preview uses fictional data and a simulated backend. You can explore the workflow without a model account or recording permissions.
+Open [the local preview](http://127.0.0.1:5180/). Try **Triage a failed build → Trace path** to explore a screen demonstration, or **Meetings → Returns operations handover → Review next outcome** to review a spoken exception. The preview uses fictional data and a simulated backend. It needs no model account or recording permissions. Use the desktop app to process your own files.
 
 ### Run the desktop app
 
@@ -89,7 +100,7 @@ Choose **Settings → Engines** before processing real material. Use **Read scre
 
 ## Documentation
 
-[Illustrated guide](docs/Lrny-User-Guide.pdf) · [Technical reference and CLI](docs/REFERENCE.md) · [Engine and account policies](docs/PROVIDER_POLICY.md) · [Security model](SECURITY.md) · [Architecture](docs/ARCHITECTURE.md)
+[Meeting walkthrough](docs/MEETINGS.md) · [Illustrated guide](docs/Lrny-User-Guide.pdf) · [Technical reference and CLI](docs/REFERENCE.md) · [Engine and account policies](docs/PROVIDER_POLICY.md) · [Security model](SECURITY.md) · [Architecture](docs/ARCHITECTURE.md)
 
 ## License
 
@@ -97,7 +108,7 @@ Created by **Rahul Sharma**. Copyright © 2026 Rahul Sharma.
 
 Lrny is open source under the [MIT License](LICENSE). Personal use, company use, modification and commercial distribution are welcome. Include the copyright and permission notice with copies or substantial portions of Lrny. Contributions are welcome and entirely optional.
 
-This release distributes source. The current desktop speech binary has an outstanding GPL redistribution requirement. See [the binary release finding](THIRD_PARTY.md#source-and-desktop-releases).
+This repository distributes source. Lrny’s MIT license covers its original code and documentation. Third-party components retain their own terms. Before sharing a desktop build, [check its bundled libraries and notices for that platform](THIRD_PARTY.md#source-and-desktop-releases).
 
 See [commercial use](COMMERCIAL.md) for examples and [third-party notices](THIRD_PARTY.md) for the separate terms that apply to bundled components and optional models.
 

@@ -47,7 +47,9 @@ export function renderMermaid(wf: Workflow): string {
     const from = ids.get(e.from);
     const to = ids.get(e.to);
     if (!from || !to) continue;
-    const label = mermaidText(e.label, 48);
+    // Removing the tail of a condition can invert its meaning or make
+    // two opposite branches look identical. Preserve it in the portable graph.
+    const label = mermaidText(e.label, Infinity);
     lines.push(label ? `  ${from} -->|"${label}"| ${to}` : `  ${from} --> ${to}`);
   }
   for (const type of ['decision', 'check'] as const) {

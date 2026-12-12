@@ -509,7 +509,7 @@ function QuestionsTab({
                 <span class="k-time">{duration(u.t)}</span>
               </div>
               <p class="k-question">{u.question}</p>
-              <p class="k-answer muted">Nobody answered this in the recording.</p>
+              <p class="k-answer muted">No verified answer. Check the transcript or ask the owner.</p>
             </article>
           ))
         ) : (

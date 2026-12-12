@@ -18,7 +18,7 @@ export function KnowledgeTab({ wf, numbers, onShowStep }: { wf: Workflow; number
   if (!wf.knowledge.length) {
     return (
       <EmptyState art={<IconChat size={28} />} title="No questions or tips yet">
-        When someone asks a question during a recorded meeting, the question, its answer and who said what appear here — and the answer raises the confidence of the steps it confirms.
+        Questions from this task appear here with available answers, speaker labels and links to the steps they explain.
       </EmptyState>
     );
   }
@@ -51,11 +51,11 @@ export function KnowledgeTab({ wf, numbers, onShowStep }: { wf: Workflow; number
               <div class="k-meta">
                 <span class="k-who">{k.asker ?? 'Someone'}</span>
                 <IconArrowRight size={12} class="muted" />
-                <span class="k-who">{k.answerer ?? 'no answer'}</span>
+                <span class="k-who">{k.answer ? k.answerer ?? 'Unknown speaker' : 'Open question'}</span>
                 {k.t !== null ? <span class="k-time">{duration(k.t)}</span> : null}
               </div>
               <p class="k-question">{k.question ?? k.text}</p>
-              {k.answer ? <p class="k-answer">{k.answer}</p> : <p class="k-answer muted">Nobody answered this in the recording.</p>}
+              {k.answer ? <p class="k-answer">{k.answer}</p> : <p class="k-answer muted">No verified answer. Check the transcript or ask the owner.</p>}
               {k.text && k.text !== k.question && k.text !== k.answer ? <p class="k-note">{k.text}</p> : null}
               {linked(k)}
             </article>

@@ -46,8 +46,10 @@ export function localDiarizer(models: string, count: number | null): Diarize {
 export function turnSplitter(turns: readonly Turn[]) {
   const labels = new Map<number, string>();
   let first = 0;
-  return (from: number, to: number) => {
-    const start = from / RATE, end = to / RATE;
+  return (from: number, to: number, speechStart = from, speechEnd = to) => {
+    // The recognizer needs padding to avoid clipping words. Its deliberately
+    // added silence should neither introduce a neighbour nor count against a voice.
+    const start = Math.max(from, speechStart) / RATE, end = Math.min(to, speechEnd) / RATE;
     while (first < turns.length && turns[first]!.end <= start) first++;
     const hits: Turn[] = [];
     for (let i = first; i < turns.length && turns[i]!.start < end; i++) {
@@ -63,8 +65,22 @@ export function turnSplitter(turns: readonly Turn[]) {
     }
     return cuts.map((a, i) => {
       const b = cuts[i+1] ?? to;
-      const voices = new Set(hits.filter(t => Math.min(t.end, b / RATE) - Math.max(t.start, a / RATE) >= 0.1).map(t => t.speaker));
-      const voice = voices.size === 1 ? [...voices][0] : undefined;
+      const voices = new Set<number>();
+      let covered = 0;
+      const begin = Math.max(a, speechStart);
+      const finish = Math.min(b, speechEnd);
+      let until = begin;
+      for (const t of hits) {
+        const lo = Math.max(begin, t.start * RATE);
+        const hi = Math.min(finish, t.end * RATE);
+        if (hi - lo < 0.1 * RATE) continue;
+        voices.add(t.speaker);
+        covered += Math.max(0, hi - Math.max(lo, until));
+        until = Math.max(until, hi);
+      }
+      // A brief detection on the fringe of a long phrase cannot identify
+      // its speaker. Count the union of matching intervals, including pauses.
+      const voice = voices.size === 1 && covered > (finish - begin) / 2 ? [...voices][0] : undefined;
       if (voice !== undefined && !labels.has(voice)) labels.set(voice, 'Speaker ' + (labels.size + 1));
       return { from: a, to: b, speaker: voice === undefined ? null : labels.get(voice)! };
     });

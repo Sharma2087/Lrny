@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // The approved text the reviewer can compare with a later take. Evidence and confidence may grow without changing an instruction.
+import { speechCitation } from './transcript-speakers.ts';
 import { workflowAccess } from './service-access.ts';
 import { nodeConfidence } from './graph.ts';
 import { approveWorkflow } from './review.ts';
@@ -100,20 +101,12 @@ export function reviewAfterEdit(before: Workflow, after: Workflow): Workflow {
 }
 
 type Speech = Pick<TranscriptSegment, 'start' | 'end' | 'text' | 'speaker'>;
-const normalText = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
 
 /** Only a cited quote or a single speaker at the cited moment can attribute speech to a person. */
 export function evidenceSpeaker(ev: Evidence, transcript: readonly Speech[]): string | null {
   if (ev.kind !== 'speech' && ev.kind !== 'qa') return null;
-  const quote = normalText(ev.quote ?? '');
-  const at = ev.t;
-  const timed = at === null ? [] : transcript.filter((s) => s.start <= at && at <= s.end);
-  const matches = (s: Speech) => quote.length > 0 && (' ' + normalText(s.text) + ' ').includes(' ' + quote + ' ');
-  const pool = (at === null ? transcript : timed).filter(matches);
-  // With text available, a conflicting quote at the same time must not be assigned to the wrong speaker.
-  const hits = quote ? pool : timed;
-  const names = new Set(hits.map((s) => s.speaker));
-  return names.size === 1 ? [...names][0] ?? null : null;
+  return speechCitation(transcript, ev.t, ev.quote)?.speaker ?? null;
 }
 
 export function reviewSpeakers(wf: Workflow, transcripts: Map<string, readonly Speech[]>): Record<string, (string | null)[]> {

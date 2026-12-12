@@ -39,6 +39,9 @@ test('frontmatter: an unusual title and slug still give a valid name and descrip
   assert.ok(name.length <= 64);
   const desc = JSON.parse(/^description: (.*)$/m.exec(md)?.[1] ?? '""') as string;
   assert.ok(desc.length <= DESCRIPTION_MAX && !/[<>]/.test(desc));
+  assert.match(desc, /^Draft, not yet reviewed/);
+  assert.ok(desc.indexOf('Use when: A build fails') > 0 && desc.indexOf('Use when:') < 200);
+  assert.match(desc, /Apps: BuildBoard/);
 });
 
 test('sections come in order, with the draft line under the title', () => {
@@ -51,6 +54,19 @@ test('sections come in order, with the draft line under the title', () => {
   assert.equal(DRAFT_LINE, 'Draft – not yet reviewed');
   // One-paragraph summary right after the draft line.
   assert.match(lines[title + 4] ?? '', /^Find why a CI build failed/);
+});
+
+test('Q&A separates an unknown voice from an open question and never promotes a stale note', () => {
+  const wf = triageWorkflow();
+  const k = wf.knowledge.find(k => k.kind === 'qa')!;
+  k.answerer = null;
+  k.asker = 'Ava';
+  assert.match(renderSkillMd(wf), /Ava → speaker unknown/);
+  k.answer = null;
+  k.text = 'UNSUPPORTED_TEXT';
+  const rendered = renderSkillMd(wf);
+  assert.doesNotMatch(rendered, /UNSUPPORTED_TEXT/);
+  assert.match(rendered, /Ava → open question/);
 });
 
 test('approved workflows have no draft line and no draft rule', () => {
@@ -100,6 +116,8 @@ test('steps: each step carries the control in bold, where, value with example, e
   assert.match(steps, /^ {7}- Expect: The field shows 4096\.$/m);
   assert.match(steps, /^ {7}- Why: The job ran out of memory\.$/m);
   assert.match(steps, /^ {3}- Click \*\*Build #1234\*\* \(link\)$/m);
+  assert.match(steps, /Check the value supplied for this run/);
+  assert.equal(steps.match(/Paths rejoin here/g)?.length, 1);
   // A parameterised value without its own example is filled from the parameter examples.
   assert.match(steps, /Value: `Fixed: raised memory to \{\{memory_limit\}\} MiB` \(in the recording: `Fixed: raised memory to 4096 MiB`\)/);
   // Check nodes say what to do when the check fails.

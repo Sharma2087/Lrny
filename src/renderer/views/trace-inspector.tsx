@@ -26,7 +26,16 @@ export function TraceInspector({ wf, detail, trace, numbers, onMove, onInspect }
   const n = nodes.get(trace.current.id)!;
   const terminal = n.type === 'start' || n.type === 'end';
   const branch = n.type === 'decision' || trace.choices.length > 1;
-  const path = [...trace.taken];
+  const path = trace.route.map(e => e.id);
+  const outgoing = new Map<string, typeof wf.edges>();
+  for (const e of wf.edges) {
+    if (!outgoing.has(e.from)) outgoing.set(e.from, []);
+    outgoing.get(e.from)!.push(e);
+  }
+  const lastDecision = trace.route.findLastIndex(e => (outgoing.get(e.from)?.length ?? 0) > 1);
+  const finalStep = nodes.get(trace.route.at(-1)?.from ?? '');
+  const expected = n.expect || (trace.complete && finalStep?.expect);
+  const genericEnd = /^(end|done|finish|complete)[.!]?$/i.test(n.title.trim());
   const where = [n.app, n.screen, n.target?.label].filter(Boolean).join('  ›  ');
   const title = (id: string) => {
     const node = nodes.get(id);
@@ -55,12 +64,12 @@ export function TraceInspector({ wf, detail, trace, numbers, onMove, onInspect }
         {!n.confirmed && n.confidence < LOW_CONFIDENCE && <Badge tone="warning">Needs a look</Badge>}
         <span class="spacer"/><Confidence value={n.confidence} confirmed={n.confirmed}/>
       </div>}
-      <h2 aria-live="polite">{trace.complete ? 'End of this path' : title(n.id)}</h2>
+      <h2 aria-live="polite">{trace.complete && genericEnd ? 'Path summary' : title(n.id)}</h2>
       {where && <p class="muted small">{where}</p>}
       {n.detail && <p><Markup text={n.detail}/></p>}
       {n.value && <p><strong>Value</strong> <Markup text={n.value}/></p>}
       {n.why && <p><strong>Why</strong> <Markup text={n.why}/></p>}
-      {n.expect && <p><strong>Expected result</strong> <Markup text={n.expect}/></p>}
+      {expected && <p><strong>Expected result</strong> <Markup text={expected}/></p>}
       {trace.choices.length > 0 ? <div class="path-options" role="group" aria-label={branch ? 'Choose a branch' : 'Next step'}>
         {branch && <p>Choose the outcome you want to explore.</p>}
         {trace.choices.map((edge, i) =>
@@ -69,9 +78,24 @@ export function TraceInspector({ wf, detail, trace, numbers, onMove, onInspect }
             <IconArrowRight size={17}/>
           </button>)}
       </div> : trace.complete ? <>
-        <p>You reached the end of the walkthrough. No actions ran and no steps were approved.</p>
-        <ol class="path-summary">{[...trace.visited].slice(1,-1).map((id,i) =>
-          <li key={id}><button type="button" onClick={() => go(path.slice(0,i+1))}>{numbers.get(id)} · {title(id)}</button></li>)}</ol>
+        <p class="muted small">This preview didn’t run or approve any steps.</p>
+        {lastDecision >= 0 && <Button size="sm" icon={<IconBranch size={14}/>} onClick={() => go(path.slice(0,lastDecision))}>Try another branch</Button>}
+        <ol class="path-summary" aria-label="Steps and choices on this path">{trace.route.map((edge, index) => {
+          const step = nodes.get(edge.from)!;
+          const siblings = outgoing.get(step.id)!;
+          if (step.type === 'start' && !edge.label && siblings.length === 1) return null;
+          const number = numbers.get(step.id);
+          const label = edge.label?.trim() || (siblings.length > 1 ? 'Path ' + (siblings.findIndex(e => e.id === edge.id) + 1) : '');
+          return <li key={edge.id}>
+            <button type="button" onClick={() => go(path.slice(0,index))} title="Return to this step">
+              <span class="path-index">{number ?? 'Start'}</span>
+              <span>{title(step.id)}
+                {label && <strong><IconBranch size={13}/>{label}</strong>}
+                {number && !step.confirmed && step.confidence < LOW_CONFIDENCE && <small>Limited evidence</small>}
+              </span>
+            </button>
+          </li>;
+        })}</ol>
       </> : <p>No connected step leads forward. Go back or inspect the workflow to check its connections.</p>}
       {!terminal && <>
         <AccessSummary n={n}/>

@@ -3,6 +3,7 @@
 
 // Stage 10 (code): turn a verified draft into a workflow.json — attach evidence (dropping references that don't exist),
 // compute confidence 1 - Π(1 - w·c), add qa evidence to the steps an answer refines, repair and validate the graph.
+import { speechCitation } from '../transcript-speakers.ts';
 import { cleanUse, surfaceReader } from '../service-access.ts';
 import { blankNode, nodeConfidence, repairGraph, validateGraph, type GraphLike } from '../graph.ts';
 import {
@@ -17,6 +18,7 @@ import {
   type Knowledge,
   type SegQA,
   type SegTask,
+  type TranscriptSegment,
   type Workflow as WorkflowT,
   type WorkflowEdge,
   type WorkflowNode,
@@ -58,6 +60,7 @@ export interface AssembleInputs {
   focus?: readonly FocusEvent[];
   frames: readonly FrameInfo[];
   qa: readonly SegQA[];
+  transcript?: readonly TranscriptSegment[];
   slug: string;
   now?: Date;
 }
@@ -68,38 +71,63 @@ export interface AssembleResult {
   dropped: number;
 }
 
+function answerEvidence(q: SegQA, grade: Evidence['grade'], recordingId: string): Evidence {
+  return { kind: 'qa', grade, t: q.answerT, frameId: null, clickId: null, qaId: q.id, quote: q.answer, recordingId };
+}
+
 export function assembleWorkflow(inp: AssembleInputs): AssembleResult {
   const frameIds = new Set(inp.frames.map((f) => f.id));
   const clicksById = new Map(inp.clicks.map((c) => [c.id, c] as const));
-  const qaById = new Map(inp.qa.map((q) => [q.id, q] as const));
+  // A recording may cover independent procedures. Only carry unassigned answers if
+  // the task actually cites them and the question was asked during that task.
+  const scoped = inp.qa.filter(q => q.taskId === inp.task.id ||
+    (q.taskId === null && q.t >= inp.task.start && q.t <= inp.task.end));
+  const qaById = new Map(scoped.map((q) => [q.id, q] as const));
   const beforeOf = new Map(inp.frames.filter((f) => f.kind === 'before' && f.clickId).map((f) => [f.clickId as string, f.id] as const));
   let dropped = 0;
 
   // Evidence: keep only references that exist; a click without a valid frame gets its before frame; never invent.
   const cleanEvidence = (evs: readonly DraftEvidence[]): Evidence[] => {
     const out: Evidence[] = [];
+    const seen = new Set<string>();
     for (const ev of evs) {
+      if (ev.kind === 'qa') {
+        const q = ev.qaId ? qaById.get(ev.qaId) : undefined;
+        if (!q?.answer?.trim() || seen.has('qa:' + q.id)) {
+          dropped++;
+          continue;
+        }
+        seen.add('qa:' + q.id);
+        out.push(answerEvidence(q, ev.grade, inp.recordingId));
+        continue;
+      }
       const frameId = ev.frameId && frameIds.has(ev.frameId.replace(/-zoom$/, '')) ? ev.frameId.replace(/-zoom$/, '') : null;
       const clickId = ev.clickId && clicksById.has(ev.clickId) ? ev.clickId : null;
-      const qaId = ev.qaId && qaById.has(ev.qaId) ? ev.qaId : null;
       const quote = ev.quote?.trim() ? ev.quote.trim() : null;
       let kind = ev.kind;
       if (kind === 'click' && !clickId) kind = frameId ? 'screen' : quote ? 'speech' : kind;
-      if (kind === 'qa' && !qaId) kind = quote ? 'speech' : kind;
       if (kind === 'screen' && !frameId) kind = quote ? 'speech' : kind;
-      const valid = (kind === 'click' && clickId) || (kind === 'qa' && qaId) || (kind === 'screen' && frameId) || (kind === 'speech' && quote);
-      if (!valid) {
+      const valid = (kind === 'click' && clickId) || (kind === 'screen' && frameId) || (kind === 'speech' && quote);
+      if (!valid || (kind === 'speech' && inp.transcript && (ev.t === null || !speechCitation(inp.transcript, ev.t, quote)))) {
         dropped++;
         continue;
       }
-      const t = ev.t ?? (clickId ? (clicksById.get(clickId)?.t ?? null) : qaId ? (qaById.get(qaId)?.t ?? null) : null);
+      const t = kind === 'click' && clickId ? clicksById.get(clickId)!.t : ev.t;
+      // The same observation cannot provide independent support twice. Zoom
+      // crops, duplicate model citations and repeated quotes share a source.
+      const key = kind === 'click' ? 'click:' + clickId : kind === 'screen' ? 'frame:' + frameId : JSON.stringify([t, quote]);
+      if (seen.has(key)) {
+        dropped++;
+        continue;
+      }
+      seen.add(key);
       out.push({
         kind,
         grade: ev.grade,
         t,
         frameId: frameId ?? (kind === 'click' && clickId ? (beforeOf.get(clickId) ?? null) : null),
         clickId,
-        qaId,
+        qaId: null,
         quote,
         recordingId: inp.recordingId,
       });
@@ -119,52 +147,43 @@ export function assembleWorkflow(inp: AssembleInputs): AssembleResult {
   // Knowledge: the segment's Q&A provenance (asker, answerer, verbatim text) is authoritative.
   const nodeIds = new Set(nodes.map((n) => n.id));
   const knowledge: Knowledge[] = [];
-  const usedQa = new Set<string>();
-  for (const [i, k] of inp.draft.knowledge.entries()) {
-    const q = k.qaId ? qaById.get(k.qaId) : undefined;
-    if (q) usedQa.add(q.id);
+  const links = new Map<string, Set<string>>();
+  const link = (id: string, steps: string[]) => {
+    const ids = links.get(id) ?? new Set<string>();
+    for (const step of steps) if (nodeIds.has(step)) ids.add(step);
+    links.set(id, ids);
+  };
+  for (const k of inp.draft.knowledge) {
+    if (k.kind === 'qa' || k.qaId) {
+      // Repeated wording isn't an identity. An unkeyed quote can only resolve
+      // to one exact exchange. Never publish the extractor's substitute answer.
+      const matches = k.qaId ? [] : scoped.filter(q => q.question === k.question && q.answer === k.answer && q.t === k.t);
+      const q = k.qaId ? qaById.get(k.qaId) : matches.length === 1 ? matches[0] : null;
+      if (q) link(q.id, k.nodeIds);
+      else dropped++;
+      continue;
+    }
     knowledge.push({
-      id: `k${i + 1}`,
-      kind: q ? 'qa' : k.kind,
-      text: k.text,
-      question: q?.question ?? k.question,
-      answer: q?.answer ?? k.answer,
-      asker: q?.asker ?? k.asker,
-      answerer: q?.answerer ?? k.answerer,
-      t: q?.t ?? k.t,
-      nodeIds: k.nodeIds.filter((id) => nodeIds.has(id)),
-      quote: k.quote,
-      recordingId: inp.recordingId,
+      id: `k${knowledge.length + 1}`, kind: k.kind, text: k.text, question: null, answer: null,
+      asker: null, answerer: null, t: k.t, nodeIds: k.nodeIds.filter(id => nodeIds.has(id)),
+      quote: k.quote, recordingId: inp.recordingId,
     });
   }
-  for (const q of inp.qa) {
-    if (usedQa.has(q.id) || !q.answer) continue;
-    const linked = nodes.filter((n) => n.evidence.some((e) => e.qaId === q.id)).map((n) => n.id);
+  for (const n of nodes) for (const e of n.evidence) if (e.qaId) link(e.qaId, [n.id]);
+  for (const q of scoped) {
+    if (!links.has(q.id) && q.taskId === null) continue;
+    const linked = [...(links.get(q.id) ?? [])];
+    const answer = q.answer?.trim() ? q.answer : null;
     knowledge.push({
-      id: `k${knowledge.length + 1}`,
-      kind: 'qa',
-      text: q.answer,
-      question: q.question,
-      answer: q.answer,
-      asker: q.asker,
-      answerer: q.answerer,
-      t: q.t,
-      nodeIds: linked,
-      quote: null,
-      recordingId: inp.recordingId,
+      id: `k${knowledge.length + 1}`, kind: 'qa', text: answer ?? q.question, question: q.question,
+      answer, asker: q.asker, answerer: answer ? q.answerer : null, t: q.t,
+      nodeIds: linked, quote: null, recordingId: inp.recordingId,
     });
-    usedQa.add(q.id);
-  }
-
-  // An answered question adds qa evidence to the steps it refines.
-  for (const k of knowledge) {
-    if (k.kind !== 'qa' || !k.answer) continue;
-    const q = inp.qa.find((x) => x.question === k.question);
-    if (!q) continue;
-    for (const id of k.nodeIds) {
-      const n = nodes.find((x) => x.id === id);
-      if (!n || n.type === 'start' || n.type === 'end' || n.evidence.some((e) => e.qaId === q.id)) continue;
-      n.evidence.push({ kind: 'qa', grade: 'high', t: q.answerT ?? q.t, frameId: null, clickId: null, qaId: q.id, quote: (q.answer ?? k.answer).slice(0, 200), recordingId: inp.recordingId });
+    if (!answer) continue;
+    for (const id of linked) {
+      const n = nodes.find(x => x.id === id);
+      if (!n || n.type === 'start' || n.type === 'end' || n.evidence.some(e => e.qaId === q.id)) continue;
+      n.evidence.push(answerEvidence(q, 'high', inp.recordingId));
     }
   }
   for (const n of nodes) n.confidence = nodeConfidence(n);
@@ -176,13 +195,15 @@ export function assembleWorkflow(inp: AssembleInputs): AssembleResult {
   const parameters = inp.draft.parameters.filter((p) => p.name.trim()).map((p) => ({ ...p, name: p.name.replace(/[{}\s]/g, '') }));
   for (const name of used) if (!parameters.some((p) => p.name === name)) parameters.push({ name, description: name.replace(/_/g, ' '), examples: [] });
 
+  const whenToUse = inp.draft.whenToUse.filter(s => s.trim());
+  if (!whenToUse.length && inp.task.trigger?.trim()) whenToUse.push(inp.task.trigger.trim());
   const wf: WorkflowT = {
     schema: WORKFLOW_SCHEMA,
     slug: inp.slug,
     title: inp.draft.title.trim() || inp.task.title,
     summary: inp.draft.summary.trim() || inp.task.goal,
     goal: inp.draft.goal.trim() || inp.task.goal,
-    whenToUse: inp.draft.whenToUse.filter((s) => s.trim()),
+    whenToUse,
     status: 'draft',
     version: 1,
     createdAt: now,

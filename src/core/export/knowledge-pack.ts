@@ -167,7 +167,7 @@ function workflowSection(wf: Workflow, includeSources: boolean): string[] {
   const rules = list(wf.rules);
   if (rules.length) lines.push('**Rules**', '', ...rules.map((r) => `- ${r}`), '');
 
-  lines.push('**Service access**', '', ...accessLines(wf), '');
+  lines.push('**Service access**', '', ...accessLines(wf, layout.numbers), '');
   lines.push('**Steps**', '');
   if (layout.items.length) stepLines(wf, layout, layout.items, '', false, lines);
   else lines.push('No steps yet.');
@@ -229,9 +229,9 @@ function stepLines(wf: Workflow, layout: StepLayout, items: readonly StepItem[],
 
 function qaLines(wf: Workflow, k: Knowledge, layout: StepLayout, includeSources: boolean): string[] {
   const q = safe(k.question) || safe(k.text);
-  const answer = safe(k.answer) || (k.question && safe(k.text) !== q ? safe(k.text) : '');
+  const answer = safe(k.answer);
   const who = [`asked by ${safe(k.asker) || 'someone'}`, answer ? `answered by ${safe(k.answerer) || 'someone'}` : '', time(k.t) ? `at ${time(k.t)}` : ''].filter(Boolean).join(', ');
-  const lines = [`- Q: ${q}${includeSources ? ` (${who})` : ''}`, `  - A: ${answer || 'Not answered in the recording.'}`];
+  const lines = [`- Q: ${q}${includeSources ? ` (${who})` : ''}`, `  - A: ${answer || 'No verified answer. Ask the owner before relying on it.'}`];
   const refs = neutralize(stepRefs(k.nodeIds, wf, layout.numbers));
   if (refs) lines.push(`  - Applies to ${refs}.`);
   return lines;

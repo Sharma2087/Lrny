@@ -7078,6 +7078,10 @@ body.is-resizing {
 .path-options button:hover, .path-options button:focus-visible { border-color: var(--accent); background: var(--accent-softer); }
 .path-options button strong { display: block; font-weight: 600; color: var(--accent-text); font-size: 13px; margin-bottom: 3px; }
 .path-detail .access-summary { border-top: 1px solid var(--border); padding-top: 18px; margin-bottom: 18px; font-size: 13px; }
-.path-summary { list-style: none; padding: 0; }
-.path-summary button { background: transparent; border: 0; color: var(--accent-text); padding: 6px 0; text-align: left; }
-.path-summary button:hover { text-decoration: underline; }
+.path-summary { list-style: none; padding: 0; margin: 18px 0; border-top: 1px solid var(--border); }
+.path-summary button { display: grid; grid-template-columns: minmax(34px, auto) 1fr; gap: 8px; width: 100%; background: transparent; border: 0; border-bottom: 1px solid var(--border); color: var(--text); padding: 12px 4px; text-align: left; font-size: 14px; line-height: 1.4; }
+.path-summary button:hover, .path-summary button:focus-visible { background: var(--accent-softer); }
+.path-index { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.path-summary strong { display: flex; align-items: baseline; gap: 6px; color: var(--accent-text); font-weight: 550; margin-top: 4px; }
+.path-summary strong .icon { flex: none; align-self: center; }
+.path-summary small { display: block; margin-top: 3px; color: var(--warning); }

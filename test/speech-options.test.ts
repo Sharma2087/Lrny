@@ -87,6 +87,10 @@ test('Cohere frame masking and byte fallback decode multilingual speech', () => 
 });
 
 test('speaker grouping preserves all audio, abstains on overlap and keeps labels scoped to the recording', () => {
+  assert.equal(turnSplitter([{ start: 0, end: 0.2, speaker: 7 }])(0, 64000)[0]!.speaker, null);
+  assert.equal(turnSplitter([{ start: 0, end: 1, speaker: 7 }, { start: 0, end: 1, speaker: 7 }])(0, 48000)[0]!.speaker, null);
+  const padded = turnSplitter([{ start: 0, end: 0.2, speaker: 1 }, { start: 0.3, end: 0.7, speaker: 2 }]);
+  assert.deepEqual(padded(0, 16000, 4800, 11200), [{ from: 0, to: 16000, speaker: 'Speaker 1' }]);
   const split = turnSplitter([{ start: 0, end: 1, speaker: 42 }, { start: 1, end: 2, speaker: 7 }, { start: 3, end: 4, speaker: 42 }]);
   assert.deepEqual(split(0,32000), [{from:0,to:16000,speaker:'Speaker 1'},{from:16000,to:32000,speaker:'Speaker 2'}]);
   assert.equal(split(48000,64000)[0]!.speaker, 'Speaker 1');
