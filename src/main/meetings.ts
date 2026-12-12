@@ -37,7 +37,7 @@ export function meetingApi(root: () => string, settings: () => Settings, pick: (
       await deleteMeeting(root(), id, version);
     },
     getMeetingSends: async id => readSent(join(await meetingDir(root(), id), 'sent.jsonl')),
-    setMeetingItemAside: (id, version, item, aside) => updateMeeting(root(), id, version, current => setItemAside(current, item, aside)),
+    setMeetingItemAside: (id, version, item, aside, edits) => updateMeeting(root(), id, version, current => setItemAside(current, item, aside, edits)),
     saveMeetingItem: (id, version, item) => updateMeeting(root(), id, version, m => reviewItem(m, item)),
     getMeetingEngine: async () => meetingEngine(settings()),
     cancelMeetingAnalysis: async id => { active.get(id)?.abort(); },

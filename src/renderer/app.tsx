@@ -7,7 +7,7 @@ import { render, type ComponentChild } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { LibrarySnapshot, ProcessingState, RecordingState, VLApi, VLEvents } from '../shared/api.ts';
 import { inboxTotal } from '../core/inbox.ts';
-import { BrandMark, IconAlert, IconCheckCircle, IconInfo, IconPrompter, IconUsers, IconSearch, IconMonitor, IconChevronDown, IconImport, IconLibrary, IconRecord, IconSettings, IconX } from './components/icons.tsx';
+import { BrandMark, IconFolder, IconAlert, IconCheckCircle, IconInfo, IconPrompter, IconUsers, IconSearch, IconMonitor, IconLight, IconDark, IconNight, IconChevronDown, IconImport, IconLibrary, IconRecord, IconSettings, IconX } from './components/icons.tsx';
 import { SearchPalette } from './components/search-palette.tsx';
 import { Button, cx, Kbd, Spinner } from './components/ui.tsx';
 import { duration } from './format.ts';
@@ -173,7 +173,7 @@ function App({ api }: { api: VLApi }) {
     }
     mainRef.current?.scrollTo({ top: 0 });
     mainRef.current?.focus({ preventScroll: true });
-  }, [route.view, route.view === 'recording' ? route.id : route.view === 'workflow' || route.view === 'project' ? route.slug : '']);
+  }, [route.view, route.view === 'recording' || route.view === 'meetings' ? route.id : route.view === 'workflow' || route.view === 'project' ? route.slug : '']);
 
   // A video (and its transcript) dropped anywhere on the window goes to Import, filled in.
   const [dropping, setDropping] = useState(false);
@@ -278,11 +278,15 @@ function App({ api }: { api: VLApi }) {
 
 function Sidebar({ onSearch }: { onSearch: () => void }) {
   const { api, route, navigate, recording, processing, labels, library } = useApp();
+  const projects = useMemo(() => library?.projects.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 4) ?? [], [library?.projects]);
   const active = navItemOf(route);
+  const selectedProject = route.view === 'project' ? projects.find(p => p.slug === route.slug) : null;
   const waiting = library ? inboxTotal(library.inbox) : 0;
   const [appearance, setAppearance] = useState(readAppearance);
+  const AppearanceIcon = appearances[appearance].icon;
   const chooseAppearance = (choice: string) => {
-    const value = choice === 'light' || choice === 'dark' ? choice : 'system';
+    if (!isAppearance(choice)) return;
+    const value = choice;
     document.documentElement.dataset.appearance = value;
     setAppearance(value);
     try { localStorage.setItem('vl.appearance', value); } catch { /* Applies to this session. */ }
@@ -301,12 +305,11 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
     { id: 'import', label: 'Import', icon: <IconImport size={17} />, go: { view: 'import' } },
     { id: 'meetings', label: 'Meetings', icon: <IconUsers size={17} />, go: { view: 'meetings' } },
     { id: 'teleprompter', label: 'Teleprompter', icon: <IconPrompter size={17} />, go: { view: 'teleprompter' } },
-    { id: 'settings', label: 'Settings', icon: <IconSettings size={17} />, go: { view: 'settings', section: 'engines' } },
   ];
   return (
     <nav class="sidebar" aria-label="Main">
       <div class="sidebar-brand" role="img" aria-label="Lrny">
-        <BrandMark />
+        <BrandMark key={appearance} />
         <span class="brand-name">Lrny</span>
       </div>
       <button type="button" class="search-trigger" aria-label="Search library" title={api.platform === 'darwin' ? 'Search (⌘K)' : 'Search (Ctrl+K)'} onClick={onSearch}>
@@ -318,7 +321,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
             <a
               href={routeHash(it.go)}
               class={cx('nav-item', active === it.id && 'is-active')}
-              aria-current={active === it.id ? 'page' : undefined}
+              aria-current={active === it.id && !selectedProject ? 'page' : undefined}
               aria-label={it.id === 'library' && waiting ? 'Library, ' + waiting + ' waiting for you' : it.id === 'record' && recording?.active ? 'Record (recording)' : it.label}
               title={it.label}
               onClick={(e) => {
@@ -334,6 +337,20 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
           </li>
         ))}
       </ul>
+      {projects.length > 0 && <div class="side-projects">
+        <a class="project-index" href={routeHash({ view: 'library', collection: 'projects' })} onClick={e => {
+          e.preventDefault();
+          navigate({ view: 'library', collection: 'projects' });
+        }}>Projects <span>View all</span></a>
+        {projects.map(p => {
+          const go = { view: 'project', slug: p.slug, tab: 'knowledge' } as const;
+          const current = selectedProject === p;
+          return <a key={p.slug} class={cx('nav-item', current && 'is-active')} aria-current={current ? 'page' : undefined}
+            href={routeHash(go)} title={p.title} onClick={e => { e.preventDefault(); navigate(go); }}>
+            <IconFolder size={16} /><span>{p.title}</span>
+          </a>;
+        })}
+      </div>}
       <div class="sidebar-foot">
         {recording?.active ? (
           <button type="button" class="side-status is-recording" onClick={() => navigate({ view: 'record' })} title={`Stop with ${labels.shortcut('R')}`}>
@@ -357,11 +374,16 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
             </button>
           );
         })}
+        <a class={cx('nav-item', active === 'settings' && 'is-active')} title="Settings" aria-label="Settings"
+          aria-current={active === 'settings' ? 'page' : undefined} href={routeHash({ view: 'settings', section: 'engines' })}
+          onClick={e => { e.preventDefault(); navigate({ view: 'settings', section: 'engines' }); }}>
+          <IconSettings size={16} /><span>Settings</span>
+        </a>
         <UserGuideButton sidebar />
-        <label class="appearance" title="Appearance">
-          <IconMonitor size={15} />
+        <label class="appearance" title={appearances[appearance].hint}>
+          <AppearanceIcon size={15} />
           <select aria-label="Appearance" value={appearance} onChange={(e) => chooseAppearance(e.currentTarget.value)}>
-            <option value="system">System theme</option><option value="light">Light theme</option><option value="dark">Dark theme</option>
+            {Object.entries(appearances).map(([id, a]) => <option value={id} key={id}>{a.label}</option>)}
           </select>
           <IconChevronDown size={12} />
         </label>
@@ -399,10 +421,21 @@ function Toasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: number
   );
 }
 
-function readAppearance(): 'light' | 'dark' | 'system' {
+const appearances = {
+  system: { label: 'System theme', icon: IconMonitor, hint: 'Follow the system appearance' },
+  light: { label: 'Light theme', icon: IconLight, hint: 'Light background with dark text' },
+  dark: { label: 'Dark theme', icon: IconDark, hint: 'Pure black with crisp white controls' },
+  night: { label: 'Night theme', icon: IconNight, hint: 'Warm charcoal with softer text' },
+};
+
+function isAppearance(value: string | null): value is keyof typeof appearances {
+  return value !== null && Object.hasOwn(appearances, value);
+}
+
+function readAppearance(): keyof typeof appearances {
   try {
     const value = localStorage.getItem('vl.appearance');
-    if (value === 'light' || value === 'dark' || value === 'system') return value;
+    if (isAppearance(value)) return value;
   } catch { /* Use the default when storage is unavailable. */ }
   return 'dark';
 }

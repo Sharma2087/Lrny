@@ -57,7 +57,7 @@ A useful answer should point to the test results, explain why a timeout alone do
 | **ChatGPT or Claude Projects** | Preview a Markdown file of approved material, choose which source details to include, then save and upload it yourself. Replace it when the guidance changes. |
 | **MCP clients** | Use **Settings → Agents & integrations** for setup. The local server can expose approved material across the library. Use a linked folder or file for narrower access. |
 
-**Private meeting reviews have a separate sharing step.** Approve each outcome for its destination project. To give it to an agent, use **Choose destination** on that handoff and check the exact file before copying. Linking a folder alone does not share your private review.
+**Meeting drafts stay private.** Use **Save and set aside** to pause an edited draft. Restore it when you have an answer, preview the handoff, then approve it for the destination project. To give it to an agent, use **Choose destination** on that handoff and check the exact file before copying. Linking a folder alone does not share your private review.
 
 The receiving agent uses its own tools, permissions and model settings. Lrny helps identify missing access. It does not sign in to those services or execute the workflow for you.
 
@@ -71,6 +71,10 @@ npm run preview
 ```
 
 Open [the local preview](http://127.0.0.1:5180/). Try **Triage a failed build → Trace path** to explore a screen demonstration, or **Meetings → Returns operations handover → Review next outcome** to review a spoken exception. The preview uses fictional data and a simulated backend. It needs no model account or recording permissions. Use the desktop app to process your own files.
+
+In the Library, compare the branching map for **Triage a failed build** with the straight path for **Restart a stuck deploy**. Switch to **Compact list** to scan titles or filter by app. Choose **Dark** for true black, **Night** for warm charcoal, **Light** or **System** at the bottom of the sidebar.
+
+![Lrny Library in Dark mode. The two workflow maps show where the build investigation branches and where the deployment restart follows a straight path.](docs/guide/images/library.png)
 
 ### Run the desktop app
 

@@ -31,11 +31,14 @@ export function reviewItem(meeting: MeetingReview, input: MeetingItem): MeetingR
   return { ...meeting, items: existing ? meeting.items.map(row => row.id === item.id ? next : row) : [...meeting.items, next] };
 }
 
-export function setItemAside(meeting: MeetingReview, id: string, aside: boolean): MeetingReview {
+/** Save any edits and the private queue change in the same versioned write. */
+export function setItemAside(meeting: MeetingReview, id: string, aside: boolean, edits?: MeetingItem): MeetingReview {
   if (!meeting.items.some(item => item.id === id && !item.savedTo)) throw new Error('Only private outcomes can be set aside.');
-  const ids = new Set(meeting.setAside);
+  if (edits && (!aside || edits.id !== id)) throw new Error('Edits must belong to the outcome being set aside.');
+  const updated = edits ? reviewItem(meeting, edits) : meeting;
+  const ids = new Set(updated.setAside);
   if (aside) ids.add(id); else ids.delete(id);
-  return { ...meeting, setAside: [...ids] };
+  return { ...updated, setAside: [...ids] };
 }
 
 /** Use only this recording's pre-merge graph and notes. A merged workflow can contain another meeting's evidence. */

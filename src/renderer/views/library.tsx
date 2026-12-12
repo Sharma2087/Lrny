@@ -7,7 +7,8 @@ import { useState } from 'preact/hooks';
 import type { LibraryCollection } from '../../shared/routes.ts';
 import type { InstallTarget } from '../../core/schemas.ts';
 import type { ProcessingState, ProjectSummary, RecordingSummary, WorkflowSummary } from '../../shared/api.ts';
-import { IconChat, IconBulb, IconCheckCircle, IconChevronRight, IconFilm, IconFlag, IconFolder, IconImport, IconPlus, IconRecord, IconSearch } from '../components/icons.tsx';
+import { WorkflowThumbnail } from '../components/graph.tsx';
+import { IconTiles, IconRows, IconChat, IconBulb, IconCheckCircle, IconChevronRight, IconFilm, IconFlag, IconFolder, IconImport, IconPlus, IconRecord, IconSearch } from '../components/icons.tsx';
 import { Badge, Button, Confidence, EmptyState, Loading, Notice, StateBadge, StatusBadge, Tabs, cx } from '../components/ui.tsx';
 import { duration, plural, sourceLabel, when } from '../format.ts';
 import { useApp } from '../state.tsx';
@@ -21,6 +22,13 @@ export const TARGET_LABEL: Record<InstallTarget, string> = { claude: 'Claude Cod
 export function LibraryView() {
   const { library, libraryProblem, reloadLibrary, route, navigate, processing, api, labels, attempt } = useApp();
   const [query, setQuery] = useState('');
+  const [compact, setCompact] = useState(() => {
+    try { return localStorage.getItem('vl.workflowView') === 'list'; } catch { return false; }
+  });
+  function chooseView(list: boolean) {
+    setCompact(list);
+    try { localStorage.setItem('vl.workflowView', list ? 'list' : 'grid'); } catch { /* Session only. */ }
+  }
   const [creatingSkill, setCreatingSkill] = useState(false);
   const [creating, setCreating] = useState(false);
 
@@ -83,10 +91,16 @@ export function LibraryView() {
               { value: 'recordings', label: 'Recordings', count: recordings.length },
               { value: 'projects', label: 'Projects', count: projects.length },
             ]} />
-            {collection === 'workflows' && (workflows.length > 3 || !!query) && <label class="search">
-              <IconSearch size={14} />
-              <input type="search" placeholder="Filter workflows" value={query} onInput={(e) => setQuery(e.currentTarget.value)} aria-label="Filter workflows" />
-            </label>}
+            {collection === 'workflows' && workflows.length > 0 && <div class="workflow-tools">
+              <label class="search">
+                <IconSearch size={14} />
+                <input type="search" placeholder="Filter workflows" value={query} onInput={(e) => setQuery(e.currentTarget.value)} aria-label="Filter workflows" />
+              </label>
+              <div class="layout-switch" role="group" aria-label="Workflow layout">
+                <button type="button" title="Show maps" aria-label="Show maps" aria-pressed={!compact} onClick={() => chooseView(false)}><IconTiles size={15}/></button>
+                <button type="button" title="Compact list" aria-label="Compact list" aria-pressed={compact} onClick={() => chooseView(true)}><IconRows size={15}/></button>
+              </div>
+            </div>}
             {collection === 'projects' && projects.length > 0 && <Button size="sm" variant="ghost" icon={<IconPlus size={14} />} onClick={() => setCreating(true)}>New project</Button>}
           </div>
           {collection === 'workflows' && <div role="tabpanel" id="library-collection" aria-labelledby="library-collection-tab-workflows">
@@ -99,9 +113,9 @@ export function LibraryView() {
             ) : shown.length === 0 ? (
               <p class="muted">No workflow matches “{query}”.</p>
             ) : (
-              <div class="card-grid">
+              <div class={compact ? 'workflow-list' : 'card-grid'}>
                 {shown.map((w) => (
-                  <WorkflowCard key={w.slug} w={w} onOpen={() => navigate({ view: 'workflow', slug: w.slug, tab: 'steps' })} />
+                  <WorkflowCard key={w.slug} w={w} compact={compact} onOpen={() => navigate({ view: 'workflow', slug: w.slug, tab: 'steps' })} />
                 ))}
               </div>
             )}
@@ -213,22 +227,23 @@ export function ProjectCard({ p, onOpen }: { p: ProjectSummary; onOpen: () => vo
   );
 }
 
-export function WorkflowCard({ w, onOpen }: { w: WorkflowSummary; onOpen: () => void }) {
+export function WorkflowCard({ w, onOpen, compact }: { w: WorkflowSummary; onOpen: () => void; compact?: boolean }) {
   return (
     <button type="button" class="wf-card" onClick={onOpen}>
+      {!compact && w.preview && <WorkflowThumbnail preview={w.preview} />}
       <div class="wf-card-top">
         <StatusBadge status={w.status} />
         {w.installedTo.length ? <span class="wf-card-installed">In {w.installedTo.map((t) => TARGET_LABEL[t]).join(', ')}</span> : null}
       </div>
       <h3 class="wf-card-title">{w.title}</h3>
-      <p class="wf-card-summary">{w.summary}</p>
+      {!compact && <p class="wf-card-summary">{w.summary}</p>}
       <div class="wf-card-meta">
         <span>{plural(w.steps, 'step')}</span>
         {w.decisions ? <span>{plural(w.decisions, 'decision')}</span> : null}
         {w.lowConfidence ? <span class="is-warn">{w.lowConfidence} to check</span> : null}
       </div>
       <div class="wf-card-foot">
-        <Confidence value={w.confidence} />
+        <span class="wf-confidence"><Confidence value={w.confidence} /> confidence</span>
         <span class="chips">
           {w.apps.slice(0, 3).map((a) => (
             <span key={a} class="chip">

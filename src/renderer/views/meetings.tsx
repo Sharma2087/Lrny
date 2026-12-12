@@ -59,12 +59,12 @@ export function MeetingsView({ id }: { id?: string }) {
     void task.catch(e => { if (active) setError(String(e.message || e)); });
     return () => { active = false; };
   }, [id, reload]);
-  return <div class="page page-narrow">
-    <div class="crumbs"><Button
+  return <div class="page page-narrow meeting-page">
+    {id && <div class="crumbs"><Button
       size="sm"
       variant="ghost"
       icon={<IconChevronLeft size={14} />}
-      onClick={() => navigate(id ? { view: 'meetings' } : { view: 'import' })}>{id ? 'Meeting reviews' : 'Import'}</Button></div>
+      onClick={() => navigate({ view: 'meetings' })}>Meeting reviews</Button></div>}
     {error ? <Notice tone="danger" title={error} actions={<Button onClick={() => setReload(n => n + 1)}>Reload</Button>} /> : id ? meeting?.id === id ? <MeetingWorkspace key={id} meeting={meeting} onChange={updated => setMeeting(current => current?.id === updated.id ? updated : current)} /> : <Loading /> : <>
       <header class="page-head"><div><h1>Meeting reviews</h1><p class="page-sub">Turn a transcript into procedures and decisions for your projects.</p></div>
         <Button variant="primary" icon={<IconPlus size={15} />} onClick={() => setIntake(true)}>Import transcript</Button></header>
@@ -80,10 +80,10 @@ const outcomeIcons = { procedure: IconBranch, knowledge: IconBulb, automation: I
 
 function OutcomeRow({ item, cue, disabled, onOpen }: { item: MeetingItem; cue: TranscriptSegment | undefined; disabled: boolean; onOpen: () => void }) {
   const Icon = outcomeIcons[item.kind];
-  return <button type="button" class="meeting-row outcome-row" disabled={disabled} onClick={onOpen}>
+  return <button type="button" class="meeting-row outcome-row" data-kind={item.kind} disabled={disabled} onClick={onOpen}>
     <Icon size={17} class="outcome-icon" />
     <span><strong>{item.title || 'Untitled outcome'}</strong>
-      <small>{outcomeLabels[item.kind]}{cue && ' · ' + duration(cue.start)}</small></span>
+      <small>{outcomeLabels[item.kind]}{cue && <> · <span class="cue-time">{duration(cue.start)}</span>{cue.speaker && ' · ' + cue.speaker}</>}</small></span>
     {item.question?.trim() && !item.answer.trim() && <StateBadge tone="warning">Question open</StateBadge>}
     <IconArrowRight size={15} />
   </button>;
@@ -155,7 +155,7 @@ function MeetingWorkspace({ meeting: m, onChange }: { meeting: MeetingReview; on
   const aside = m.items.filter(item => m.setAside?.includes(item.id));
   const toggleAside = async (item: MeetingItem, value: boolean) => {
     setBusy(true);
-    const next = await attempt(() => api.setMeetingItemAside(m.id, m.version, item.id, value), 'Reopen the review and try again.');
+    const next = await attempt(() => api.setMeetingItemAside(m.id, m.version, item.id, value, value ? item : undefined), 'Reopen the review and try again.');
     setBusy(false);
     if (next) {
       onChange(next);
@@ -168,7 +168,8 @@ function MeetingWorkspace({ meeting: m, onChange }: { meeting: MeetingReview; on
   const shared = m.items.filter(item => item.savedTo);
   const projectTitle = (slug: string) => library?.projects.find(p => p.slug === slug)?.title ?? slug;
   return <>
-    <header class="page-head"><div class="page-head-main"><h1>{m.title}</h1><p class="page-sub">Meeting review · {duration(cues.at(-1)?.end)} · {plural(cues.length, 'transcript passage')}</p></div></header>
+    <header class="page-head"><div class="page-head-main"><h1>{m.title}</h1>
+      <p class="page-sub meeting-meta"><IconLock size={13} /> Private review · {duration(cues.at(-1)?.end)} · {plural(cues.length, 'transcript passage')}</p></div></header>
     <Card title="Review for your projects" actions={<Button
       size="sm"
       disabled={analyzing}
@@ -212,7 +213,7 @@ function MeetingWorkspace({ meeting: m, onChange }: { meeting: MeetingReview; on
       cues={cues}
       busy={busy}
       initialProject={initialProject}
-      onAside={m.items.some(row => row.id === editing.id) ? () => void toggleAside(editing, true) : undefined}
+      onAside={m.items.some(row => row.id === editing.id) ? edits => void toggleAside(edits, true) : undefined}
       onClose={() => setEditing(null)}
       onSave={save} />}
     {preview && <FilePreview
@@ -274,12 +275,16 @@ function CuePicker({ cues, selected, onSelect, onClose }: { cues: TranscriptSegm
   </Dialog>;
 }
 
-function OutcomeEditor({ item, cues, busy, initialProject, onAside, onClose, onSave }: { initialProject: string | null; onAside?: () => void; item: MeetingItem; cues: TranscriptSegment[]; busy: boolean; onClose: () => void; onSave: (item: MeetingItem, project: string | null) => Promise<void> }) {
-  const [form, setForm] = useState(item);
+function OutcomeEditor({ item, cues, busy, initialProject, onAside, onClose, onSave }: { initialProject: string | null; onAside?: (edits: MeetingItem) => void; item: MeetingItem; cues: TranscriptSegment[]; busy: boolean; onClose: () => void; onSave: (item: MeetingItem, project: string | null) => Promise<void> }) {
+  // Retain branch wording while editing, but never include hidden fields in a save or preview.
+  const [draft, setDraft] = useState(item);
+  const [includeDecision, setIncludeDecision] = useState(!!item.decision);
+  const canBranch = draft.kind === 'procedure' || (draft.kind === item.kind && !!item.decision && draft.kind !== 'action');
+  const form = canBranch && includeDecision ? draft : { ...draft, decision: null };
   const [project, setProject] = useState<string | null>(initialProject);
   const [addCue, setAddCue] = useState(false);
   const [editText, setEditText] = useState(!item.title || !item.lines.length);
-  const patch = (values: Partial<MeetingItem>) => setForm(s => ({ ...s, ...values }));
+  const patch = (values: Partial<MeetingItem>) => setDraft(s => ({ ...s, ...values }));
   const problem = handoffProblem(form);
   const [showContext, setShowContext] = useState(false);
   const evidence = surroundingPassages(form.cues, cues.length);
@@ -288,7 +293,7 @@ function OutcomeEditor({ item, cues, busy, initialProject, onAside, onClose, onS
     wide
     title={item.title || 'Draft an outcome'}
     onClose={() => { if (!busy) onClose(); }}
-    actions={<><Button disabled={busy} onClick={onClose}>Cancel</Button>{onAside && <Button variant="ghost" disabled={busy} onClick={onAside}>Set aside</Button>}
+    actions={<><Button disabled={busy} onClick={onClose}>Cancel</Button>{onAside && <Button variant="ghost" disabled={busy} onClick={() => onAside(form)}>{draft === item && form.decision === item.decision ? 'Set aside' : 'Save and set aside'}</Button>}
       <Button variant={form.kind === 'action' ? 'primary' : 'secondary'} disabled={busy} onClick={() => void onSave(form, null)}>Save private draft</Button>
       {form.kind !== 'action' && <Button variant="primary" busy={busy} disabled={!project || !!problem} onClick={() => void onSave(form, project)}>Preview handoff</Button>}</>}>
     <div class="meeting-editor"><div class="meeting-context">
@@ -305,13 +310,16 @@ function OutcomeEditor({ item, cues, busy, initialProject, onAside, onClose, onS
           id="outcome-kind"
           value={form.kind}
           options={Object.entries(outcomeLabels).map(([value, label]) => ({ value: value as MeetingItem['kind'], label }))}
-          onChange={kind => patch({ kind, decision: kind === 'procedure' ? form.decision : null })} /></Field>
+          onChange={kind => patch({ kind })} /></Field>
           <Field label="Title" htmlFor="outcome-title"><TextInput id="outcome-title" value={form.title} onInput={title => patch({ title })} /></Field>
           <Field label="When does this apply?" htmlFor="outcome-context"><TextInput id="outcome-context" value={form.context} onInput={context => patch({ context })} /></Field>
           <Field label={form.kind === 'procedure' ? 'Steps, one per line' : 'Reviewed wording'} htmlFor="outcome-lines"><TextArea id="outcome-lines" value={form.lines.join('\n')} onInput={v => patch({ lines: v.split('\n') })} /></Field>
           <Field label="How can someone verify the result?" htmlFor="outcome-check"><TextInput id="outcome-check" value={form.check} onInput={check => patch({ check })} /></Field>
-          {form.kind === 'procedure' && <div class="form">
-            <Checkbox checked={!!form.decision} onChange={on => patch({ decision: on ? { condition: '', yes: '', no: '' } : null })}>Include a decision branch</Checkbox>
+          {canBranch && <div class="form">
+            <Checkbox checked={!!form.decision} onChange={on => {
+              setIncludeDecision(on);
+              if (on && !draft.decision) patch({ decision: { condition: '', yes: '', no: '' } });
+            }}>Include a decision branch</Checkbox>
             {form.decision && (['condition', 'yes', 'no'] as const).map(k => <Field key={k} label={{ condition: 'Decision to check', yes: 'If yes', no: 'If no' }[k]} htmlFor={'meeting-' + k}><TextInput id={'meeting-' + k} value={form.decision![k]} onInput={v => patch({ decision: { ...form.decision!, [k]: v } })} /></Field>)}
           </div>}
           {!item.question && <Field label="Open question or assumption" htmlFor="outcome-question"><TextInput id="outcome-question" value={form.question ?? ''} onInput={v => patch({ question: v || null, answer: '' })} /></Field>}

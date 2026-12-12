@@ -5,7 +5,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Settings } from '../../core/schemas.ts';
 import type { EngineStatus } from '../../shared/api.ts';
 import type { MeetingListEntry } from '../../shared/meeting.ts';
-import { IconChevronRight, IconFile, IconFolder, IconImport, IconLink, IconRecord, IconSettings } from '../components/icons.tsx';
+import { IconBranch, IconChevronRight, IconFile, IconFolder, IconImport, IconLink, IconRecord, IconSettings } from '../components/icons.tsx';
 import { Button, Loading, Notice, Spinner, StateBadge } from '../components/ui.tsx';
 import { when } from '../format.ts';
 import { useApp } from '../state.tsx';
@@ -58,14 +58,7 @@ export function Welcome({ onProject }: { onProject: () => void }) {
           <p>Show a task and explain your decisions. Lrny maps the steps and drafts a skill for you to review before an agent can use it.</p>
           <Button variant="primary" icon={<IconRecord size={16} />} onClick={record}>Record a task</Button>
         </div>
-        <figure class="welcome-example">
-          <figcaption>Example workflow <span aria-hidden="true">·</span> Refund review</figcaption>
-          <div class="decision-question"><i aria-hidden="true" />Do the receipt references match?</div>
-          <dl class="decision-paths">
-            <div><dt>Yes</dt><dd>Check the amount.</dd></div>
-            <div><dt>No</dt><dd>Pause and ask the duty lead.</dd></div>
-          </dl>
-        </figure>
+        <ExampleWorkflow />
       </section>}
       <div class="welcome-options">
         {choices.map(({ title, detail, icon: Icon, go }) => (
@@ -78,6 +71,26 @@ export function Welcome({ onProject }: { onProject: () => void }) {
       {reviewTranscript && <MeetingIntake onClose={() => setReviewTranscript(false)} />}
     </div>
   );
+}
+
+/** An illustrative decision. Selecting a branch only changes the caption. */
+function ExampleWorkflow() {
+  const [choice, setChoice] = useState<'Yes' | 'No' | null>(null);
+  const paths = [
+    { label: 'Yes', step: 'Check the amount', detail: 'Compare the requested refund with the original payment.' },
+    { label: 'No', step: 'Ask the duty lead', detail: 'Stop here until the duty lead verifies the receipt.' },
+  ] as const;
+  return <figure class="welcome-example">
+    <figcaption>Example workflow <span aria-hidden="true">·</span> Refund review</figcaption>
+    <div class="example-question"><IconBranch size={16} />Do the receipt references match?</div>
+    <div class="example-paths" role="group" aria-label="Try a path through the example">
+      {paths.map(path => <button key={path.label} type="button" aria-pressed={choice === path.label}
+        onClick={() => setChoice(choice === path.label ? null : path.label)}>
+        <strong>{path.label}</strong>{path.step}
+      </button>)}
+    </div>
+    <p role="status">{paths.find(p => p.label === choice)?.detail ?? 'Choose a path to see what the agent would do next.'}</p>
+  </figure>;
 }
 
 function EngineReady() {

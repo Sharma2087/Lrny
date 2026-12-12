@@ -29,7 +29,7 @@ export function mockMeetings(empty: boolean, folders: (slug: string) => AgentFol
   };
   const preview: MeetingApi['previewMeetingHandoff'] = async r => {
     const m = get(r.id, r.version);
-    const item = m.items.find(i => i.id === r.item && !i.savedTo);
+    const item = m.items.find(i => i.id === r.item && !i.savedTo && !m.setAside?.includes(i.id));
     if (!item) throw new Error('Choose a private outcome.');
     const { name, markdown } = renderHandoff(item);
     return { name, markdown, path: LIBRARY + '/projects/' + r.project + '/handoffs/' + name + '/SKILL.md', token: JSON.stringify(r) };
@@ -47,8 +47,11 @@ export function mockMeetings(empty: boolean, folders: (slug: string) => AgentFol
       reviews.delete(id);
     },
     getMeetingSends: async () => ({ requests: 0, failed: 0, images: 0, characters: 0, where: [], first: null, last: null }),
-    setMeetingItemAside: async (id, v, item, aside) => {
+    setMeetingItemAside: async (id, v, item, aside, edits) => {
       const m = get(id, v);
+      const index = m.items.findIndex(row => row.id === item && !row.savedTo);
+      if (index < 0 || (edits && (!aside || edits.id !== item))) throw new Error('Choose a private outcome to set aside.');
+      if (edits) m.items[index] = structuredClone({ ...edits, savedTo: null });
       const ids = new Set(m.setAside);
       if (aside) ids.add(item); else ids.delete(item);
       m.setAside = [...ids];

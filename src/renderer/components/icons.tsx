@@ -32,6 +32,8 @@ function svg(children: ComponentChildren, { size = 16, class: cls, title }: Icon
   );
 }
 
+export const IconTiles = (p: IconProps) => svg(<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" />, p);
+export const IconRows = (p: IconProps) => svg(<path d="M3 5h18M3 12h18M3 19h18" />, p);
 export const IconLibrary = (p: IconProps) =>
   svg(
     <>
@@ -236,6 +238,15 @@ export const IconChat = (p: IconProps) =>
     p,
   );
 export const IconBulb = (p: IconProps) => svg(<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" />, p);
+export const IconNight = (p: IconProps) =>
+  svg(<path d="M20.8 13.5A9 9 0 0 1 10.5 3.2a9 9 0 1 0 10.3 10.3Z" />, p);
+
+export const IconDark = (p: IconProps) =>
+  svg(<><circle cx="12" cy="12" r="9" /><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" /></>, p);
+
+export const IconLight = (p: IconProps) =>
+  svg(<><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5" /></>, p);
+
 export const IconMonitor = (p: IconProps) =>
   svg(
     <>
@@ -338,6 +349,13 @@ export const IconExternal = (p: IconProps) =>
     p,
   );
 
+// Keep the open-book silhouette in assets/lrny.svg. Only the turning page moves.
 export function BrandMark({ size = 28 }: { size?: number }) {
-  return <img class="brand-mark" src="../assets/lrny.svg" width={size} height={size} alt="" />;
+  return (
+    <svg class="brand-mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <path fill="currentColor" d="M4 12C14 13 22 17 29 24V55C22 48 13 44 4 43Z" />
+      <path class="brand-page" fill="var(--accent)" d="M34 22L51 5V28L34 45Z" />
+      <path fill="var(--accent)" d="M34 51C42 43 51 37 60 34V43C50 46 42 51 34 57Z" />
+    </svg>
+  );
 }

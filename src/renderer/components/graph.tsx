@@ -8,6 +8,7 @@ import { LOW_CONFIDENCE } from '../../core/graph.ts';
 import type { Workflow, WorkflowNode } from '../../core/schemas.ts';
 import type { Readiness } from '../../core/understanding.ts';
 import { percent, plainTitle } from '../format.ts';
+import type { WorkflowPreview } from '../../shared/workflow-preview.ts';
 import { nodeKind, tracePath } from '../../shared/workflow-trace.ts';
 import { IconArrowRight, IconBranch, IconCheckCircle, IconChevronLeft, IconClock, IconEye, IconFit, IconKeyboard, IconMinus, IconPlus, IconPointer, IconRefresh, IconShield, IconWindow, IconX } from './icons.tsx';
 import { Button, cx } from './ui.tsx';
@@ -114,6 +115,59 @@ export function layoutWorkflow(wf: Pick<Workflow, 'nodes' | 'edges'>): Laid {
     outEdges.push({ id: e.id, from: e.from, d: pathThrough(pts), label, lx: orient(data?.x ?? 0), ly: data?.y ?? 0, lw: data?.width ?? 0 });
   }
   return { nodes: [...laid.values()], edges: outEdges, width: Math.max(120, gl.width ?? 0), height: Math.max(80, gl.height ?? 0) };
+}
+
+// Defer layout for offscreen cards. A map is a read-only illustration inside the card button.
+export function WorkflowThumbnail({ preview }: { preview: WorkflowPreview }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !window.IntersectionObserver) { setVisible(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      setVisible(true);
+    }, { rootMargin: '120px' });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return <span class="wf-thumbnail" ref={ref} aria-hidden="true">
+    {visible && <Miniature preview={preview} />}
+  </span>;
+}
+
+function Miniature({ preview }: { preview: WorkflowPreview }) {
+  return useMemo(() => {
+    const g = new Graph<Record<string, number | string>, { width: number; height: number; x?: number; y?: number }, { points?: Pt[] }>({ multigraph: true });
+    g.setGraph({ rankdir: 'LR', nodesep: 13, ranksep: 22, edgesep: 8, marginx: 3, marginy: 3 });
+    preview.kinds.forEach((kind, i) => {
+      const terminal = kind === 'start' || kind === 'end';
+      g.setNode(String(i), { width: terminal ? 12 : 18, height: terminal ? 12 : kind === 'decision' ? 18 : 14 });
+    });
+    preview.edges.forEach(([a, b], i) => g.setEdge(String(a), String(b), {}, String(i)));
+    layout(g);
+    const { width, height } = g.graph();
+    return <svg viewBox={`0 0 ${width} ${height}`} width={Number(width) * 1.25} height={Number(height) * 1.25} focusable="false">
+      {g.edges().map(edge => {
+        // Run each line under the shape so the diagonal sides of diamonds also meet the path.
+        const start = g.node(edge.v);
+        const end = g.node(edge.w);
+        const points = [{ x: start.x!, y: start.y! }, ...(g.edge(edge)?.points ?? []), { x: end.x!, y: end.y! }];
+        return <path key={edge.name} class="mini-edge" d={pathThrough(points)} />;
+      })}
+      {preview.kinds.map((kind, i) => {
+        const pt = g.node(String(i));
+        return <g key={i} class={`kind-${kind}`} transform={`translate(${pt.x} ${pt.y})`}>
+          {kind === 'decision' ? <path d="M0 -9 9 0 0 9 -9 0Z" /> :
+           kind === 'start' || kind === 'end' ? <circle r="6" /> : <rect x="-9" y="-7" width="18" height="14" rx="3.5" />}
+          {kind === 'check' || kind === 'end' ? <path d="m-3 0 2 2 4-4" /> :
+           kind === 'start' ? <path class="mini-play" d="M-1.5 -2.5 2.5 0 -1.5 2.5Z" /> :
+           kind !== 'decision' && <path d="M-4 -1.5H4M-4 1.5H1" />}
+        </g>;
+      })}
+    </svg>;
+  }, [preview]);
 }
 
 export function WorkflowGraph({

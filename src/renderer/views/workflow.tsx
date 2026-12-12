@@ -184,6 +184,8 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
           notify({ kind: 'info', message: 'This workflow changed while it was open, so it was reloaded.', fix: 'Your last change wasn’t saved: make it again.' });
           return;
         }
+        // Preserve the newest local edit across library refreshes until Retry succeeds.
+        saver.current.pending ??= next;
         setSave({ state: 'error', problem: explainError(err, 'Your edits are kept on screen. Press Retry to save them again.') });
         return;
       }
@@ -195,8 +197,18 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
     saver.current.pending = next;
     if (!saver.current.running) saver.current.running = drain();
   };
-  const flush = async () => {
+  // Actions that consume the saved workflow must stop if a write failed.
+  const flush = async (expectedVersion?: number) => {
     while (saver.current.running) await saver.current.running;
+    if (saver.current.pending || wfRef.current?.version !== savedVersion.current) {
+      notify({ kind: 'info', message: 'Save your workflow first.', fix: 'Press Retry to save your edits.' });
+      return false;
+    }
+    if (expectedVersion !== undefined && expectedVersion !== savedVersion.current) {
+      notify({ kind: 'info', message: 'The workflow changed. Review its latest version.' });
+      return false;
+    }
+    return true;
   };
 
   const apply = (edit: (w: Workflow) => Workflow) => {
@@ -276,17 +288,14 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
   const inFlow = new Set(numbers.keys());
   const orphans = wf.nodes.filter((n) => n.type !== 'start' && n.type !== 'end' && !inFlow.has(n.id));
   const installed = detail.installedTo;
+  const saved = save.state !== 'saving' && save.state !== 'error' && detail.workflow.version === wf.version;
 
   const closeReview = () => navigate({ view: 'workflow', slug, tab: 'steps' }, { replace: true });
   const startReview = () => { setExpanded(false); setTrail(null); navigate({ view: 'workflow', slug, tab: 'steps', flow: 'review' }); };
   const saveReviewedStep = async (id: string, version: number, patch?: NodePatch) => {
-    await flush();
+    if (!await flush(version)) return;
     const before = wfRef.current;
-    if (!before || before.version !== version) {
-      await load();
-      notify({ kind: 'info', message: 'The workflow changed. Review its latest version.' });
-      return;
-    }
+    if (!before) return;
     const edit = patch ? updateNode(before, id, patch) : confirmNode(before, id);
     if (edit === before) return detail;
     const next = patch ? unconfirmNode(edit, id) : edit;
@@ -307,8 +316,8 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
   };
 
   const approve = async (expectedVersion: number): Promise<WorkflowDetail | undefined> => {
+    if (!await flush(expectedVersion)) return;
     setBusy('approve');
-    await flush();
     const d = await attempt(() => api.approveWorkflow(slug, expectedVersion), 'Fix the problems listed on this page, then approve again.');
     setBusy(null);
     if (!d) { await refresh(); return undefined; }
@@ -325,8 +334,8 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
   };
 
   const install = async (target: InstallTarget) => {
+    if (!await flush()) return;
     setBusy(target);
-    await flush();
     const res = await attempt(() => api.installWorkflow(slug, [target]), `Check that ${TARGET_HOME[target]} exists and is writable, then try again.`);
     setBusy(null);
     if (!res) return;
@@ -373,8 +382,8 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
 
   // The brief is written for the saved workflow, so pending edits are saved first.
   const writeBrief = async () => {
+    if (!await flush()) return;
     setWriting(true);
-    await flush();
     const d = await attempt(() => api.refreshAutomation(slug), 'Check Settings → Engines, then press Write the brief again.');
     setWriting(false);
     if (!d) return;
@@ -388,7 +397,7 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
 
   // An answer becomes Q&A knowledge on the workflow: take the saved workflow back (undo starts afresh, as after approving).
   const takeAnswered = async (save: () => Promise<WorkflowDetail>): Promise<boolean> => {
-    await flush();
+    if (!await flush()) return false;
     const d = await attempt(save, 'Try again in a moment; your answer is still in the box.');
     if (!d) return false;
     acceptDetail(d);
@@ -442,7 +451,7 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
 
   return (
     <div class="wf-page">
-      {requestedFlow === 'review' ? <WorkflowReview detail={detail} numbers={numbers} autoInstall={autoInstall} onSave={saveReviewedStep} onApprove={approve} onInstall={install} onClose={closeReview} onProjectFolders={detail.project ? () => navigate({ view: 'project', slug: detail.project!.slug, tab: 'agents' }) : undefined}
+      {requestedFlow === 'review' && saved ? <WorkflowReview detail={detail} numbers={numbers} autoInstall={autoInstall} onSave={saveReviewedStep} onApprove={approve} onInstall={install} onClose={closeReview} onProjectFolders={detail.project ? () => navigate({ view: 'project', slug: detail.project!.slug, tab: 'agents' }) : undefined}
         onInspect={(id) => { setSelected(id ?? null); closeReview(); }} /> : null}
       {flowAt || requestedFlow === 'answer' ? (
         <AnswerFlow
@@ -474,9 +483,9 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
           ) : null}
           <div class="wf-skill-actions">
             <Button icon={<IconFile size={15} />} class="preview-skill"
-              disabled={save.state === 'saving' || save.state === 'error' || detail.workflow.version !== wf.version}
+              disabled={!saved}
               title="Preview the saved skill and its SKILL.md instructions" onClick={() => setPreview(true)}>Preview skill</Button>
-            {wf.status === 'draft' && <Button variant="primary" icon={<IconCheck size={15} />} onClick={startReview}>
+            {wf.status === 'draft' && <Button variant="primary" icon={<IconCheck size={15} />} disabled={!saved} onClick={startReview}>
               Review workflow
             </Button>}
           </div>
@@ -539,6 +548,7 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
                 pressed={installed.includes(t)}
                 icon={installed.includes(t) ? <IconCheck size={13} /> : <IconPlus size={13} />}
                 title={installed.includes(t) ? `In ${TARGET_HOME[t]} — click to remove` : `Copy to ${TARGET_HOME[t]}`}
+                disabled={!installed.includes(t) && !saved}
                 onClick={() => onTarget(t)}
               >
                 {TARGET_LABEL[t]}

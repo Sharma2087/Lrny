@@ -8,6 +8,8 @@ The GitHub source archive includes Lrny code, documentation and the notices for 
 
 **Check every packaged desktop app before publishing it.** sherpa-onnx before 2.0.0 compiled the eSpeak NG synthesiser (GPL 3 or later) into its speech library, and the app packaged with 1.13.8 carried it. Lrny now pins sherpa-onnx 2.0.4. Upstream removed eSpeak NG and piper-phonemize in 2.0.0 ([change](https://github.com/k2-fsa/sherpa-onnx/pull/4055)), and the macOS arm64 library defines none of their functions. Packaging runs [a check](scripts/native-licenses.ts) on every compiled file and stops if it finds eSpeak NG code or an FFmpeg built with GPL, version 3 or non-free parts. On 9 December 2026 that check passed on the Apple silicon package. The Windows, Linux and Intel Mac libraries have not been checked. Run the check on each of those packages before publishing its installer. The source-only archive contains no such binaries.
 
+The illustrated guide uses Instrument Serif, copyright 2022 The Instrument Serif Project Authors. Its unmodified regular and italic fonts are included with the [SIL Open Font License 1.1](docs/guide/fonts/OFL.txt). The guide uses them offline.
+
 ## Media processing
 
 Lrny runs FFmpeg 8.1.2 as a separate process. The build verifies pinned SHA-256 digests and checks the host executable’s license report before use. Desktop packages include the executable, matching source, LGPL 2.1 text and [build instructions](build/FFmpeg.md) in the media folder. Windows packages also include zlib and its license. Processing does not require a codec download at runtime.

@@ -13,7 +13,8 @@ import { knowledgePackFileName, compileKnowledgePack } from '../core/export/know
 import { buildSearchIndex } from '../core/search.ts';
 import { listInbox } from '../core/inbox.ts';
 import { approveReviewedWorkflow, reviewAfterEdit, compareReview, reviewBaseline, reviewSpeakers, sameRehearsalInputs } from '../core/workflow-review.ts';
-import { LOW_CONFIDENCE, structure, type StepItem } from '../core/graph.ts';
+import { workflowOverview } from '../shared/workflow-preview.ts';
+import { structure, type StepItem } from '../core/graph.ts';
 import { dedicatedKeyEnv } from '../core/util/env.ts';
 import { engineDestination, statusCheckSkipped, summariseSent, type SentRecord } from '../core/llm/destination.ts';
 import type { AskEntry } from '../core/asks.ts';
@@ -767,16 +768,12 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
   // -------------------------------------------------------------------------
 
   function summarizeWorkflow(m: MockWorkflow): WorkflowSummary {
-    const work = m.wf.nodes.filter((n) => n.type === 'action' || n.type === 'check' || n.type === 'decision');
     return {
       slug: m.wf.slug,
       title: m.wf.title,
       summary: m.wf.summary,
       status: m.wf.status,
-      steps: work.filter((n) => n.type !== 'decision').length,
-      decisions: work.filter((n) => n.type === 'decision').length,
-      confidence: work.length ? work.reduce((a, n) => a + n.confidence, 0) / work.length : 1,
-      lowConfidence: work.filter((n) => !n.confirmed && n.confidence < LOW_CONFIDENCE).length,
+      ...workflowOverview(m.wf),
       apps: m.wf.apps,
       updatedAt: m.wf.updatedAt,
       installedTo: m.installedTo,

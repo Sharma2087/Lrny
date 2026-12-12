@@ -20,6 +20,7 @@ import { writeLibraryIndex } from '../core/export/index-files.ts';
 import { isSafeSegment, layoutSteps } from '../core/export/common.ts';
 import { PACK_FILES, readReviewChanges, refreshPack } from '../core/export/pack.ts';
 import { renderSkillMd } from '../core/export/skill.ts';
+import { workflowOverview } from '../shared/workflow-preview.ts';
 import { nodeById, validateGraph } from '../core/graph.ts';
 import { recordingCovers } from '../core/recording-covers.ts';
 import { listInbox } from '../core/inbox.ts';
@@ -77,17 +78,12 @@ export function fileUrl(library: string, abs: string): string {
 }
 
 export function summarize(wf: WorkflowT, installedTo: InstallTarget[], more: Pick<WorkflowSummary, 'openQuestions' | 'inProject'>): WorkflowSummary {
-  const work = wf.nodes.filter((n) => n.type === 'action' || n.type === 'check' || n.type === 'decision');
-  const confidence = work.length ? work.reduce((s, n) => s + n.confidence, 0) / work.length : 1;
   return {
     slug: wf.slug,
     title: wf.title,
     summary: wf.summary,
     status: wf.status,
-    steps: wf.nodes.filter((n) => n.type === 'action' || n.type === 'check').length,
-    decisions: wf.nodes.filter((n) => n.type === 'decision').length,
-    confidence: Math.round(confidence * 100) / 100,
-    lowConfidence: work.filter((n) => n.confidence < 0.6).length,
+    ...workflowOverview(wf),
     apps: wf.apps,
     updatedAt: wf.updatedAt,
     installedTo,

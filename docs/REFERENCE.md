@@ -98,6 +98,8 @@ After approval, linked project skills carry a machine-readable `references/acces
 
 **Teleprompter** in the sidebar opens a local script editor. Separate sections with a blank line and choose **Below camera** to pin the first line under the built-in camera, or **On the desktop** to drag and resize the reader. On a Mac’s built-in display, the black panel extends to the top edge around the camera housing. Choose **Open reader**. You can switch positions from the reader while presenting. Lrny remembers your desktop position and size. Click the words or use the arrow keys for manual sections. For automatic pacing, choose a speed, then press **Play**. The reader lets you pause, change speed, go back or move ahead. Enable the meeting shortcut to advance while another app has focus (⌘ Option → on Mac, Ctrl + Alt + → on Windows). Share a single presentation window to keep the reader out of a screen share. The reader works independently of recording and keeps the script in memory.
 
+Use the **Appearance** menu at the bottom of the sidebar to choose **Dark** (the black default), **Night** (warm charcoal with softer text), **Light** or **System**. Lrny remembers your choice on this device. The page turn in the sidebar logo respects your system’s reduced motion setting.
+
 Open **User guide** in the sidebar for a searchable, 24-page offline PDF with screenshots and a linked contents page. See pages 4–7 for local model setup, 11–14 for tracing and approving a skill, 15–18 for meetings and project knowledge, and 19–21 for agent access. Page 24 covers common problems. In **Settings → Policy notice**, review the dated Claude Code and Codex account guidance and the official provider sources. [User guide (PDF)](Lrny-User-Guide.pdf) · [Provider policy review](PROVIDER_POLICY.md)
 
 ## Choose a speech model
@@ -155,9 +157,9 @@ Open a draft workflow and choose **Review workflow**. Each card shows the propos
 
 On a project with facts waiting, choose **Review facts**. A contradiction shows the two accounts and their sources. Resolve it, then approve the wording you want agents to use. The finish shows how many facts still need attention and links to the project's agent folders. A letter shown on the card or a click commits an approval. Escape closes the review.
 
-**Waiting for you** lists pending work across the library. Its total is shared with the sidebar, tray and processing notifications. Open a group to work on just its flagged facts, other draft facts, questions or assumptions. Workflows, recordings and projects each have a collection tab. A recording cover uses a cited screen when one is available.
+**Waiting for you** lists pending work across the library. Its total is shared with the sidebar, tray and processing notifications. Open a group to work on just its flagged facts, other draft facts, questions or assumptions. Workflows, recordings and projects each have a collection tab. In **Workflows**, use **Show maps** to see each workflow’s branches or **Compact list** to scan more titles. Large workflows keep the text summary. Filter by name, summary or app, then open a workflow to inspect its full map. The sidebar links to your four most recently updated projects. A recording cover uses a cited screen when one is available.
 
-The Library's appearance control switches between System, Light and Dark. This preference is stored on this computer.
+The **Compact list** preference is saved on this computer. On first launch, try either branch in the refund example to see how a decision changes the next step. The example stays in the Library and creates no files.
 
 ## Search the library
 

@@ -44,10 +44,7 @@ export function TranscriptSpeakers({ summary, readPage, usePassage }: Props) {
   const page = ready?.page;
   const total = selected?.passages ?? summary.total;
   const select = (key: string | null) => { setGroup(key); setOffset(0); setOpen(true); };
-  const button = (key: string | null, label: string, count?: number) => <button key={key ?? 'all'}
-    type="button" class="speaker-filter" aria-controls={id} aria-pressed={open && current === key} onClick={() => select(key)}>
-    {label}{count !== undefined && <span title={plural(count, 'passage')} aria-label={plural(count, 'passage')}>{count}</span>}
-  </button>;
+  const shown = expanded ? summary.groups : summary.groups.slice(0, 6);
   return <Card class="speakers-card" title={<>{heading}{totalLabels > 0 && <span class="section-count">{totalLabels}</span>}</>}
     actions={<button type="button" class="link speakers-toggle" aria-controls={id} aria-expanded={open} onClick={() => {
       if (open) setOpen(false); else select(null);
@@ -55,7 +52,11 @@ export function TranscriptSpeakers({ summary, readPage, usePassage }: Props) {
     <p class="speakers-caption">{mixed ? plural(estimates.length, 'estimated voice') + ' plus ' + channels.map(c => c.label.toLowerCase()).join(' and ') + '. A channel can contain several voices. Check overlaps in the transcript.' : estimates.length ? 'Voice groups are estimates for this recording. Check overlapping speech before relying on an attribution.' : channels.length ? 'On-device transcription groups speech by audio channel. A channel can include several people.'
       : names.length ? plural(summary.total, 'passage') + ' grouped by transcript label.' : 'This transcript has no speaker labels.'}</p>
     {totalLabels > 0 && <div class="speaker-filters" role="group" aria-label="Filter transcript passages">
-      {(expanded ? summary.groups : summary.groups.slice(0, 6)).map(g => button(g.key, g.label, g.passages))}
+      {shown.map(g => <button key={g.key} type="button" class="speaker-filter" aria-controls={id}
+        aria-pressed={open && current === g.key} onClick={() => select(g.key)}>
+        {g.label}<span title={plural(g.passages, 'passage')} aria-label={plural(g.passages, 'passage')}>{g.passages}</span>
+        <i aria-hidden="true" style={{ width: (100 * g.passages / summary.total) + '%' }} />
+      </button>)}
       {summary.groups.length > 6 && <button type="button" class="link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {expanded ? 'Show fewer' : 'Show ' + (summary.groups.length - 6) + ' more'}</button>}
     </div>}

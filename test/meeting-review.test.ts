@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 import { projectKnowledgeFile, assertKnowledgeFileCurrent } from '../src/core/project-knowledge-file.ts';
 import { createProject } from '../src/core/projects.ts';
 import { linkAgentFolder } from '../src/core/agent-folders.ts';
-import { createMeeting, reviewItem, suggestOutcomes, addSuggestions, fromProcessedEvidence } from '../src/core/meeting-review.ts';
+import { createMeeting, reviewItem, setItemAside, suggestOutcomes, addSuggestions, fromProcessedEvidence } from '../src/core/meeting-review.ts';
 import { approveHandoff, copyHandoff, deleteMeeting, getMeeting, getProjectHandoff, importMeetingFile, listHandoffs, listMeetings, meetingFromRecording, previewHandoff, storeMeeting, updateMeeting } from '../src/core/meeting-store.ts';
 import { renderHandoff } from '../src/core/export/meeting-handoff.ts';
 import { FakeProvider } from '../src/core/llm/fake.ts';
@@ -48,6 +48,38 @@ async function workspace(t: { after: (cb: () => Promise<void>) => unknown }) {
   t.after(() => rm(library, { recursive: true, force: true }));
   return library;
 }
+
+test('setting a draft aside saves its edits in one revision and keeps them private until restored', async t => {
+  const lib = await workspace(t);
+  await createProject(lib, 'Returns');
+  const original = outcome();
+  const stored = await storeMeeting(lib, reviewItem(make(), original));
+  const edits = { ...original, title: 'Corrected receipt procedure', answer: 'Stop and ask the duty lead.', cues: [1, 0, 1] };
+  const next = await updateMeeting(lib, stored.id, stored.version, current => setItemAside(current, original.id, true, edits));
+  assert.equal(next.version, stored.version + 1);
+  assert.deepEqual(next.setAside, [original.id]);
+  const route = { id: next.id, version: next.version, item: original.id, project: 'returns' };
+  await assert.rejects(previewHandoff(lib, route), /private outcome/);
+  await assert.rejects(updateMeeting(lib, stored.id, stored.version, current => setItemAside(current, original.id, true, original)), /changed/);
+  const restored = await updateMeeting(lib, next.id, next.version, current => setItemAside(current, original.id, false));
+  assert.deepEqual(restored.items[0], { ...edits, cues: [0, 1] });
+  const preview = await previewHandoff(lib, { ...route, version: restored.version });
+  assert.match(preview.markdown, /Stop and ask the duty lead/);
+  assert.deepEqual(await listHandoffs(lib, 'returns'), []);
+});
+
+test('invalid edits cannot move another outcome, lose a recorded question, or alter the saved version', async t => {
+  const lib = await workspace(t);
+  const item = outcome();
+  const saved = await storeMeeting(lib, reviewItem(make(), item));
+  for (const bad of [{ ...item, cues: [99] }, { ...item, question: null }, outcome()]) {
+    await assert.rejects(updateMeeting(lib, saved.id, saved.version, current => setItemAside(current, item.id, true, bad)),
+      /missing|recorded question|belong/);
+  }
+  assert.deepEqual(await getMeeting(lib, saved.id), saved);
+  assert.throws(() => setItemAside(saved, item.id, false, item), /belong/);
+  assert.throws(() => setItemAside({ ...saved, items: [{ ...item, savedTo: 'returns' }] }, item.id, true, item), /private/);
+});
 
 test('canonical revision includes speaker and time, is independent of downstream models, and retains the hour-end cue', async () => {
   const m = make();

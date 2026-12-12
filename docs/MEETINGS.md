@@ -54,6 +54,8 @@ Use **Save private draft** if you need to ask someone. For this exercise, enter 
 
 The preview requires both branches and an answer or stop condition for the open question. **Continue the return review** gives no permission to issue a refund.
 
+While editing, you can switch outcome types or uncheck **Include a decision branch** and switch back without retyping the branch. Only an included branch goes into the saved procedure. To pause work on an existing draft, choose **Save and set aside**. It stays private. Expand **Set aside** and choose **Restore** to continue.
+
 ## 3. Preview what the agent will read
 
 Under **Destination project**, choose **New project…** and create **Returns operations**, or select it if it already exists. Select **Preview handoff**. Read the file, check for names or sensitive wording and confirm the project. Choose **Approve and save**.

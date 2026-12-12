@@ -157,7 +157,7 @@ export function WorkflowReview({ detail, numbers, onSave, onApprove, onInstall, 
     </div> : <div class="flow-done review-done">
       <IconCheckCircle size={28} class="flow-done-mark"/>
       <h2 class="flow-question">{approved ? 'Workflow approved' : pending.length ? 'Review paused' : blocking ? 'One more change is needed' : 'Ready to approve'}</h2>
-      <strong>{wf.title}</strong><p>{all.length - pending.length} of {plural(all.length, 'step')} checked.{pending.length ? ' Skipped steps stay in your draft.' : ''}</p>
+      <strong>{wf.title}</strong><p>{all.length - pending.length} of {plural(all.length, 'review item')} checked.{pending.length ? ' Skipped steps stay in your draft.' : ''}</p>
       {!approved && changes && <details class="review-change-note"><summary>Changes since approved version {changes.version}</summary>
         <p>{plural(changes.added.length, 'added step')} · {plural(changes.edited.length, 'edited step')} · {plural(changes.removed.length, 'removed step')}</p>
         {changes.removed.map((title, i) => <p key={i}>Removed · {plainTitle(title)}</p>)}<FieldChanges fields={changes.workflow}/></details>}

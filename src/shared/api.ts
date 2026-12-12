@@ -3,6 +3,7 @@
 
 // The typed bridge the preload exposes as window.vl. The renderer only talks to the app through this.
 // A mock implementation (src/renderer/mock-api.ts) backs `npm run preview` in a plain browser.
+import type { WorkflowPreview } from './workflow-preview.ts';
 import type { ReaderPlacement } from './reader-placement.ts';
 import type { PrompterScript } from './teleprompter.ts';
 import type { PassagePage, SpeakerSummary } from '../core/transcript-speakers.ts';
@@ -38,7 +39,7 @@ export interface MeetingApi {
   reviewRecording(id: string, consent: boolean, keepSpeakers: boolean): Promise<string>;
   getMeeting(id: string): Promise<import('../core/schemas.ts').MeetingReview>;
   deleteMeeting(id: string, version: number): Promise<void>;
-  setMeetingItemAside(id: string, version: number, item: string, aside: boolean): Promise<import('../core/schemas.ts').MeetingReview>;
+  setMeetingItemAside(id: string, version: number, item: string, aside: boolean, edits?: import('../core/schemas.ts').MeetingItem): Promise<import('../core/schemas.ts').MeetingReview>;
   getMeetingSends(id: string): Promise<SentSummary>;
   saveMeetingItem(id: string, version: number, item: import('../core/schemas.ts').MeetingItem): Promise<import('../core/schemas.ts').MeetingReview>;
   getMeetingEngine(): Promise<import('./meeting.ts').MeetingEngine>;
@@ -68,6 +69,7 @@ export interface RecordingSummary {
 }
 
 export interface WorkflowSummary {
+  preview: WorkflowPreview | null;
   slug: string;
   title: string;
   summary: string;

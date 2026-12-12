@@ -341,9 +341,11 @@ export async function runSelfCheck(win: BrowserWindow, opts: Options): Promise<n
           const id = await current();
           if (!id) throw Error('No current node.');
           if (await run("!!document.querySelector('.wf-tabs-pane input, .wf-tabs-pane textarea, .wf-tabs-pane .step-actions, .wf-tabs-pane .btn-danger-quiet')")) throw Error('Preview exposed editing controls.');
-          for (const theme of ['dark','light']) {
+          for (const theme of ['dark','night','light']) {
             await chooseTheme(theme);
             if (await run("document.documentElement.dataset.appearance") !== theme) throw Error('The appearance control did not switch themes.');
+            if (await run("getComputedStyle(document.documentElement).colorScheme") !== (theme === 'light' ? 'light' : 'dark')) throw Error('Unexpected active color scheme.');
+            if (await run("localStorage.getItem('vl.appearance')") !== theme) throw Error('The theme was not saved.');
             await capture('trace-' + theme);
           }
           if (branch) {

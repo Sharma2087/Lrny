@@ -4,92 +4,213 @@
 <meta charset="utf-8">
 <title>Lrny user guide · Desktop edition</title>
 <style>
-
+@font-face{font-family:Instrument;src:url(fonts/InstrumentSerif-Regular.ttf) format('truetype')}
+@font-face{font-family:Instrument;src:url(fonts/InstrumentSerif-Italic.ttf) format('truetype');font-style:italic}
 @page{size:letter;margin:0}
 *{box-sizing:border-box}
-:root{--ink:#152940;--blue:#2e56a1;--dim:#52667c;--line:#d4dde8;--sea:#006c67}
-body{margin:0;font:15.6px/1.395 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:#ebeff4;print-color-adjust:exact;-webkit-print-color-adjust:exact}
-.sheet{width:816px;height:1056px;position:relative;margin:16px auto;background:white;padding:38px 54px 0;break-after:page}
+:root{
+  --paper:#fafaf7;--ink:#101c33;--copy:#2e3c53;--dim:#506178;--accent:#2854b1;--line:#cbd3df;
+  --note:#ecf2fa;--hint:#24446c;--warm:#f9efd9;--amber:#7c460b;
+  --mono:"SFMono-Regular",Menlo,Consolas,monospace;
+}
+.nocturne{
+  color-scheme:dark;--paper:#000000;--ink:#fafafa;--copy:#e0e0e0;--dim:#b7b7b7;--accent:#a8c2ff;--line:#383838;
+  --note:#191919;--hint:#e2e9fa;--warm:#29231c;--amber:#ffd59e
+}
+body{margin:0;background:#d9dce1;font:15.8px/1.39 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.sheet{width:816px;height:1056px;margin:18px auto;background:var(--paper);color:var(--ink);position:relative;padding:32px 54px 0;break-after:page}
 .sheet:last-child{break-after:auto}
-header,footer,.brand,.toc a,.meta{display:flex;align-items:center;justify-content:space-between}
-header,footer{font-size:14px;font-weight:500;color:var(--dim)}
-header{height:44px;padding-bottom:14px;border-bottom:1px solid var(--line)}
-.brand{gap:8px;color:var(--ink);font-size:21px;letter-spacing:-.7px;font-weight:680}
-.brand img{width:30px;height:30px}
-footer{position:absolute;bottom:32px;left:54px;right:54px;border-top:1px solid var(--line);padding-top:13px}
-footer span{font-variant-numeric:tabular-nums}
-main{padding-top:26px}
 h1,h2,h3,p,figure,ul,ol,dl,dd{margin:0}
-h1{font-size:36px;line-height:1.1;font-weight:680;letter-spacing:-1.15px;text-wrap:balance}
-h2{font-size:21px;font-weight:650;line-height:1.25;letter-spacing:-.42px;margin:22px 0 7px}
-h3,dt{font-size:16px;line-height:1.35;font-weight:660}
-a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
-a:has(img),footer a,.toc a{text-decoration:none}
-p,dd{color:#30455e;text-wrap:pretty}
-b,strong{color:var(--ink);font-weight:650}
-.route,.eyebrow,.toc h2{font-size:13px;color:var(--blue);font-weight:650;letter-spacing:1.25px;text-transform:uppercase}
-.route{margin-bottom:10px}
-.lead{font-size:18px;line-height:1.41;letter-spacing:-.16px;margin-top:12px;color:#3d536d}
-figure{margin:19px auto 0;break-inside:avoid}
-figure img{width:100%;display:block;object-fit:contain;object-position:top center;max-height:var(--limit);border-radius:7px}
-figure .frame{background:#f2f5f9;width:fit-content;max-width:100%;margin:0 auto;border:1px solid var(--line);border-radius:8px}
-figure img{width:auto;max-width:100%}
-figcaption{color:var(--dim);font-size:14px;line-height:1.35;margin:8px 0 0;text-align:center}
-.steps{list-style:none;counter-reset:step;padding:0;margin-top:19px}
-.steps li{position:relative;padding-left:39px;counter-increment:step;min-height:26px;break-inside:avoid}
-.steps li+li{margin-top:13px}
-.steps li:before{content:counter(step);font-size:14px;font-weight:650;background:#e9f0fe;color:#234d98;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;position:absolute;top:-1px;left:0}
-aside{font-size:15.5px;line-height:1.42;background:#edf6f5;border-left:3px solid #138079;margin-top:19px;padding:11px 16px;color:#184b4a}
-aside b{color:#095f59}
-aside.warn{background:#fff5e4;border-color:#b5711a;color:#644117}
-aside.warn b{color:#79460e}
-.cols{display:grid;grid-template-columns:1fr 1fr;gap:27px;margin-top:20px}
-.cols h2{margin-top:0;font-size:19px}
+p,dd{color:var(--copy);text-wrap:pretty}
+b,strong{color:var(--ink);font-weight:640}
+a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+header a,footer a,.toc a,.paths a{text-decoration:none}
+header,footer,.brand,.toc a,.paths,.paths a,.paging{display:flex;align-items:center;justify-content:space-between}
+header{height:47px;border-bottom:1px solid var(--line);padding-bottom:16px}
+.brand{gap:8px;font-weight:680;font-size:20px;letter-spacing:-.7px;color:var(--ink)}
+.brand img{width:27px;height:27px}
+header .chapter,.route,.toc h2,.edition,.folio,.paths small{font:12px/1.45 var(--mono);letter-spacing:1.2px;text-transform:uppercase}
+.chapter{color:var(--dim);display:flex;align-items:center;gap:14px}
+.chapter svg{width:36px;height:20px;color:var(--accent)}
+footer{position:absolute;left:54px;right:54px;bottom:25px;border-top:1px solid var(--line);height:42px;padding-top:10px;font-size:14px;font-weight:560}
+footer a{display:inline-flex;align-items:center;min-height:30px;gap:8px}
+.folio{position:absolute;left:50%;transform:translateX(-50%);color:var(--dim);font-size:13px;letter-spacing:.3px}
+.paging{gap:24px}
+.paging a{color:var(--copy)}
+.paging a:last-child{color:var(--accent)}
+main{padding-top:21px}
+.route{font-size:12.25px;color:var(--accent);margin-bottom:5px;letter-spacing:.95px}
+h1{font:normal 50px/1.05 Instrument,Georgia,serif;letter-spacing:-1.2px;text-wrap:balance}
+.lead{font-size:17.5px;line-height:1.37;margin-top:10px;letter-spacing:-.19px}
+h2{font-size:20px;font-weight:640;line-height:1.24;letter-spacing:-.42px;margin:18px 0 6px}
+h3,dt{font-size:16px;line-height:1.35;font-weight:620}
+figure{margin:17px auto 0;break-inside:avoid}
+.frame{width:fit-content;margin:auto;border:1px solid var(--line);border-radius:7px;max-width:100%}
+figure img{display:block;width:auto;max-width:100%;max-height:var(--limit);object-fit:contain;border-radius:6px}
+figcaption{font-size:14px;line-height:1.32;text-align:center;color:var(--dim);margin-top:8px}
+.steps{list-style:none;counter-reset:step;padding:0;margin-top:18px}
+.steps li{position:relative;counter-increment:step;padding-left:41px;min-height:24px;break-inside:avoid}
+.steps li+li{margin-top:12px}
+.steps li:before{content:counter(step,decimal-leading-zero);font:13px/1.5 var(--mono);letter-spacing:.25px;color:var(--accent);position:absolute;top:1px;left:0;width:28px;border-right:1px solid var(--line)}
+aside{font-size:15.5px;line-height:1.4;background:var(--note);margin-top:16px;padding:12px 16px;color:var(--hint);border-left:2px solid var(--accent)}
+aside b{color:var(--hint)}
+aside.warn{background:var(--warm);border-color:#c87d26;color:var(--amber)}
+aside.warn b{color:inherit}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:19px}
+.cols h2{margin-top:0;font-size:19px;color:var(--accent)}
 .cols p{font-size:15.5px}
-dl{margin:18px 0 0}
-dl>div{display:grid;grid-template-columns:156px 1fr;gap:18px;border-top:1px solid var(--line);padding:12px 0}
+dl{margin:16px 0 0}
+dl>div{display:grid;grid-template-columns:156px 1fr;gap:18px;border-top:1px solid var(--line);padding:11px 0}
 dl>div:last-child{padding-bottom:0}
-dt{color:#163665}
-code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
-.toc{display:grid;grid-template-columns:1fr 1fr;gap:35px;margin:6px 0 18px}.toc section{break-inside:avoid}.toc h2{padding-top:8px}.toc a{gap:12px;min-height:38px}.toc a span{margin-left:auto}
-.toc h2{margin:17px 0 4px;color:var(--sea);font-size:12px}
-.toc a{border-bottom:1px solid #dfe6f0;padding:4px 0;font-weight:550;line-height:1.36;color:var(--ink)}
-.toc a span{font-size:14px;font-variant-numeric:tabular-nums;color:var(--blue);font-weight:650}
-.cover header{border:0;height:58px;padding-bottom:0}
-.cover .brand{font-size:34px;gap:12px;letter-spacing:-1.3px}
-.cover .brand img{width:49px;height:49px}
-.cover h1{font-size:48px;line-height:1.05;letter-spacing:-1.8px;max-width:700px}
-.cover .lead{font-size:20px;line-height:1.38}
-.cover main{padding-top:25px}
-.cover figure{margin-top:25px}
-.cover .cols h2{color:var(--blue)}
+code{font:.91em var(--mono);overflow-wrap:anywhere}
 .tight .steps li+li{margin-top:10px}
-.tight main{padding-top:20px}
+.tight main{padding-top:19px}
 .tight figure,.tight .steps,.tight aside{margin-top:15px}
 .tight dl>div{padding:9px 0}
-.tight .lead{font-size:17px;line-height:1.37}
+.tight .lead{font-size:17px}
 .tight .cols{margin-top:15px}
+.toc{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin:8px 0 0}
+.toc h2{margin:23px 0 3px;color:var(--accent)}
+.toc a{gap:9px;min-height:40px;border-bottom:1px solid var(--line);padding:5px 0;font-weight:525;line-height:1.32;color:var(--ink)}
+.toc a span{margin-left:auto;color:var(--accent);font:13px var(--mono)}
+#contents h1{font-size:64px}
+#contents .lead{max-width:665px}
+#contents .route{display:none}
+#contents .print-note{margin-top:26px;font-size:14px;color:var(--dim)}
+.cover header{height:65px;padding-bottom:20px}
+.cover .brand{font-size:34px;gap:11px;letter-spacing:-1.25px}
+.cover .brand img{width:47px;height:47px}
+.edition{color:var(--dim);letter-spacing:1.35px}
+.cover main{padding-top:41px}
+.cover h1{font-size:104px;letter-spacing:-3.2px;line-height:.94}
+.cover h1 em{color:var(--accent)}
+.cover .lead{font-size:20px;line-height:1.42;max-width:565px;margin:22px 0 0}
+.cover-story{display:block;width:708px;margin:41px auto 0}
+.cover-story svg{display:block}
+.cover-story .stamp{font:14px var(--mono)}
+.cover-story .quote{font:italic 31px/1 Instrument,Georgia,serif}
+.cover-story .skill-name{font:41px/1 Instrument,Georgia,serif;letter-spacing:-.6px}
+.paths{gap:40px;margin-top:6px}
+.paths a{flex:1;gap:12px;border-top:1px solid var(--line);padding-top:14px;font-size:20px;letter-spacing:-.3px;color:var(--ink);font-weight:530}
+.paths small{color:var(--accent);font-size:13px}
+.cover footer .date{color:var(--dim);font-weight:400}
+#trace figure img{max-height:438px}
+#engines figure img{max-height:417px}
+#personal dl>div{padding:7px 0}
+#review .steps li+li,#preview .steps li+li,#ask .steps li+li{margin-top:8px}
+#meeting figure img{max-height:248px}
+#meeting .pull{font:normal 30px/1.14 Instrument,Georgia,serif;letter-spacing:-.3px;margin:14px 0 0;color:var(--accent)}
+#meeting .pull small{font:12px var(--mono);letter-spacing:.55px;margin-left:14px;color:var(--dim)}
 @media print{.sheet{margin:0}body{background:white}}
 </style>
 </head>
 <body>
-<article class="sheet cover" id="start">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>User guide · Desktop edition</span></header>
+<article class="sheet cover nocturne" id="start">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="edition">Desktop user guide</span></header>
 <main>
-
-<h1>Turn meetings and demos into agent skills</h1>
-<p class="lead">Show how you do a task or explain when to make an exception. Lrny helps you check the evidence and share a procedure your agent can follow in the right project.</p>
-<figure style="--limit:446px"><div class="frame"><img src="images/map.png" alt="A failed build in BuildBoard. Select a step to see the instruction and its place in the workflow."></div><figcaption>A failed build in BuildBoard. Select a step to see the instruction and its place in the workflow.</figcaption></figure><div class="cols"><div><h2>Teach a repeatable task</h2><p>Record a demo, trace a decision and check the evidence. Approve a skill for the agent you use in that project. <a href="#create">Start a skill</a></p></div><div><h2>Keep the reasoning</h2><p>Find the speaker who explained an exception. Keep the rule and the person to ask when the answer is unclear. <a href="#meeting">Review a meeting</a></p></div></div>
+<h1>Teach an agent<br><em>how you work</em></h1>
+<p class="lead">Turn a screen demonstration or a meeting into a skill you can check, share and use in your next project.</p>
+<a class="cover-story" href="#handoff" aria-label="See how a recorded exception becomes an approved skill on page 16">
+<svg viewBox="0 0 708 432" width="708" height="432" role="img" aria-label="A recording shows receipt 4107 and payment 4170. The reviewer turns the spoken exception into a skill that stops on a mismatch.">
+  <defs>
+    <g id="chapter-branch" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+      <path d="M6 11h7M23 11h1q3 0 3-3V7q0-3 3-3h3M23 11h1q3 0 3 3v1q0 3 3 3h3"/><circle cx="3.5" cy="11" r="2.5"/><path d="m18 6 5 5-5 5-5-5z"/><rect x="33" y="1.5" width="5.5" height="5" rx="1"/><rect x="33" y="15.5" width="5.5" height="5" rx="1"/>
+    </g>
+    <pattern id="points" patternUnits="userSpaceOnUse" width="17" height="17">
+      <circle cx="8.5" cy="8.5" r="1" fill="#52698d" opacity=".49"/>
+    </pattern>
+    <linearGradient id="paper" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#f6f9ff"/><stop offset="1" stop-color="#cedeFC"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#222f4b"/><stop offset="1" stop-color="#131e36"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="12" width="708" height="406" fill="url(#points)"/>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <!-- The screen and the speaker provide evidence for the same decision. -->
+    <g fill="none" stroke="#94b5f6" stroke-width="2">
+      <path d="M249 144h43q16 0 16 16v37q0 16 16 16h17M249 312h43q16 0 16-16v-67q0-16 16-16h17"/>
+      <path d="M375 213h49m-9-8 9 8-9 8"/>
+    </g>
+    <path d="M355 181l32 32-32 32-32-32Z" stroke="#efb85f" fill="#352e26" stroke-width="2"/>
+    <path d="M345 213h6q4 0 4-4v-1q0-4 4-4h5m-13 9q4 0 4 4v1q0 4 4 4h5" stroke="#ffd496" stroke-width="2.2" fill="none"/>
+    <circle cx="345" cy="213" r="2.5" fill="#ffd496"/><circle cx="365" cy="204" r="2.5" fill="#ffd496"/><circle cx="365" cy="222" r="2.5" fill="#ffd496"/>
+    <g transform="translate(4 50)">
+      <rect width="252" height="185" rx="12" fill="url(#screen)" stroke="#6984b4" stroke-width="1.3"/>
+      <circle cx="22" cy="23" r="5" fill="#ff8581"/>
+      <text x="39" y="28" fill="#f0f5ff" font-size="16" font-weight="580">Return review</text>
+      <text x="232" y="28" text-anchor="end" class="stamp" fill="#bed0ed">12:45</text>
+      <path d="M0 46H252" stroke="#445879"/>
+      <g fill="none" stroke="#9bb9f4" stroke-width="1.7" transform="translate(20 66)">
+        <path d="M1 0h16v21l-4-3-4 3-4-3-4 3ZM5 6h8M5 10h6"/>
+        <rect x="-1" y="43" width="21" height="15" rx="3"/><path d="M0 48h19M3 54h4"/>
+      </g>
+      <g font-size="16" fill="#e3ebfc">
+        <text x="56" y="82">Receipt</text>
+        <text x="56" y="123">Payment</text>
+      </g>
+      <rect x="158" y="101" width="76" height="32" rx="5" fill="#344d79" stroke="#a6c6ff"/>
+      <g font-family="Menlo, monospace" font-size="20" letter-spacing="1" fill="#fafbff" text-anchor="middle">
+        <text x="196" y="83">4107</text>
+        <text x="196" y="124">4170</text>
+      </g>
+      <path d="M22 155l12 7-12 7Z" fill="#cfe1fc"/>
+      <path d="M48 162h182" stroke="#47597d" stroke-width="3"/>
+      <path d="M48 162h83" stroke="#a8c6ff" stroke-width="3"/>
+      <circle cx="131" cy="162" r="5" fill="#dfedff"/>
+      <path d="M213 127l24 14-11 3-5 11Z" fill="#f5f8ff" stroke="#0b1427" stroke-width="2"/>
+      <circle cx="252" cy="94" r="5" fill="#98b7f4" stroke="#000000" stroke-width="2"/>
+    </g>
+    <g transform="translate(4 264)">
+      <path d="M0 0h252v106H0Z" fill="#000000"/>
+      <path d="M1 10v87" stroke="#95b4f4" stroke-width="2"/>
+      <text x="19" y="25" class="stamp" letter-spacing="1.7" fill="#a6c6ff">ALEX</text>
+      <text x="18" y="59" class="quote" fill="#edf2ff">“If the references</text>
+      <text x="18" y="91" class="quote" fill="#edf2ff">differ, stop.”</text>
+      <circle cx="252" cy="48" r="5" fill="#98b7f4" stroke="#000000" stroke-width="2"/>
+    </g>
+    <!-- Reviewed instructions carried by the agent skill. -->
+    <g transform="translate(437 49)">
+      <path d="M0 12Q0 0 12 0H217L267 50V320Q267 332 255 332H12Q0 332 0 320Z" fill="url(#paper)"/>
+      <path d="M217 0v39q0 11 11 11h39Z" fill="#90afea"/>
+      <g fill="#11254a">
+        <text x="22" y="37" class="stamp" letter-spacing="1.5" fill="#35568d">SKILL.md</text>
+        <text x="22" y="87" class="skill-name">Verify a return</text>
+        <path d="M22 106h223" stroke="#aabfde"/>
+        <text x="22" y="137" font-size="16.5" font-weight="620">Do the references match?</text>
+        <g fill="none" stroke="#5575a9" stroke-width="1.7">
+          <path d="M31 159v72q0 6 6 6h12M31 171q0 6 6 6h12"/>
+          <path d="M44 172l5 5-5 5m0 50 5 5-5 5"/>
+        </g>
+        <text x="61" y="169" class="stamp" fill="#345890">YES</text>
+        <text x="61" y="192" font-size="16">Continue the review.</text>
+        <text x="61" y="226" class="stamp" fill="#81450a">NO</text>
+        <text x="61" y="249" font-size="15" font-weight="610">Stop. Ask the returns lead.</text>
+        <path d="M22 273h223" stroke="#aabfde"/>
+        <circle cx="34" cy="302" r="11" fill="#116653"/>
+        <path d="M29 302l3.5 3.5 6.5-7" fill="none" stroke="white" stroke-width="2.3"/>
+        <text x="55" y="308" font-size="16" font-weight="620" fill="#105a4a">Skill approved</text>
+      </g>
+    </g>
+  </g>
+</svg>
+</a>
+<nav class="paths" aria-label="Quick starts">
+<a href="#create">Start with a demo <small>03 →</small></a>
+<a href="#meeting">Start with a meeting <small>15 →</small></a>
+</nav>
 </main>
-<footer><a href="#contents">Contents</a><span>December 2026 &nbsp; · &nbsp; Illustrations use sample data &nbsp; &nbsp; 01 / 24</span></footer>
+<footer><a href="#contents">Contents →</a><span class="folio">01 / 24</span><span class="date">December 2026</span></footer>
 </article>
 
-<article class="sheet tight" id="contents">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Start here</span></header>
+<article class="sheet nocturne tight" id="contents">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Start here<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
-<p class="route">Desktop guide  /  December 2026</p>
-<h1>Find your starting point</h1>
-<p class="lead">New to Lrny? Read the first three topics before using a company recording. Select a topic to jump to its instructions.</p>
+<h1>Contents</h1>
+<p class="lead">Select any topic to jump to it. Before using a work recording, check where your data goes and who can see the result.</p>
 <nav class="toc" aria-label="Contents"><div><h2>Start here</h2><a href="#create">Create your first skill<span>03</span></a>
 <h2>Settings</h2><a href="#privacy">Choose where your data goes<span>04</span></a>
 <a href="#engines">Set up the two model roles<span>05</span></a>
@@ -111,13 +232,13 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <a href="#export">Share a file with a hosted project<span>21</span></a>
 <h2>Reference</h2><a href="#storage">Find files and tune processing<span>22</span></a>
 <a href="#policy">Check workplace and account rules<span>23</span></a>
-<a href="#help">When something gets in the way<span>24</span></a></div></nav><aside><b>Try a real decision.</b> Trace a build failure on pages 11–12, or follow the returns meeting on pages 15–16. Page 19 shows how to share the reviewed result with your agent.</aside>
+<a href="#help">When something gets in the way<span>24</span></a></div></nav><p class="print-note">Examples use fictional data. In the sidebar, choose Dark for black, Night for charcoal, Light or System. Use <b>Contents</b> to return here.</p>
 </main>
-<footer><a href="#start">About Lrny</a><span>Illustrations use sample data &nbsp; &nbsp; 02 / 24</span></footer>
+<footer><a href="#start">Cover</a><span class="folio">02 / 24</span><nav class="paging" aria-label="Pages"><a href="#create">Next →</a></nav></footer>
 </article>
 
 <article class="sheet " id="create">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Start here</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Start here<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Library  /  Create skill</p>
 <h1>Create your first skill</h1>
@@ -125,14 +246,14 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <figure style="--limit:395px"><div class="frame"><img src="images/create.png" alt="The fourth choice appears when your library already contains a recording."></div><figcaption>The fourth choice appears when your library already contains a recording.</figcaption></figure><ol class="steps">
 <li><p><b>Choose Create skill in Library.</b> Pick a live demonstration, a saved video, a playback link or an existing recording. Check the <a href="#privacy">processing destination</a> first.</p></li>
 <li><p><b>Name the task and select a project.</b> For this example, use “Triage a failed build” and create “Build reliability” under <b>New project…</b>. Name the decision as you demonstrate it.</p></li>
-<li><p><b>Open the recording after processing.</b> Choose the draft workflow for the task you want. A recording can yield several workflows. Each has its own skill preview.</p></li>
+<li><p><b>Choose a draft.</b> One recording can yield several workflows. In <b>Library → Workflows</b>, use <b>Show maps</b> to compare branches or <b>Compact list</b> to scan titles.</p></li>
 </ol><aside><b>What to expect.</b> A draft stays in Lrny. <a href="#trace">Trace a path</a> to try the logic, then <a href="#review">review and approve</a> the instructions before sharing them.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 03 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">03 / 24</span><nav class="paging" aria-label="Pages"><a href="#privacy">Next →</a></nav></footer>
 </article>
 
 <article class="sheet " id="privacy">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Settings</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Settings<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Settings  /  Privacy &amp; data</p>
 <h1>Choose where your data goes</h1>
@@ -146,11 +267,11 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <div><dt>Separate activity</dt><dd>Downloads and links you open use the network. Files you share and tools in a receiving agent are governed by that destination.</dd></div>
 </dl><aside class="warn"><b>Before recording.</b> Hide secrets, private messages and unrelated windows. Masking cannot guarantee that every sensitive detail in a screenshot will be removed.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 04 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">04 / 24</span><nav class="paging" aria-label="Pages"><a href="#create">← Previous</a><a href="#engines">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="engines">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Settings</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Settings<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Settings  /  Engines</p>
 <h1>Set up the two model roles</h1>
@@ -161,11 +282,11 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <li><p><b>Choose Test call for each role.</b> This checks connectivity without sending recordings. Use a short sample to check image reading and workflow quality.</p></li>
 </ol><aside><b>Using an existing agent?</b> Read the <a href="#policy">account guidance</a>. You can give the skill to a different agent later.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 05 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">05 / 24</span><nav class="paging" aria-label="Pages"><a href="#privacy">← Previous</a><a href="#speech">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="speech">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Settings</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Settings<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Settings  /  Recording</p>
 <h1>Transcribe speech on this computer</h1>
@@ -175,11 +296,11 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <li><p>Try <b>Parakeet v3</b> for its European language coverage, <b>Transcribe 2 Nano</b> for a compact installation or <b>Transcribe 2</b> for the larger model. Compare a short sample that includes team names and technical terms.</p></li>
 </ol><h2>Already running a speech model?</h2><p>Outside local-only mode, open <b>Custom speech server</b>. Install <b>Voice detection</b>, enter a loopback HTTP URL with a port, such as <code>http://127.0.0.1:8080/v1</code>, and a model ID. Choose <b>Use this server</b>. It must support the OpenAI-compatible audio transcription route without a key.</p><aside class="warn"><b>Raw audio.</b> A custom server receives unmasked speech and could forward it. Local-only mode blocks this option. For multiple voices, set up <a href="#speakers">speaker labels</a>.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 06 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">06 / 24</span><nav class="paging" aria-label="Pages"><a href="#engines">← Previous</a><a href="#speakers">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="speakers">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Settings</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Settings<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Settings  /  Recording  /  Speaker labels</p>
 <h1>Separate voices in a recording</h1>
@@ -194,26 +315,26 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <div><dt>Audio sources</dt><dd>A microphone and a meeting channel indicate different sources. Several people may share the meeting channel.</dd></div>
 </dl><aside><b>Long meetings.</b> Separation supports audio up to two hours. For a longer file or a failed separation, look for a warning and check the channel-based transcript.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 07 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">07 / 24</span><nav class="paging" aria-label="Pages"><a href="#speech">← Previous</a><a href="#record">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="record">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Capture</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Capture<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Record  /  Screen or window</p>
 <h1>Record a demonstration</h1>
-<p class="lead">Select the smallest window that shows the task. Use a display only when the demonstration needs more than one app. Close unrelated windows and hide credentials.</p>
+<p class="lead">Record a single window for one app or a display for several. Close unrelated windows and hide credentials.</p>
 <figure style="--limit:395px"><div class="frame"><img src="images/record.png" alt="Choosing System audio adds a consent check before you can start."></div><figcaption>Choosing System audio adds a consent check before you can start.</figcaption></figure><ol class="steps">
 <li><p><b>Choose the source.</b> Select a window thumbnail and verify its name beside <b>Start recording</b>. Under <b>Add details</b>, enter a task title, context and project.</p></li>
-<li><p><b>Open Capture options.</b> Use <b>Microphone</b> for narration and <b>System audio</b> for other participants. Obtain permission from everyone before confirming consent. Check the engine destination.</p></li>
+<li><p><b>Open Capture options.</b> Use <b>Microphone</b> for narration and <b>System audio</b> for others. Get everyone’s consent and check the <a href="#privacy">engine destination</a>.</p></li>
 <li><p><b>Choose Start recording.</b> Show the action, why you chose it and the result you expect. Place a marker at a decision. Choose <b>Stop recording</b> and open the recording in Library to follow processing.</p></li>
-</ol><aside><b>Capture defaults.</b> Set defaults under <b>Settings → Recording</b>. Click tracking can save app names, shortcuts and character counts. Field text is optional. Even with it off, video can show what you type.</aside>
+</ol><aside><b>Capture defaults.</b> In <b>Settings → Recording</b>, check click tracking and field text. Video can still show what you type with both options off.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 08 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">08 / 24</span><nav class="paging" aria-label="Pages"><a href="#speakers">← Previous</a><a href="#import">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="import">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Capture</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Capture<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Import  /  Record → Link</p>
 <h1>Use a saved video or playback link</h1>
@@ -223,25 +344,25 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <li><p>Enter a title and describe the task to find. Choose a project, verify the engine destination, confirm permission and select <b>Import and process</b>. The recording page shows progress and warnings.</p></li>
 </ol><h2>When you have a link</h2><p>Choose <b>Record → Link</b>, paste the authorized playback URL and choose <b>Open</b>. Sign in inside the player if needed. Confirm permission, choose <b>Start recording</b> and play the video. Switch between <b>Silent</b> and <b>Listen</b> to control monitoring. Stop a live stream manually. This captures playback and does not send a bot to join a meeting.</p>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 09 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">09 / 24</span><nav class="paging" aria-label="Pages"><a href="#record">← Previous</a><a href="#reader">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="reader">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Capture</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Capture<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Teleprompter  /  Reading controls</p>
 <h1>Keep your script near the camera</h1>
 <p class="lead">Use the reader on its own, while presenting or during a demonstration. A blank line divides the script into sections you can advance as the audience follows along.</p>
 <figure style="--limit:300px"><div class="frame"><img src="images/prompter.png" alt="Automatic pacing reveals a speed control. The section count follows the blank lines in the script."></div><figcaption>Automatic pacing reveals a speed control. The section count follows the blank lines in the script.</figcaption></figure><ol class="steps">
 <li><p>Choose <b>Below camera</b> to place the black reader at the top of the built-in display, or <b>On the desktop</b> to drag and resize it. Lrny remembers the desktop position and size.</p></li>
-<li><p>For <b>Advance by section</b>, choose <b>Open reader</b> and click the words or press →. Press ← to go back. For <b>Automatic pacing</b>, set words per minute, open the reader and press <b>Play</b>. Pause when someone asks a question.</p></li>
+<li><p>In <b>Advance by section</b>, choose <b>Open reader</b>. Click the words or press → to advance and ← to go back. For <b>Automatic pacing</b>, set the speed, open the reader and press <b>Play</b>.</p></li>
 </ol><figure style="--limit:145px"><div class="frame"><img src="images/reader.png" alt="The desktop reader in manual mode. Press Esc to close it."></div><figcaption>The desktop reader in manual mode. Press Esc to close it.</figcaption></figure><aside><b>While sharing.</b> Share a single presentation window. To advance from another app, enable ⌘ Option → on Mac or Ctrl + Alt + → on Windows. Save a copy of your script before closing Lrny.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 10 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">10 / 24</span><nav class="paging" aria-label="Pages"><a href="#import">← Previous</a><a href="#trace">Next →</a></nav></footer>
 </article>
 
-<article class="sheet tight" id="trace">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Workflow skills</span></header>
+<article class="sheet nocturne tight" id="trace">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Workflow skills<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Workflow map  /  Trace path</p>
 <h1>Try both sides of a decision</h1>
@@ -252,11 +373,11 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <li><p>Choose <b>Inspect step</b> to check the selected instruction or press Esc to exit. A dashed outline flags low confidence. Review the recording before accepting that step.</p></li>
 </ol><aside>Check the path summary and expected result. <b>Try another branch</b> returns to the last decision. Tracing runs no tools and approves no steps.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 11 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">11 / 24</span><nav class="paging" aria-label="Pages"><a href="#reader">← Previous</a><a href="#review">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="review">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Workflow skills</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Workflow skills<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Workflow  /  Review workflow</p>
 <h1>Check the evidence before approval</h1>
@@ -267,11 +388,11 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <li><p>Finish the remaining cards. At the final check, read the change summary and destinations, then choose <b>Approve workflow</b>. Linked project folders and configured personal installs can update when you approve.</p></li>
 </ol><div class="cols"><div><h2>Pausing a review</h2><p>Press Esc to leave. Reopen to finish. Editing a checked step returns it to review.</p></div><div><h2>Keyboard safety</h2><p>Use a click or the letter shortcut shown on the current card. Enter and Space do not commit an approval in the card review.</p></div></div><aside><b>Scope of approval.</b> Approving instructions does not authorize changes or messages.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 12 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">12 / 24</span><nav class="paging" aria-label="Pages"><a href="#trace">← Previous</a><a href="#access">Next →</a></nav></footer>
 </article>
 
 <article class="sheet " id="access">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Workflow skills</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Workflow skills<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Workflow  /  Automation  /  Required access</p>
 <h1>Find the access an agent needs</h1>
@@ -282,11 +403,11 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <li><p>Ask the agent to compare the chosen path with its available tools. A compatible MCP client can call <code>check_workflow_access</code> with tool metadata. Lrny cannot inspect every agent session or grant access.</p></li>
 </ol><h2>A useful first request</h2><p>“Use the failed-build skill for this run. Tell me what you can read now, which tools are missing and which steps would change anything. Show the diagnosis first. Wait for my confirmation before making changes or posting a reply.”</p><aside><b>Example gap.</b> If the agent can read logs but cannot post to chat, ask for a draft reply. Decide separately whether it should get permission to post.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 13 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">13 / 24</span><nav class="paging" aria-label="Pages"><a href="#review">← Previous</a><a href="#preview">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="preview">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Workflow skills</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Workflow skills<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Workflow  /  Preview skill</p>
 <h1>Read what the agent will receive</h1>
@@ -297,44 +418,45 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <li><p>If this is a draft, choose <b>Review workflow</b>. Once approved, choose <b>Add skill to</b> on the workflow for a personal installation, or <b>Project agents</b> for a linked project.</p></li>
 </ol><aside><b>Choose a scope.</b> Use a <a href="#folders">linked code folder</a> when the skill belongs to one project. Use a <a href="#export">reviewed project file</a> for a hosted project.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 14 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">14 / 24</span><nav class="paging" aria-label="Pages"><a href="#access">← Previous</a><a href="#meeting">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="meeting">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Meeting reviews</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Meeting reviews<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Meetings  /  Import transcript</p>
 <h1>Find a decision in a meeting</h1>
 <p class="lead">A processed recording can give you a summary, decisions, actions, owners and open questions. Use a private review to turn one exchange into a procedure.</p>
-<figure style="--limit:259px"><div class="frame"><img src="images/meeting.png" alt="Choose a speaker to filter the transcript. Alex has two passages in this example."></div><figcaption>At 12:45 Alex explains when to stop. At 24:40 the approval limit is still an open question.</figcaption></figure><ol class="steps">
+<figure style="--limit:259px"><div class="frame"><img src="images/meeting.png" alt="Choose a speaker to filter the transcript. Alex has two passages in this example."></div><figcaption>The exception is clear at 12:45. The approval limit is still uncertain at 24:40.</figcaption></figure>
+<p class="pull">“If the references differ, stop.” <small>ALEX / 12:45</small></p><ol class="steps">
 <li><p>Choose <b>Meetings → Import transcript</b>. Confirm permission, keep speaker labels for this example and select a VTT or SRT file. For a processed video, choose <b>Review meeting</b>.</p></li>
-<li><p>Under <b>Speakers</b>, select Alex, then <b>Use passage</b> at 12:45. Choose <b>Show context</b> to read Sam’s preceding instruction. Use <b>Add passage</b> to cite it and the later uncertainty.</p></li>
+<li><p><b>Speakers</b> counts passages, not minutes. Select Alex, then <b>Use passage</b> at 12:45. Choose <b>Show context</b> and <b>Add passage</b> to cite Sam’s instruction and the later uncertainty.</p></li>
 <li><p>For suggestions, choose <b>Find with model…</b> and check the destination before proceeding. Inspect requests under <b>Transcript and model activity</b>.</p></li>
 </ol><dl>
 <div><dt>Manual review</dt><dd>Write the procedure offline. No model account is required. A transcript alone has no screenshots to verify what was on screen.</dd></div>
 <div><dt>Model suggestions</dt><dd>A supported OpenAI-compatible reasoning endpoint receives transcript passages. Check each suggestion against the cited words.</dd></div>
 </dl><aside class="warn"><b>Speaker privacy.</b> Leaving labels off removes the labels from the review. The spoken words may still contain names or other identifiers.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 15 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">15 / 24</span><nav class="paging" aria-label="Pages"><a href="#preview">← Previous</a><a href="#handoff">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="handoff">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Meeting reviews</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Meeting reviews<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Meeting review  /  Review next outcome</p>
 <h1>Teach the exception to an agent</h1>
 <p class="lead">The returns lead reviews mismatches. Nobody confirmed who can approve one. Preserve that distinction when you write the procedure.</p>
 <figure style="--limit:415px"><div class="frame"><img src="images/outcome.png" alt="The reviewer adds a stop condition and selects Returns operations as the destination."></div><figcaption>The reviewer adds a stop condition and selects Returns operations as the destination.</figcaption></figure><ol class="steps">
 <li><p>Choose <b>Procedure</b>. For a draft, use <b>Edit wording and decisions</b>. Continue the review if references match. Otherwise, stop and ask the returns lead.</p></li>
-<li><p>State how to check the result. Leave the approval limit open with <b>Save private draft</b>, or require confirmation from the policy owner before proceeding.</p></li>
+<li><p>Require the policy owner to confirm the limit. To pause an edited draft, choose <b>Save and set aside</b>. Resume under <b>Set aside → Restore</b>.</p></li>
 <li><p>Choose a <b>Destination project</b> and <b>Preview handoff</b>. Check the wording for private details before <b>Approve and save</b>. Open <a href="#folders">Agents</a> to copy the skill to a workspace.</p></li>
 </ol><div class="cols"><div><h2>Keep the rule</h2><p>Save a confirmed limit as <b>Project knowledge</b>. Lee’s Friday spreadsheet is a <b>One-time action</b> for this meeting.</p></div><div><h2>Plan a lookup</h2><p>In an <b>Automation proposal</b>, ask which system can supply the reference. The proposal runs nothing.</p></div></div>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 16 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">16 / 24</span><nav class="paging" aria-label="Pages"><a href="#meeting">← Previous</a><a href="#facts">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="facts">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Project knowledge</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Project knowledge<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Project  /  Knowledge</p>
 <h1>Resolve conflicting instructions</h1>
@@ -345,11 +467,11 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <li><p>Check the resulting wording in <b>Knowledge</b>. Approve any remaining draft you verified. Use the filters to see which facts are approved and which still need work.</p></li>
 </ol><aside><b>What agents can see.</b> An existing approved fact can remain available during a disagreement. Resolve a risky conflict before relying on an agent to act on that rule.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 17 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">17 / 24</span><nav class="paging" aria-label="Pages"><a href="#handoff">← Previous</a><a href="#ask">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="ask">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Project knowledge</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Project knowledge<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Project  /  Ask</p>
 <h1>Diagnose a problem with Ask</h1>
@@ -360,11 +482,11 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <li><p>If you know the missing rule, enter one precise sentence with its scope. Choose <b>Add what I know</b> only when it is ready to share. This saves approved project knowledge under your name.</p></li>
 </ol><aside><b>Find existing material without a model call.</b> Choose <b>Search</b> or press ⌘K on Mac or Ctrl+K on Windows. Search for a step, fact, recording or question. Use the arrows and Enter to open a result.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 18 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">18 / 24</span><nav class="paging" aria-label="Pages"><a href="#facts">← Previous</a><a href="#folders">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="folders">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Agent access</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Agent access<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Project  /  Agents  /  Code folders</p>
 <h1>Connect a project to a code folder</h1>
@@ -375,11 +497,11 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <li><p>Choose <b>Sync now</b>. Inspect skipped items as well as the status. Use <b>Copy starter prompt</b> and paste it into a new agent chat in that workspace. Ask the agent to list its sources and missing access before taking action.</p></li>
 </ol><h2>For an approved meeting outcome</h2><p>Under <b>Meeting handoffs</b>, select <b>Choose destination</b>. Check the target, then <b>Copy skill</b>. Use its starter prompt and ask “The receipt says 4107, the payment says 4170. Who reviews this?” Expect the agent to stop and ask the returns lead. Replace this copy if the rule changes.</p><aside class="warn"><b>Before enabling evidence.</b> Workflow evidence can include cited screenshots, a timeline and a transcript covering the full recording. A receiving agent may send these files to its provider.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 19 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">19 / 24</span><nav class="paging" aria-label="Pages"><a href="#ask">← Previous</a><a href="#personal">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="personal">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Agent access</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Agent access<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Settings  /  Agents &amp; integrations</p>
 <h1>Choose personal installs or live search</h1>
@@ -390,11 +512,11 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <div><dt>Reviewer name</dt><dd>Check <b>Answers are saved under your name</b>. If you leave it empty, Lrny uses the computer’s user name.</dd></div>
 </dl><h2>Live access through MCP</h2><p>Under <b>Let agents search the whole library</b>, follow the setup instructions for your authorized client. In a fresh chat, ask for an approved workflow by title and verify its first step against the source.</p><aside class="warn"><b>Broader access.</b> The MCP connection can serve approved material across the library, including step screenshots. Use a linked folder or a project file if the agent should see only one project.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 20 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">20 / 24</span><nav class="paging" aria-label="Pages"><a href="#folders">← Previous</a><a href="#export">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="export">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Agent access</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Agent access<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Project  /  Agents  /  Project files and connectors</p>
 <h1>Share a file with a hosted project</h1>
@@ -408,11 +530,11 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <div><dt>Claude project</dt><dd>Add the file to project knowledge or the project library. Check the members and sharing rules before uploading.</dd></div>
 </dl><aside><b>Check the result.</b> Ask “Which document supports this decision, and what is still unknown?” Verify the cited wording before delegating a task.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 21 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">21 / 24</span><nav class="paging" aria-label="Pages"><a href="#personal">← Previous</a><a href="#storage">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="storage">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Reference</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Reference<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Settings  /  Library &amp; storage  /  Advanced</p>
 <h1>Find files and tune processing</h1>
@@ -423,11 +545,11 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <div><dt>Projects</dt><dd>Project facts, history, knowledge and approved handoffs. Private meeting reviews are stored separately inside the library.</dd></div>
 </dl><figure style="--limit:135px"><div class="frame"><img src="images/advanced.png" alt="Advanced controls how many screenshots the perception engine can read per recording."></div><figcaption>Advanced controls how many screenshots the perception engine can read per recording.</figcaption></figure><aside><b>If a brief action is missing.</b> Check the source video first. In <b>Advanced</b>, raise the key frame limit only if needed, then process the recording again. More frames can increase processing time and material sent to a chosen provider.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 22 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">22 / 24</span><nav class="paging" aria-label="Pages"><a href="#export">← Previous</a><a href="#policy">Next →</a></nav></footer>
 </article>
 
 <article class="sheet tight" id="policy">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Reference</span></header>
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Reference<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Settings  /  Policy notice</p>
 <h1>Check workplace and account rules</h1>
@@ -438,11 +560,11 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <div><dt>Shared folders</dt><dd>Review who can read the files, including via backups or repository sync. Check the receiving agent’s policies separately.</dd></div>
 </dl><h2>Provider references</h2><p><a href="https://code.claude.com/docs/en/legal-and-compliance">Claude Code terms and credentials</a> &nbsp;·&nbsp; <a href="https://learn.chatgpt.com/docs/non-interactive-mode">Codex non-interactive mode</a></p><aside class="warn"><b>Company meetings.</b> Check permission to record, process and share content.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 23 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">23 / 24</span><nav class="paging" aria-label="Pages"><a href="#storage">← Previous</a><a href="#help">Next →</a></nav></footer>
 </article>
 
-<article class="sheet tight" id="help">
-<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span>Reference</span></header>
+<article class="sheet nocturne tight" id="help">
+<header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Reference<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
 <p class="route">Troubleshooting  /  Quick reference</p>
 <h1>When something gets in the way</h1>
@@ -453,11 +575,11 @@ code{font: .91em "SFMono-Regular",Menlo,monospace;overflow-wrap:anywhere}
 <div><dt>Processing blocked</dt><dd>Verify both <a href="#engines">engine roles</a> and their model IDs. If local-only is on, start the local server and confirm both roles show a loopback destination. Test each role before retrying.</dd></div>
 <div><dt>Transcript missing</dt><dd>Check that the source has audible speech on the selected channel. Install and select a <a href="#speech">speech model</a>, or pair the video with matching captions. Process it again.</dd></div>
 <div><dt>Wrong speaker</dt><dd>Check the source audio and any imported labels. A shared channel can contain multiple people. Review <a href="#speakers">speaker settings</a> before reprocessing.</dd></div>
-<div><dt>Approval unavailable</dt><dd>Revisit skipped steps, fix flagged issues and wait for edits to save. A walkthrough alone leaves steps unreviewed. Open <a href="#review">Review workflow</a> to finish.</dd></div>
+<div><dt>Approval unavailable</dt><dd>If you see <b>Not saved</b>, press <b>Retry</b> before leaving the page. In <a href="#review">Review workflow</a>, revisit skipped steps and fix flagged issues. Tracing a path leaves steps unreviewed.</dd></div>
 <div><dt>Agent cannot find a skill</dt><dd>Check the approved version, selected target and <a href="#folders">folder sync</a>. Inspect skipped files. Start a new chat in that same workspace with the copied starter prompt. Replace stale hosted files manually.</dd></div>
 </dl><aside><b>For support.</b> Share the app version, the action that failed and a sanitized error. Remove private folder names, screenshots, transcripts, keys and company data before sending a report.</aside>
 </main>
-<footer><a href="#contents">Contents</a><span>Illustrations use sample data &nbsp; &nbsp; 24 / 24</span></footer>
+<footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">24 / 24</span><nav class="paging" aria-label="Pages"><a href="#policy">← Previous</a><a href="#start">Cover ↑</a></nav></footer>
 </article>
 </body>
 </html>
