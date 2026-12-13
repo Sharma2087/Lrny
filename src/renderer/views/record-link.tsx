@@ -12,6 +12,7 @@ import { Button, Card, Checkbox, Field, Notice, TextInput, Toggle, cx } from '..
 import { duration } from '../format.ts';
 import { useApp } from '../state.tsx';
 import { AboutCard, RecordDisclosure, useRememberedProject } from './record-about.tsx';
+import { useSetupField } from '../setup-draft.ts';
 import { DestinationLine } from './destination-line.tsx';
 
 type Playback = Pick<StartLinkRecordingOptions, 'hear' | 'hidePlayer' | 'fromStart' | 'stopAtEnd'>;
@@ -20,29 +21,27 @@ const DEFAULT_PLAYBACK: Playback = { hear: false, hidePlayer: true, fromStart: t
 
 export function LinkSetup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
   const { api, attempt, labels } = useApp();
-  const [url, setUrl] = useState('');
+  const [address, setAddress] = useSetupField('link', 'address', null);
   const [page, setPage] = useState<LinkPage | null>(null);
   const [opening, setOpening] = useState(false);
-  const [title, setTitle] = useState('');
-  const [notes, setNotes] = useState('');
-  const [project, setProject] = useRememberedProject();
-  const [playback, setPlayback] = useState<Playback>(DEFAULT_PLAYBACK);
+  const url = address ?? page?.url ?? '';
+  const edited = !!page?.open && address !== null && address.trim() !== page.url;
+  const ready = !!(page?.open && page.url && !page.loading && !page.problem && !edited && !opening);
+  const [title, setTitle] = useSetupField('link', 'title', '');
+  const [notes, setNotes] = useSetupField('link', 'notes', '');
+  const [project, setProject] = useRememberedProject('link');
+  const [playback, setPlayback] = useSetupField('link', 'playback', DEFAULT_PLAYBACK);
   const [consentUrl, setConsentUrl] = useState<string | null>(null);
-  const consent = Boolean(page?.open && page.url && consentUrl === page.url);
+  const consent = ready && consentUrl === page?.url;
   const [starting, setStarting] = useState(false);
 
   useEffect(() => {
-    api.getLinkPage().then(
-      (p) => {
-        setPage(p);
-        if (p.url) setUrl(p.url);
-      },
-      () => undefined,
-    );
-    return api.on('link-page', setPage);
+    const off = api.on('link-page', setPage);
+    void api.getLinkPage().then(initial => setPage(p => p ?? initial), () => undefined);
+    return off;
   }, []);
 
-  useEffect(() => { setConsentUrl(null); }, [page?.open, page?.url]);
+  useEffect(() => { setConsentUrl(null); }, [page?.open, page?.url, page?.loading, page?.problem]);
 
   const open = async () => {
     if (opening || !url.trim()) return;
@@ -51,21 +50,25 @@ export function LinkSetup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
     const p = await attempt(() => api.openLink(url), 'Copy the full address from your browser’s address bar, then press Open again.');
     setOpening(false);
     if (!p) return;
+    if (!p.problem && p.open) setAddress(null);
     setPage(p);
     // A page always opens silent; someone who chose to hear it gets that as soon as it is open.
     if (playback.hear) void api.linkPlayer('listen').then(setPage, () => undefined);
   };
-  const player = (action: 'show' | 'back' | 'reload' | 'close') => void attempt(() => api.linkPlayer(action).then(setPage), 'Try again in a moment.');
+  const player = (action: 'show' | 'back' | 'reload' | 'close') => {
+    if (action !== 'show') setConsentUrl(null);
+    void attempt(() => api.linkPlayer(action).then(setPage), 'Try again in a moment.');
+  };
 
   const media = page?.open ? page.media : null;
   const finite = media?.durationSec != null;
   const set = <K extends keyof Playback>(k: K, v: Playback[K]) => setPlayback((p) => ({ ...p, [k]: v }));
 
   const start = async () => {
-    if (!page?.open || !consent || opening || starting) return;
+    if (!page?.open || !consent || !consentUrl || opening || starting) return;
     setStarting(true);
     await attempt(
-      () => api.startLinkRecording({ title: title.trim(), notes: notes.trim(), ...playback, hear: page?.open ? !page.silent : playback.hear, fromStart: playback.fromStart && finite, stopAtEnd: playback.stopAtEnd && finite, meetingConsent: consent, project }),
+      () => api.startLinkRecording({ confirmedUrl: consentUrl, title: title.trim(), notes: notes.trim(), ...playback, hear: page?.open ? !page.silent : playback.hear, fromStart: playback.fromStart && finite, stopAtEnd: playback.stopAtEnd && finite, meetingConsent: consent, project }),
       'Show the player and check that the page still shows the video, then press Start recording again.',
     );
     setStarting(false);
@@ -80,10 +83,13 @@ export function LinkSetup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
           <div class="form">
             <Field label="Address" htmlFor="link-url" hint="Open the link in the player and sign in there if needed.">
               <div class="link-open">
-                <TextInput id="link-url" type="url" value={url} onInput={setUrl} placeholder="https://…" mono onEnter={() => void open()} />
-                <Button icon={<IconLink size={14} />} busy={opening} disabled={!url.trim()} onClick={() => void open()}>Open</Button>
+                <TextInput id="link-url" type="url" value={url} disabled={opening || starting} onInput={v => { setAddress(v); setConsentUrl(null); }} placeholder="https://…" mono onEnter={() => void open()} />
+                <Button icon={<IconLink size={14} />} busy={opening} disabled={starting || !url.trim()} onClick={() => void open()}>Open</Button>
               </div>
             </Field>
+            {edited && !opening && <Notice tone="warning" title="The player still shows the previous page">
+              Choose Open to load the new address, or <button class="link" type="button" onClick={() => setAddress(null)}>use the open page</button>.
+            </Notice>}
             {page?.open ? <PageStatus page={page} onAction={player} /> : null}
             {page?.problem ? <Notice tone="warning" title={page.problem} /> : null}
           </div>
@@ -91,8 +97,8 @@ export function LinkSetup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
         <div class="record-controls">
           <section class="capture-start" aria-label="Start recording">
             <div class="capture-selection"><IconLink size={16} /><span>{page?.open ? page.title || linkHost(page.url) || 'Open page' : 'No link open'}</span></div>
-            <div class={cx('consent', page?.open && !consent && 'is-required')}>
-              <Checkbox checked={consent} disabled={!page?.open} onChange={yes => setConsentUrl(yes && page?.open ? page.url : null)}>Everyone in this recording agreed to be recorded.</Checkbox>
+            <div class={cx('consent', ready && !consent && 'is-required')}>
+              <Checkbox checked={consent} disabled={!ready || starting} onChange={yes => setConsentUrl(yes && page?.open ? page.url : null)}>Everyone in this recording agreed to be recorded.</Checkbox>
             </div>
             <Button variant="primary" size="lg" class="start-btn" icon={<IconRecord size={16} />} busy={starting} disabled={!page?.open || !consent || opening} onClick={() => void start()}>Start recording</Button>
             <DestinationLine />

@@ -6,7 +6,7 @@
 // speakers: anything else can play meanwhile, and none of it gets into the recording. Silence is the player's own
 // switch (see link-player.ts), not a side effect of capturing, so it holds before, during and after the recording
 // and can be flipped while it runs.
-import { linkHost, mediaFinished } from '../core/link.ts';
+import { assertConfirmedPage, linkHost, mediaFinished } from '../core/link.ts';
 import type { StartLinkRecordingOptions } from '../shared/api.ts';
 import type { LinkPlayer } from './link-player.ts';
 import type { CapturePlan } from './recording.ts';
@@ -17,8 +17,7 @@ const PAUSED_SEC = 60;
 export function linkCapturePlan(player: LinkPlayer, o: StartLinkRecordingOptions): CapturePlan {
   if (!o.meetingConsent) throw new Error('Confirm that everyone in the recording agreed to be recorded, then start again.');
   const page = player.page();
-  if (!page.open || !page.url) throw new Error('Open a link first, then start recording.');
-  const url = page.url;
+  const url = assertConfirmedPage(page, o.confirmedUrl);
   const hadVideo = Boolean(page.media);
   // Auto-stop waits until the video has played in this recording: a video left at its end must not stop it at once.
   let played = false;
@@ -34,6 +33,7 @@ export function linkCapturePlan(player: LinkPlayer, o: StartLinkRecordingOptions
     session: { source: 'link', link: { url, pageTitle: page.title }, display: null, audioLayout: 'mixed', participants: [], capture: null, meetingConsent: true, project: o.project },
     // The capture leaves the page's speakers alone (local echo on); the player's switch decides what is heard.
     streams: async () => {
+      assertConfirmedPage(player.page(), url);
       const frame = player.frame();
       return { video: frame, audio: frame, enableLocalEcho: true };
     },

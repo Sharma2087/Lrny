@@ -34,6 +34,10 @@ UI work without Electron: `npm run preview` serves the renderer against a mock A
 
 Choose a screen or window and press **Start recording**. Use **Add details** to supply a title, context or project. You can also open the saved recording and choose **Edit details** after processing finishes. Changing the title or context saves locally. Filing a processed recording under a new project starts processing for that project and puts its new facts in review. The editor shows the configured processing destination before you save a project move.
 
+**Check the destination.** Use **Change** from Record, Import or Project → Ask to check your engines. The back link above Settings returns to your task. Setup details and unsent questions stay in memory during this detour. Leaving the task or closing the app clears that draft. Confirm consent again after returning. If a save fails, retry it or explicitly discard unsaved changes.
+
+**Import a video.** Add the matching VTT or SRT if available. Check **Before you import** for the processing destination. If the captions are missing or unreadable, Lrny tries to transcribe the audio. A custom speech server can receive unmasked audio for this step. Choose **Review a transcript** for a transcript alone. You can cancel that dialog without losing the video form.
+
 ### Permissions (macOS)
 
 - **Screen Recording** lets the source picker show your screens and windows. Grant access from Record when you want to choose a source. Follow the macOS relaunch instruction if it appears.
@@ -46,6 +50,8 @@ Choose a screen or window and press **Start recording**. Use **Add details** to 
 Windows needs no prompts. Link recordings need none of these permissions.
 
 ### Recording a link in the background
+
+After editing the address, choose **Open** to load it or **use the open page** to restore the current address. Check the player and confirm consent. Lrny checks that the URL still matches before capturing the page.
 
 Record → **Link**: paste a link (a Teams/Stream/SharePoint, Zoom or Google Drive recording, a training video, a web
 meeting) and it opens in the player, a separate sandboxed browser window with its own remembered sign-ins. Sign in or
@@ -89,9 +95,8 @@ After approval, linked project skills carry a machine-readable `references/acces
 - **Ask:** a project's Ask tab answers a question from the project's own knowledge and workflows, with the sources
   it stands on (who said it, in which recording, when), how sure it is, and what it had to assume. What the project
   doesn't cover is said plainly, and you can add what you know: it becomes approved knowledge under your name. The
-  question and the matching facts and steps go to your reasoning engine (the tab says where); every ask is kept in
-  the project's `asks.jsonl`.
-- **Use approved knowledge in a code project.** Open the Lrny project’s **Agents** tab and link the existing workspace once. Choose the skill roots your agent reads. Subsequent syncs write reviewed steps, decisions, the workflow graph and project knowledge into that folder. In your agent, open the same workspace, start a chat and paste the starter prompt. Personal skill installs use `~/.claude/skills` or `~/.agents/skills`. The old Codex-specific install target still points to its legacy directory.
+  reasoning engine receives the question, project title and description, and matching sources. These can include labelled drafts and quoted evidence. Lrny keeps each completed exchange in the project's `asks.jsonl`.
+- **Use approved knowledge in a code project.** Open the Lrny project’s **Agents** tab and link the existing workspace once. Choose the skill roots your agent reads. Check the sync result for drafts and skipped items. Open the workflow from that list to review it. Subsequent syncs write reviewed steps, decisions, the workflow graph and project knowledge into that folder. In your agent, open the same workspace, start a chat and paste the starter prompt. Personal skill installs use `~/.claude/skills` or `~/.agents/skills`. The old Codex-specific install target still points to its legacy directory.
 - **Use a hosted project.** Export the project file from the Agents tab, inspect the exact Markdown, save it locally and add it to **Sources** in ChatGPT Projects or **Project knowledge** in Claude Projects. Assigned task owners and source attribution have separate switches, both off initially. Replace the saved source after an approved revision. ChatGPT Work can also use a local folder explicitly attached to the project where workspace policy allows. Lrny does not connect your accounts or upload the file.
 
 ## User guide and policy notice

@@ -4,6 +4,7 @@
 // One quiet line at the point of decision (Record, Link, Import): where this recording's screenshots and transcript
 // will go, from the current engine settings, worded by core/llm/destination.ts, with a way to change it.
 import { useEffect, useState } from 'preact/hooks';
+import { CUSTOM_SPEECH } from '../../shared/speech.ts';
 import { engineDestination } from '../../core/llm/destination.ts';
 import type { Settings } from '../../core/schemas.ts';
 import { IconLock, IconZap } from '../components/icons.tsx';
@@ -23,10 +24,10 @@ export function useEngineRouting(): Record<string, string> {
   return env;
 }
 
-export function DestinationLine({ class: cls }: { class?: string }) {
+export function DestinationLine({ class: cls, audio = true }: { class?: string; audio?: boolean }) {
   const { api, navigate } = useApp();
   const routingEnv = useEngineRouting();
-  const [settings, setSettings] = useState<Pick<Settings, 'engines' | 'localOnly'> | null>(null);
+  const [settings, setSettings] = useState<Pick<Settings, 'engines' | 'localOnly' | 'speechModel' | 'speechServer'> | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     api.getSettings().then(setSettings, () => setFailed(true));
@@ -39,13 +40,21 @@ export function DestinationLine({ class: cls }: { class?: string }) {
   let message = failed ? 'Processing destination unavailable.' : 'Checking processing destination…';
   if (settings) {
     if (blocked) message = 'Local-only mode is on. Choose a local model to process this recording.';
-    else if (local) message = `Processing stays on this computer with ${where}.`;
+    else if (local) message = `Screenshots and transcripts stay on this computer with ${where}.`;
     else message = `Screenshots and the transcript go to ${where}.`;
   }
+  const server = audio && settings?.speechModel === CUSTOM_SPEECH;
+  const locked = (local && !server) || blocked;
   return (
-    <p class={cx('dest-line', (local || blocked) && 'is-local', cls)}>
-      {local || blocked ? <IconLock size={13} /> : <IconZap size={13} />}
+    <p class={cx('dest-line', locked && 'is-local', cls)}>
+      {locked ? <IconLock size={13} /> : <IconZap size={13} />}
       <span>
+        {server && settings && <span class="speech-disclosure">
+          {settings.localOnly || !settings.speechServer
+            ? 'The custom speech server is unavailable. Choose a downloaded model for transcription.'
+            : 'For transcription, your local server receives unmasked audio and could forward it.'}{' '}
+          <button type="button" class="link" onClick={() => navigate({ view: 'settings', section: 'recording' })}>Speech settings</button>
+        </span>}
         {message}{' '}
         {(settings || failed) && <button type="button" class="link" onClick={() => navigate({ view: 'settings', section: 'engines' })}>
           {blocked || failed ? 'Open Engines' : 'Change'}

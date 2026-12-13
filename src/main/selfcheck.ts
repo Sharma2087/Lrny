@@ -167,6 +167,17 @@ export async function runSelfCheck(win: BrowserWindow, opts: Options): Promise<n
         return 'Record, import and link available';
       } finally { await dismissPreview(); }
     });
+    if (v.name === 'import') await check('return from engine settings keeps the import draft', async () => {
+      await waitFor("!!document.querySelector('.import-review .dest-line > span > button')", 'No way to check the engine from Import.');
+      await run("document.querySelector('#imp-title').value = 'Example task'; document.querySelector('#imp-title').dispatchEvent(new Event('input', { bubbles: true }))");
+      await run("document.querySelector('.import-review .dest-line > span > button').click()");
+      await waitFor("!!document.querySelector('.settings-body') && !!document.querySelector('main .crumbs button')", 'No way back from Settings.');
+      await run("document.querySelector('main .crumbs button').click()");
+      await waitFor("document.querySelector('#imp-title')?.value === 'Example task'", 'The import title was lost.');
+      if (await run("document.querySelector('.consent input').checked || !document.querySelector('.import-review .start-btn').disabled")) throw new Error('Import enabled without consent.');
+      await run("document.querySelector('#imp-title').value = ''; document.querySelector('#imp-title').dispatchEvent(new Event('input', {bubbles:true}))");
+      return 'Title preserved, import still requires consent';
+    });
     if (v.name === 'speech') await check('speech settings', async () => {
       await waitFor("document.querySelectorAll('.speech-choices .model').length === 3", 'The speech model choices did not load.');
       await run("document.querySelector('.speech-card').scrollIntoView({block:'start'})");

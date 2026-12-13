@@ -4,6 +4,15 @@
 // Link recordings: what a pasted link may be, and how the page's main video is found and driven. The scripts here run
 // inside the page (every frame), so they only read and return plain values.
 
+/** Recheck immediately before taking the player frame, including after asynchronous setup. */
+export function assertConfirmedPage(page: { open: boolean; url: string | null; problem: string | null; loading: boolean }, confirmedUrl: string) {
+  if (!page.open || !page.url) throw new Error('Open a link first, then start recording.');
+  if (!confirmedUrl || page.url !== confirmedUrl || page.loading || page.problem) {
+    throw new Error('The player changed or is still loading. Check the open page and confirm consent again.');
+  }
+  return page.url;
+}
+
 /** A link the player may open: http(s) only. A bare host like `teams.microsoft.com/…` gets https://. */
 export function normalizeLink(input: string): string {
   const text = input.trim();

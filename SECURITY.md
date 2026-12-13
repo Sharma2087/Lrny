@@ -24,8 +24,9 @@ Lrny. For anything sensitive, use a local model, and turn on **Settings → Priv
 this computer**: it then refuses to use any engine that isn't local (the hand-off folder counts as not local, since
 you can't know where its agent sends things), before anything is sent, and Settings stops checking or testing them.
 
-**Ask** (a project's Ask tab, or `visuallearner ask`) sends your question, and the facts and steps of that project
-that match it, to the **reasoning** engine: the same destinations as above, said on the tab before you send. It goes
+**Ask** (a project's Ask tab, or `visuallearner ask`) sends the question, project title and description, and selected
+project sources to the **reasoning** engine. Sources can include labelled drafts, workflow steps, owner answers,
+speaker names and quoted evidence. The tab names the destination before you send. The request goes
 through the same gate as processing, is listed in `sent.jsonl` in the project's folder, and is refused under "Keep
 everything on this computer" unless that engine is local. A project with nothing on file is not sent anywhere. The
 app hands the question to its processing child in a file only your account can read, removed afterwards, never on a

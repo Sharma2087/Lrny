@@ -12,6 +12,7 @@ import { IconArrowRight, IconCheck, IconLock, IconSearch, IconZap } from '../com
 import { useSearchTarget } from '../components/search-target.ts';
 import { Badge, Button, Spinner, TextArea, cx } from '../components/ui.tsx';
 import { when } from '../format.ts';
+import { useSetupField } from '../setup-draft.ts';
 import { useApp } from '../state.tsx';
 import { useEngineRouting } from './destination-line.tsx';
 import { BandPill } from './understanding.tsx';
@@ -21,27 +22,24 @@ type Citation = AskEntry['citations'][number];
 const KIND: Record<Citation['kind'], string> = { fact: 'Fact', step: 'Step', workflow: 'Workflow', answer: 'Answer' };
 const STARTERS = ['What did we decide, and who decided it?', 'What must an agent never do without asking?', 'What is still unclear or disputed?'];
 
-/** Where the question goes, said before it is sent. */
-function AskDestination() {
-  const { api, navigate } = useApp();
+/** Match the project context and labelled draft sources selected by gatherAskSources. */
+function useAskDestination() {
+  const { api } = useApp();
   const routing = useEngineRouting();
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    api.getSettings().then(setSettings, () => setSettings(null));
-  }, []);
-  if (!settings) return null;
+    api.getSettings().then(setSettings, () => setFailed(true));
+  }, [api]);
+  if (!settings) return { ready: false, local: false, message: failed ? 'Cannot check the reasoning engine.' : 'Checking the reasoning engine…' };
   const d = engineDestination(settings.engines.reasoning, routing);
-  return (
-    <p class={cx('dest-line', d.local && 'is-local')}>
-      {d.local ? <IconLock size={13} /> : <IconZap size={13} />}
-      <span>
-        {d.local ? `Stays on this computer: the answer comes from ${d.where}.` : `Your question and the facts and steps that match it go to ${d.where}. Nothing else does.`}{' '}
-        <button type="button" class="link" onClick={() => navigate({ view: 'settings', section: 'engines' })}>
-          Change
-        </button>
-      </span>
-    </p>
-  );
+  if (settings.localOnly && !d.local) {
+    return { ready: false, local: true, message: 'Local-only mode is on. Choose a local reasoning engine to ask this project.' };
+  }
+  const message = d.local
+    ? 'Your question stays on this computer with ' + d.where + '. Answers may cite drafts.'
+    : 'Your question, project title, description and relevant sources, including drafts, go to ' + d.where + '.';
+  return { ready: true, local: d.local, message };
 }
 
 export function AskTab({
@@ -61,18 +59,20 @@ export function AskTab({
   /** Opens a cited fact or step where it lives. */
   onOpen: (c: Citation) => void;
 }) {
-  const [text, setText] = useState('');
+  const { navigate } = useApp();
+  const destination = useAskDestination();
+  const [text, setText] = useSetupField('ask', 'question', '');
   const send = async () => {
     const q = text.trim();
-    if (!q || asking) return;
-    if (await onAsk(q)) setText('');
+    if (!q || asking || !destination.ready) return;
+    if (await onAsk(q)) setText(current => current.trim() === q ? '' : current);
   };
   return (
     <div class="ask">
       <div
         class="ask-box"
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
+          if (e.target instanceof HTMLTextAreaElement && !e.isComposing && e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             void send();
           }
@@ -80,8 +80,16 @@ export function AskTab({
       >
         <TextArea value={text} onInput={setText} rows={2} placeholder="Ask this project anything: a rule, a decision, how something is done, who said what…" />
         <div class="ask-box-foot">
-          <AskDestination />
-          <Button variant="primary" icon={<IconSearch size={14} />} busy={Boolean(asking)} disabled={!text.trim()} onClick={() => void send()}>
+          <p class={cx('dest-line', destination.local && 'is-local')}>
+            {destination.local ? <IconLock size={13} /> : <IconZap size={13} />}
+            <span>
+              {destination.message}{' '}
+              <button type="button" class="link" onClick={() => navigate({ view: 'settings', section: 'engines' })}>
+                {destination.ready ? 'Change' : 'Open Engines'}
+              </button>
+            </span>
+          </p>
+          <Button variant="primary" icon={<IconSearch size={14} />} busy={Boolean(asking)} disabled={!destination.ready || !text.trim()} onClick={() => void send()}>
             Ask
           </Button>
         </div>
@@ -101,7 +109,7 @@ export function AskTab({
       ) : asking ? null : (
         <div class="ask-empty">
           <p class="muted">
-            Answers come only from what this project has on file — approved facts, the steps of its workflows and the questions you answered — and each one shows its sources, how sure it is, and what it had to
+            Answers come only from what this project has on file — facts, workflow steps and your answers, including labelled drafts — and each one shows its sources, how sure it is, and what it had to
             assume. What the project doesn’t cover is said plainly, and you can add it.
           </p>
           <div class="ask-starters">

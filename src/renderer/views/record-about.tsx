@@ -4,7 +4,7 @@
 // The title, context and project a recording carries, shared by both Record setups and Import.
 import type { ComponentChildren } from 'preact';
 import { IconChevronDown } from '../components/icons.tsx';
-import { useState } from 'preact/hooks';
+import { useSetupField, type FormKind } from '../setup-draft.ts';
 import { Field, TextArea, TextInput } from '../components/ui.tsx';
 import { useApp } from '../state.tsx';
 import { ProjectPicker } from './project-pick.tsx';
@@ -13,9 +13,9 @@ import { ProjectPicker } from './project-pick.tsx';
 let lastProject: string | null = null;
 
 /** The project to file the next recording under, remembered across Record and Import (and dropped once deleted). */
-export function useRememberedProject(): [string | null, (slug: string | null) => void] {
+export function useRememberedProject(form: FormKind): [string | null, (slug: string | null) => void] {
   const { library } = useApp();
-  const [project, setProjectState] = useState<string | null>(lastProject);
+  const [project, setProjectState] = useSetupField(form, 'project', lastProject);
   const setProject = (slug: string | null) => {
     lastProject = slug;
     setProjectState(slug);

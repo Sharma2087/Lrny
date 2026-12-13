@@ -6,6 +6,7 @@
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
 import type { LibrarySnapshot, ProcessingState, RecordingState, VLApi } from '../shared/api.ts';
+import type { SetupDrafts } from './setup-draft.ts';
 import type { Route } from '../shared/routes.ts';
 
 export interface Problem {
@@ -37,6 +38,8 @@ export interface PlatformLabels {
 export interface AppCtx {
   api: VLApi;
   route: Route;
+  parent?: Route;
+  drafts: SetupDrafts;
   navigate: (r: Route, opts?: { replace?: boolean }) => void;
   library: LibrarySnapshot | null;
   libraryProblem: Problem | null;

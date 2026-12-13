@@ -5,6 +5,7 @@
 // on a timer, a failed one with a fix, a recording timer, permissions, engines and a speech-model download, a project
 // whose facts are reviewed with the same pure functions the app uses (core/knowledge.ts), automation briefs and
 // questions for the owner. Errors follow main's convention: "<what went wrong> — <how to fix it>".
+import { assertConfirmedPage } from '../core/link.ts';
 import { contentKey as norm } from '../core/util/content-key.ts';
 import { summarizeSpeakers, transcriptPage } from '../core/transcript-speakers.ts';
 import { API_ORIGIN, apiOrigin, connectionKey, isKeyProvider, providerConnections } from '../shared/engine-config.ts';
@@ -1274,7 +1275,7 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
     async startLinkRecording(options) {
       await delay(300);
       if (recState.active) throw new Error('A recording is already running — stop it first.');
-      if (!linkPage.open) throw new Error('Open a link first, then start recording.');
+      assertConfirmedPage(linkPage, options.confirmedUrl);
       if (!options.meetingConsent) throw new Error('Confirm that everyone in the recording agreed to be recorded, then start again.');
       checkProject(options.project);
       const id = `rec-${Date.now().toString(36)}`;

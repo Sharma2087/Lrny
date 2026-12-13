@@ -4,6 +4,7 @@
 // Project: one knowledge base built from every recording filed under it. Editable name and description, the counts,
 // and three tabs — Knowledge (facts to review), Questions (for the owner, and unanswered ones from meetings) and
 // Recordings (with the workflows made from them).
+import { ReturnLink } from '../components/return-link.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import { inboxTotal, listInbox, type InboxKind } from '../../core/inbox.ts';
 import { flowItems } from '../../core/answer-items.ts';
@@ -11,7 +12,7 @@ import { FactReviewFlow } from './fact-review.tsx';
 import { factCounts } from '../../core/knowledge.ts';
 import type { AgentFolderLink, AgentFolderOptions, FactReview, ProjectDetail, ProjectQuestion } from '../../shared/api.ts';
 import { Dialog } from '../components/dialog.tsx';
-import { IconChat, IconCheck, IconChevronLeft, IconFolder, IconPlus, IconRefresh, IconTrash } from '../components/icons.tsx';
+import { IconChat, IconCheck, IconFolder, IconPlus, IconRefresh, IconTrash } from '../components/icons.tsx';
 import { Button, Checkbox, EmptyState, LinkButton, Loading, Notice, QuietInput, StateBadge, StatusBadge, Tabs, cx } from '../components/ui.tsx';
 import { duration, plainTitle, plural, when } from '../format.ts';
 import type { AnswerScope, FactScope, ProjectTab } from '../../shared/routes.ts';
@@ -35,7 +36,7 @@ const REVIEW_DONE: Partial<Record<FactReview['type'], string>> = {
 };
 
 function folderNeedsAttention(link: AgentFolderLink): boolean {
-  return !!link.error || link.skipped.some(item => item.reason !== 'not approved yet' && item.reason !== 'every source recording must belong to this project');
+  return !!link.error || link.skipped.some(item => item.reason !== 'not approved yet');
 }
 
 export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, askId }: { slug: string; tab: ProjectTab; factId?: string; askId?: string; flow?: 'review' | 'answer'; scope?: FactScope | AnswerScope }) {
@@ -69,7 +70,7 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
   if (!detail) {
     return (
       <div class="page">
-        <Crumbs />
+        <ReturnLink />
         {problem ? <Notice tone="danger" title={problem.message} fix={problem.fix} actions={<Button onClick={() => void load()}>Try again</Button>} /> : <Loading />}
       </div>
     );
@@ -144,7 +145,7 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
   const answer = async (q: ProjectQuestion, text: string): Promise<boolean> => {
     const d = await attempt(() => api.answerQuestion(q.slug, q.question.id, text), 'Try again in a moment; your answer is still in the box.');
     if (!d) return false;
-    notify({ kind: 'success', message: `Answered. It’s now Q&A knowledge on “${q.workflowTitle}”, so agents can follow it.` });
+    notify({ kind: 'success', message: `Answer saved on “${q.workflowTitle}”. Only approved workflows are shared with agents.` });
     await load();
     return true;
   };
@@ -206,8 +207,9 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
     if (!folder) return;
     const d = await folderChange('add', () => api.linkAgentFolder(slug, folder, {}), 'Choose the folder of a repo or workspace that you can write to — not your home folder itself.');
     const link = d?.agentFolders.find((l) => l.path === folder);
-    if (link && folderNeedsAttention(link)) notify({ kind: 'info', message: 'Folder linked. Open the list of skipped items to see what needs attention.' });
-    else if (link) notify({ kind: 'success', message: link.counts.workflows + link.counts.knowledge ? 'Saved there as skills. It stays up to date after every approval and answer.' : 'Linked. Nothing is approved yet, so nothing was written: it fills in as you approve.' });
+    if (link?.error) notify({ kind: 'error', message: 'Folder linked, but sync failed.', fix: 'Check the folder details and choose Sync now to retry.' });
+    else if (link && folderNeedsAttention(link)) notify({ kind: 'info', message: 'Folder linked. Open the list of skipped items to see what needs attention.' });
+    else if (link) notify({ kind: 'success', message: link.counts.workflows + link.counts.knowledge ? 'Saved there as skills. It stays up to date after every approval and answer.' : 'Folder linked. Workflows and knowledge sync after approval. Choose a destination separately for meeting handoffs.' });
   };
   const syncFolders = async () => {
     const d = await folderChange('sync', () => api.syncAgentFolders(slug), 'Check that the folders still exist and can be written to, then try again.');
@@ -247,7 +249,7 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
   ];
 
   return (
-    <div class="page">
+    <div class="page project-page">
       {askUnlink ? (
         <Dialog
           title="Unlink this folder?"
@@ -269,7 +271,7 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
       {requestedFlow === 'review' ? <FactReviewFlow key={scope ?? 'all'} scope={scope === 'flagged' || scope === 'drafts' ? scope : undefined} detail={detail} onReview={saveReview} onClose={() => go(tab)} onFolders={() => go('agents')} /> : null}
       {flowOpen || requestedFlow === 'answer' ? <AnswerFlow key={scope ?? 'all'} scope={scope === 'questions' || scope === 'assumptions' ? scope : undefined} items={flow} onAnswer={answerItem} onDismiss={dismissItem}
         onClose={() => { setFlowOpen(false); if (requestedFlow === 'answer') go(tab); }} /> : null}
-      <Crumbs />
+      <ReturnLink />
       <header class="page-head">
         <div class="page-head-main">
           <h1 class="pj-title">
@@ -319,7 +321,10 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
         {tab === 'knowledge' ? (
           <ProjectKnowledge detail={detail} factId={factId} filter={shownFilter} onFilter={value => { setFilter(value); if (factId) go('knowledge'); }} onReview={review} onApproveReady={() => void approveReady()} approvingReady={busy === 'ready'} />
         ) : null}
-        {(tab === 'agents' || tab === 'knowledge') && <ProjectHandoffs key={slug} detail={detail} />}
+        {(tab === 'agents' || tab === 'knowledge') && <ProjectHandoffs key={slug} detail={detail} onFolders={() => {
+          go('agents');
+          requestAnimationFrame(() => document.getElementById('code-folders')?.focus());
+        }} />}
         {tab === 'questions' ? <QuestionsTab detail={detail} items={flow} onAnswer={answer} onDismiss={dismiss} /> : null}
         {tab === 'ask' ? (
           <AskTab
@@ -340,6 +345,7 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
         {tab === 'agents' ? (
           <AgentsTab
             links={detail.agentFolders}
+            workflows={detail.workflows}
             busy={folderBusy}
             onAdd={() => void addFolder()}
             onSync={() => void syncFolders()}
@@ -429,16 +435,6 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
   );
 }
 
-function Crumbs() {
-  const { navigate } = useApp();
-  return (
-    <div class="crumbs">
-      <LinkButton onClick={() => navigate({ view: 'library' })}>
-        <IconChevronLeft size={14} /> Library
-      </LinkButton>
-    </div>
-  );
-}
 
 function QuestionsTab({
   detail,
@@ -645,6 +641,7 @@ const FOLDER_OPTIONS: { key: keyof AgentFolderOptions; label: string; hint: stri
 /** Where the agents that work in a code folder find this project: its approved workflows and knowledge, as skills. */
 function AgentsTab({
   links,
+  workflows,
   busy,
   onAdd,
   onSync,
@@ -663,6 +660,7 @@ function AgentsTab({
   onExport: () => void;
   onOpenSettings: () => void;
   links: AgentFolderLink[];
+  workflows: ProjectDetail['workflows'];
   busy: string | null;
   onAdd: () => void;
   onSync: () => void;
@@ -671,27 +669,27 @@ function AgentsTab({
   onReveal: (path: string) => void;
   revealLabel: string;
 }) {
-  const { api, notify, attempt } = useApp();
+  const { api, notify, attempt, navigate } = useApp();
   const copyStarter = async (link: AgentFolderLink) => {
     const prompt = workspaceStarterPrompt(link.written, link.skipped);
     if (prompt && await attempt(() => api.copyText(prompt).then(() => true), 'Copy the starter prompt again.')) notify({ kind: 'success', message: 'Starter prompt copied. Open a chat in this workspace and paste it.' });
   };
   const wrote = (l: AgentFolderLink) => {
     const parts = [l.counts.workflows ? plural(l.counts.workflows, 'workflow') : null, l.counts.knowledge ? 'the project knowledge' : null].filter(Boolean).join(' and ');
-    return parts ? `${parts}${l.counts.memory ? ', listed in AGENTS.md and CLAUDE.md' : ''}` : 'No skills synced';
+    return parts ? `${parts}${l.counts.memory ? ', listed in AGENTS.md and CLAUDE.md' : ''}` : 'No workflows or project knowledge synced';
   };
   return (
     <div class="stack-lg">
       <section class="section">
         <div class="section-head">
-          <h2>Code folders</h2>
+          <h2 id="code-folders" tabIndex={-1}>Code folders</h2>
           <div class="section-actions">
             {links.length ? (
-              <Button size="sm" variant="ghost" icon={<IconRefresh size={13} />} busy={busy === 'sync'} onClick={onSync}>
+              <Button size="sm" variant="ghost" icon={<IconRefresh size={13} />} disabled={!!busy} busy={busy === 'sync'} onClick={onSync}>
                 Sync now
               </Button>
             ) : null}
-            <Button size="sm" variant={links.length ? 'secondary' : 'primary'} icon={<IconPlus size={13} />} busy={busy === 'add'} onClick={onAdd}>
+            <Button size="sm" variant={links.length ? 'secondary' : 'primary'} icon={<IconPlus size={13} />} disabled={!!busy} busy={busy === 'add'} onClick={onAdd}>
               Add a folder…
             </Button>
           </div>
@@ -701,60 +699,75 @@ function AgentsTab({
         </p>
         {links.length ? (
           <div class="af-list">
-            {links.map((l) => (
-              <article key={l.path} class={cx('af-card', busy === l.path && 'is-busy')}>
-                <div class="af-head">
-                  <code class="af-path" title={l.path}>
-                    {l.path}
-                  </code>
-                  <div class="af-actions">
-                    {l.syncedAt && !l.error && workspaceStarterPrompt(l.written, l.skipped) ? <Button size="sm" onClick={() => void copyStarter(l)}>Copy starter prompt</Button> : null}
-                    <Button size="sm" variant="ghost" icon={<IconFolder size={13} />} onClick={() => onReveal(l.path)}>
-                      {revealLabel}
-                    </Button>
-                    {decisions ? (
-                      <Button size="sm" variant="ghost" busy={busy === `adr:${l.path}`} onClick={() => onDecisions(l.path)} title={`Writes the ${plural(decisions, 'approved decision')} as ADR files in docs/adr: context, who decided, the quote, and what it replaced`}>
-                        Write decision records
+            {links.map((l) => {
+              const attention = folderNeedsAttention(l);
+              const written = l.counts.workflows + l.counts.knowledge > 0;
+              const drafts = l.skipped.filter(s => s.reason === 'not approved yet');
+              const status = attention ? 'Review skipped items' : !l.syncedAt ? 'Pending' : written ? 'Synced' : drafts.length ? 'Awaiting approval' : 'Linked';
+              const first = drafts[0];
+              const review = first && !attention && drafts.length === 1 && l.skipped.length === 1
+                ? workflows.find(w => w.slug === first.what && w.status === 'draft') : null;
+              return (
+                <article key={l.path} class={cx('af-card', busy === l.path && 'is-busy')}>
+                  <div class="af-head">
+                    <code class="af-path" title={l.path}>
+                      {l.path}
+                    </code>
+                    <div class="af-actions">
+                      {l.syncedAt && !l.error && workspaceStarterPrompt(l.written, l.skipped) ? <Button size="sm" disabled={!!busy} onClick={() => void copyStarter(l)}>Copy starter prompt</Button> : null}
+                      <Button size="sm" variant="ghost" icon={<IconFolder size={13} />} onClick={() => onReveal(l.path)}>
+                        {revealLabel}
                       </Button>
-                    ) : null}
-                    <Button size="sm" variant="ghost" onClick={() => onUnlink(l.path)}>
-                      Unlink
-                    </Button>
+                      {decisions ? (
+                        <Button size="sm" variant="ghost" disabled={!!busy} busy={busy === `adr:${l.path}`} onClick={() => onDecisions(l.path)} title={`Writes the ${plural(decisions, 'approved decision')} as ADR files in docs/adr: context, who decided, the quote, and what it replaced`}>
+                          Write decision records
+                        </Button>
+                      ) : null}
+                      <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => onUnlink(l.path)}>
+                        Unlink
+                      </Button>
+                    </div>
                   </div>
-                </div>
-                {l.error ? (
-                  <Notice tone="warning" title="The last sync didn’t work">
-                    {l.error}
-                  </Notice>
-                ) : (
-                  <p class="af-status">
-                    <StateBadge tone={folderNeedsAttention(l) ? 'warning' : l.syncedAt ? 'success' : 'neutral'}>{folderNeedsAttention(l) ? 'Review skipped items' : l.syncedAt ? 'Synced' : 'Pending'}</StateBadge>
-                    {l.syncedAt ? when(l.syncedAt) + ' · ' : ''}{wrote(l)}
-                  </p>
-                )}
-                <div class="af-options">
-                  {FOLDER_OPTIONS.map((o) => (
-                    <Checkbox key={o.key} checked={l.options[o.key]} disabled={busy === l.path} onChange={(v) => onOption(l.path, { [o.key]: v })}>
-                      {o.label} <span class="muted small">— {o.hint}</span>
-                    </Checkbox>
-                  ))}
-                </div>
-                {l.skipped.length ? (
-                  <details class="about af-skipped">
-                    <summary>
-                      <span>{plural(l.skipped.length, 'thing')} not written</span>
-                    </summary>
-                    <ul>
-                      {l.skipped.map((s, i) => (
-                        <li key={i}>
-                          <code>{s.what}</code> — {s.reason}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                ) : null}
-              </article>
-            ))}
+                  {l.error ? (
+                    <Notice tone="warning" title="The last sync didn’t work">
+                      {l.error}
+                    </Notice>
+                  ) : (
+                    <p class="af-status">
+                      <StateBadge tone={attention ? 'warning' : written && l.syncedAt ? 'success' : 'neutral'}>{status}</StateBadge>
+                      {l.syncedAt ? when(l.syncedAt) + ' · ' : ''}{wrote(l)}
+                    </p>
+                  )}
+                  {review ? (
+                    <div class="af-hold">
+                      <span>Draft kept in Lrny · {review.title}</span>
+                      <LinkButton onClick={() => navigate({ view: 'workflow', slug: review.slug, tab: 'steps', flow: 'review' })}>Review workflow</LinkButton>
+                    </div>
+                  ) : l.skipped.length ? (
+                    <details class="about af-skipped">
+                      <summary>
+                        <span>{drafts.length === l.skipped.length ? plural(drafts.length, 'draft') + ' kept in Lrny' : plural(l.skipped.length, 'item') + ' skipped'}</span>
+                      </summary>
+                      <ul>
+                        {l.skipped.map((s, i) => {
+                          const wf = workflows.find(w => w.slug === s.what);
+                          return <li key={i}>
+                            {wf ? <LinkButton onClick={() => navigate({ view: 'workflow', slug: wf.slug, tab: 'steps' })}>{wf.title}</LinkButton> : <code>{s.what}</code>} — {s.reason}
+                          </li>;
+                        })}
+                      </ul>
+                    </details>
+                  ) : null}
+                  <div class="af-options">
+                    {FOLDER_OPTIONS.map((o) => (
+                      <Checkbox key={o.key} checked={l.options[o.key]} disabled={!!busy} onChange={(v) => onOption(l.path, { [o.key]: v })}>
+                        {o.label} <span class="muted small">— {o.hint}</span>
+                      </Checkbox>
+                    ))}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         ) : (
           <EmptyState art={<IconFolder size={26} />} title="Not saved into any code folder yet">

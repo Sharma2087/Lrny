@@ -16,6 +16,7 @@ import { Button, Card, Checkbox, Kbd, Loading, Notice, Tabs, Toggle, cx } from '
 import { duration } from '../format.ts';
 import { explainError, useApp, type Problem } from '../state.tsx';
 import { AboutCard, RecordDisclosure, useRememberedProject } from './record-about.tsx';
+import { useSetupField } from '../setup-draft.ts';
 import { DestinationLine } from './destination-line.tsx';
 import { LinkSetup } from './record-link.tsx';
 
@@ -45,11 +46,12 @@ export function RecordView({ requestedMode }: { requestedMode?: RecordMode }) {
 }
 
 function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
-  const { api, attempt } = useApp();
+  const { api, attempt, notify } = useApp();
   const mac = api.platform === 'darwin';
   const [sources, setSources] = useState<CaptureSource[] | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [sourceId, setSourceId] = useState<string | null>(null);
+  const [source, setSource] = useSetupField('screen', 'source', null);
+  const sourceId = source?.id ?? null;
   const [perms, setPerms] = useState<PermissionState | null>(null);
   const [asked, setAsked] = useState<CapturePermission | null>(null);
   const [need, setNeed] = useState<CapturePermission | null>(null);
@@ -57,13 +59,15 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
   const lock = useRef(false);
   const startPanel = useRef<HTMLElement>(null);
   const mounted = useRef(false);
-  const [title, setTitle] = useState('');
-  const [notes, setNotes] = useState('');
-  const [project, setProject] = useRememberedProject();
+  const [title, setTitle] = useSetupField('screen', 'title', '');
+  const [notes, setNotes] = useSetupField('screen', 'notes', '');
+  const [project, setProject] = useRememberedProject('screen');
   const [cap, setCap] = useState<CaptureOptions | null>(null);
   const [optionsFailed, setOptionsFailed] = useState(false);
   const [consent, setConsent] = useState(false);
-  const [silentApp, setSilentApp] = useState(false);
+  const [silentApp, setSilentApp] = useSetupField('screen', 'silentApp', false);
+  const defaults = useRef<CaptureOptions | null>(null);
+  const [choices, setChoices] = useSetupField('screen', 'capture', {});
 
   const loadSources = async (requestAccess = false) => {
     if (lock.current) return;
@@ -76,17 +80,25 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
       setPerms(p);
       if (!canListSources(api.platform, p)) {
         setSources(null);
-        setSourceId(null);
+        setSource(null);
+        setConsent(false);
         return;
       }
       const list = await api.getCaptureSources();
       if (!mounted.current) return;
       setSources(list);
-      setSourceId(id => list.some(s => s.id === id) ? id : null);
+      // macOS can reuse a window ID after the original window closed.
+      if (source && !list.some(s => s.id === source.id && s.name === source.name && s.kind === source.kind && s.displayId === source.displayId)) {
+        setSource(null);
+        setConsent(false);
+        setSilentApp(false);
+        notify({ kind: 'info', message: 'The selected screen or window changed. Choose a source again.' });
+      }
     } catch (err) {
       if (!mounted.current) return;
       setSources(null);
-      setSourceId(null);
+      setSource(null);
+      setConsent(false);
       setProblem(explainError(err, 'Check screen recording access, then refresh the sources.'));
     } finally {
       lock.current = false;
@@ -98,7 +110,15 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
     setOptionsFailed(false);
     try {
       const settings = await api.getSettings();
-      if (mounted.current) setCap(settings.capture);
+      if (!mounted.current) return;
+      defaults.current = settings.capture;
+      // Only preserve differences. A changed boolean default supersedes an earlier override.
+      const overrides = { ...choices };
+      for (const key of Object.keys(overrides) as (keyof CaptureOptions)[]) {
+        if (overrides[key] === settings.capture[key]) delete overrides[key];
+      }
+      setChoices(overrides);
+      setCap({ ...settings.capture, ...overrides });
     } catch {
       if (mounted.current) setOptionsFailed(true);
     }
@@ -112,6 +132,11 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
   }, []);
 
   const set = <K extends keyof CaptureOptions>(key: K, value: CaptureOptions[K]) => {
+    setChoices(current => {
+      const overrides = { ...current, [key]: value };
+      if (defaults.current?.[key] === value) delete overrides[key];
+      return overrides;
+    });
     setCap(current => current ? { ...current, [key]: value } : current);
     if (key === 'systemAudio') setConsent(false);
   };
@@ -128,7 +153,8 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
       if (!p || !mounted.current) return;
       setPerms(p);
       if (!canListSources(api.platform, p)) {
-        setSourceId(null);
+        setSource(null);
+        setConsent(false);
         setSources(null);
         setNeed(null);
         return;
@@ -173,7 +199,10 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
     requestAnimationFrame(() => startPanel.current?.querySelector<HTMLButtonElement>('.start-btn')?.focus());
   };
   const chooseSource = (id: string) => {
-    setSourceId(id);
+    const item = sources?.find(s => s.id === id);
+    if (!item) return;
+    setSource({ id, name: item.name, kind: item.kind, displayId: item.displayId });
+    setSilentApp(false);
     setConsent(false);
   };
   const screenAccess = perms && !canListSources(api.platform, perms);
@@ -215,7 +244,7 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
               <Checkbox checked={consent} disabled={!selected} onChange={setConsent}>Everyone in this meeting agreed to be recorded.</Checkbox>
             </div> : null}
             <Button variant="primary" size="lg" class="start-btn" icon={<IconRecord size={16} />} disabled={!selected || !cap || working || missingConsent} onClick={() => cap && void start(cap)}>Start recording</Button>
-            <DestinationLine />
+            <DestinationLine audio={!!(cap?.microphone || cap?.systemAudio)} />
           </section>
           {optionsFailed ? <Notice tone="danger" title="Capture options could not be loaded." actions={<Button onClick={() => void loadOptions()}>Try again</Button>} /> : null}
           {cap ? <RecordDisclosure label="Capture options" summary={audio}>

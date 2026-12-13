@@ -5,6 +5,7 @@
 // Engines (sign-in status first, then the two roles), Privacy & data (where data goes, worded by
 // core/llm/destination.ts), Recording (capture defaults and speech), Agents & integrations, Library & storage and
 // Advanced. Changes save by themselves.
+import { ReturnLink } from '../components/return-link.tsx';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { accountNote, engineDestination, OTHER_NETWORK_USE } from '../../core/llm/destination.ts';
@@ -62,7 +63,7 @@ function settingsConnections(s: Settings): string {
   return JSON.stringify([s.localOnly, connectionKey(s.engines.perception), connectionKey(s.engines.reasoning)]);
 }
 
-export function SettingsView({ section }: { section: SettingsSection }) {
+export function SettingsView({ section, saveBeforeExit }: { section: SettingsSection; saveBeforeExit: { current: (() => Promise<boolean>) | null } }) {
   const { api, navigate, notify } = useApp();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -156,6 +157,21 @@ export function SettingsView({ section }: { section: SettingsSection }) {
     return () => { mounted.current = false; ++checks.current; if (timer.current) void flush(); };
   }, []);
 
+  // Settings can change which provider receives a recording. Wait for the
+  // latest write before another view reads back the effective destination.
+  useLayoutEffect(() => {
+    saveBeforeExit.current = flush;
+    return () => { saveBeforeExit.current = null; };
+  }, [saveBeforeExit, section]);
+  const discard = () => {
+    if (saving.current || !persisted.current) return;
+    latest.current = persisted.current;
+    setSettings(persisted.current);
+    dismissSaveError.current?.();
+    dismissSaveError.current = null;
+    setSaveState('idle');
+  };
+
   const wanted = settings && section === 'engines' ? settingsConnections(settings) : null;
   useEffect(() => {
     if (!wanted) return;
@@ -167,6 +183,7 @@ export function SettingsView({ section }: { section: SettingsSection }) {
 
   return (
     <div class="page">
+      <ReturnLink />
       <header class="page-head">
         <div>
           <h1>Settings</h1>
@@ -175,7 +192,7 @@ export function SettingsView({ section }: { section: SettingsSection }) {
         <span class="save-state" role="status">
           {saveState === 'saving' && <StateBadge tone="accent" busy>Saving…</StateBadge>}
           {saveState === 'saved' && <StateBadge tone="success">Saved</StateBadge>}
-          {saveState === 'error' && <StateBadge tone="danger">Not saved</StateBadge>}
+          {saveState === 'error' && <><StateBadge tone="danger">Not saved</StateBadge><Button size="sm" variant="ghost" onClick={discard}>Discard unsaved changes</Button></>}
         </span>
       </header>
       <div class="settings-layout">

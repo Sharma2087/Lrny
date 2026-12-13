@@ -338,11 +338,11 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <main>
 <p class="route">Import  /  Record → Link</p>
 <h1>Use a saved video or playback link</h1>
-<p class="lead">Have only a transcript? Go straight to <a href="#meeting">Meeting reviews</a>.</p>
+<p class="lead">Have only a VTT or SRT file? Choose <a href="#meeting">Review a transcript</a> in Import.</p>
 <figure style="--limit:427px"><div class="frame"><img src="images/import.png" alt="A paired video and transcript, with the task and destination project filled in."></div><figcaption>A paired video and transcript, with the task and destination project filled in.</figcaption></figure><ol class="steps">
 <li><p><b>Import → Choose a video…</b> Select an MP4, MOV, WebM or MKV. Choose <b>Add a transcript…</b> for matching VTT or SRT captions. Check the timing if the video was trimmed.</p></li>
-<li><p>Enter a title and describe the task to find. Choose a project, verify the engine destination, confirm permission and select <b>Import and process</b>. The recording page shows progress and warnings.</p></li>
-</ol><h2>When you have a link</h2><p>Choose <b>Record → Link</b>, paste the authorized playback URL and choose <b>Open</b>. Sign in inside the player if needed. Confirm permission, choose <b>Start recording</b> and play the video. Switch between <b>Silent</b> and <b>Listen</b> to control monitoring. Stop a live stream manually. This captures playback and does not send a bot to join a meeting.</p>
+<li><p>Name the task and choose a project. Check <b>Before you import</b>. Use <b>Change</b> to check the engines, then <b>Video import</b> to return. Confirm consent and select <b>Import and process</b>.</p></li>
+</ol><h2>When you have a link</h2><p>Choose <b>Record → Link</b>, paste the authorized playback URL and choose <b>Open</b>. Check the page in the player. If you edit the URL, open it again and confirm consent for that page. Select <b>Start recording</b> and play the video. Use <b>Silent</b> or <b>Listen</b> to control monitoring. Stop live streams manually. No bot joins the meeting.</p>
 </main>
 <footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">09 / 24</span><nav class="paging" aria-label="Pages"><a href="#record">← Previous</a><a href="#reader">Next →</a></nav></footer>
 </article>
@@ -475,12 +475,12 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <main>
 <p class="route">Project  /  Ask</p>
 <h1>Diagnose a problem with Ask</h1>
-<p class="lead">Ask a narrow question. “Who decides whether a flaky test gets quarantined?” is easier to verify than a request to explain the whole build system.</p>
-<figure style="--limit:404px"><div class="frame"><img src="images/ask.png" alt="The project supports a troubleshooting step but lacks an owner for the decision. The answer flags the gap."></div><figcaption>The project supports a troubleshooting step but lacks an owner for the decision. The answer flags the gap.</figcaption></figure><ol class="steps">
-<li><p>Open <b>Ask</b> in the relevant project. Check the destination beside the Ask button. Your question and matching project material go to the selected engine when you choose <b>Ask</b>.</p></li>
+<p class="lead">Ask one question you can verify. “Who decides whether to quarantine a flaky test?”</p>
+<figure style="--limit:388px"><div class="frame"><img src="images/ask.png" alt="The project supports a troubleshooting step but lacks an owner for the decision. The answer flags the gap."></div><figcaption>The project supports a troubleshooting step but lacks an owner for the decision. The answer flags the gap.</figcaption></figure><ol class="steps">
+<li><p>Check the engine beside <b>Ask</b>. It receives your question, project title, description and matching sources, including drafts. Select <b>Change</b> to switch engines.</p></li>
 <li><p>Read the cited evidence, confidence and assumptions. Open a source to check the wording. Treat <b>A guess</b> and <b>Not covered by this project</b> as reasons to pause.</p></li>
 <li><p>If you know the missing rule, enter one precise sentence with its scope. Choose <b>Add what I know</b> only when it is ready to share. This saves approved project knowledge under your name.</p></li>
-</ol><aside><b>Find existing material without a model call.</b> Choose <b>Search</b> or press ⌘K on Mac or Ctrl+K on Windows. Search for a step, fact, recording or question. Use the arrows and Enter to open a result.</aside>
+</ol><aside><b>Find existing material without a model call.</b> Choose <b>Search</b> or press ⌘K on Mac or Ctrl+K on Windows. Select a result with the arrows and press Enter.</aside>
 </main>
 <footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">18 / 24</span><nav class="paging" aria-label="Pages"><a href="#facts">← Previous</a><a href="#folders">Next →</a></nav></footer>
 </article>
@@ -494,8 +494,8 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <figure style="--limit:310px"><div class="frame"><img src="images/project.png" alt="A linked folder shows its last sync, selected agent folders and items that were skipped."></div><figcaption>A linked folder shows its last sync, selected agent folders and items that were skipped.</figcaption></figure><ol class="steps">
 <li><p>Open <b>Library → Projects</b>, select the project, then choose <b>Agents → Add a folder…</b>. Pick the exact workspace you open in your agent. Check who can read or sync that folder.</p></li>
 <li><p>Check the targets. Claude Code uses <code>.claude/skills</code>. Codex and Cursor use <code>.agents/skills</code>. Decide whether to list skills in <code>AGENTS.md</code> and <code>CLAUDE.md</code>. Leave evidence off unless everyone with access may see it.</p></li>
-<li><p>Choose <b>Sync now</b>. Inspect skipped items as well as the status. Use <b>Copy starter prompt</b> and paste it into a new agent chat in that workspace. Ask the agent to list its sources and missing access before taking action.</p></li>
-</ol><h2>For an approved meeting outcome</h2><p>Under <b>Meeting handoffs</b>, select <b>Choose destination</b>. Check the target, then <b>Copy skill</b>. Use its starter prompt and ask “The receipt says 4107, the payment says 4170. Who reviews this?” Expect the agent to stop and ask the returns lead. Replace this copy if the rule changes.</p><aside class="warn"><b>Before enabling evidence.</b> Workflow evidence can include cited screenshots, a timeline and a transcript covering the full recording. A receiving agent may send these files to its provider.</aside>
+<li><p>Choose <b>Sync now</b>. Check what reached the folder. A draft stays in Lrny until approved. Choose <b>Review workflow</b> to check it. Use <b>Copy starter prompt</b> in a new agent chat in that workspace.</p></li>
+</ol><h2>For an approved meeting outcome</h2><p>Under <b>Meeting handoffs</b>, select <b>Choose destination</b>. Select the workspace, then <b>Preview copy</b>. Check the path and select <b>Copy skill</b>. Use its starter prompt and ask “The receipt says 4107, the payment says 4170. Who reviews this?” Expect the agent to stop and ask the returns lead. Replace this copy if the rule changes.</p><aside class="warn"><b>Before enabling evidence.</b> Workflow evidence can include cited screenshots, a timeline and a transcript covering the full recording. A receiving agent may send these files to its provider.</aside>
 </main>
 <footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">19 / 24</span><nav class="paging" aria-label="Pages"><a href="#ask">← Previous</a><a href="#personal">Next →</a></nav></footer>
 </article>

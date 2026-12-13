@@ -3,7 +3,8 @@
 
 // Workflow: the graph beside Steps / Knowledge / Files, live validation, undo, Approve, and adding the pack to
 // Claude Code, Codex or other agents after workflow approval. Edits save through saveWorkflow.
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { ReturnLink } from '../components/return-link.tsx';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { reviewAfterEdit } from '../../core/workflow-review.ts';
 import { structure, type GraphIssue, type StepItem, LOW_CONFIDENCE } from '../../core/graph.ts';
 import { confirmNode, unconfirmNode, updateNode, type NodePatch, deleteNode, deletionImpact, issues as validate, issuesByNode } from '../../core/review.ts';
@@ -13,7 +14,7 @@ import { WORKFLOW_CHANGED, type WorkflowDetail } from '../../shared/api.ts';
 import { useSearchTarget } from '../components/search-target.ts';
 import { Dialog, Lightbox, type LightboxItem } from '../components/dialog.tsx';
 import { WorkflowGraph } from '../components/graph.tsx';
-import { IconAlert, IconCheck, IconChevronLeft, IconFile, IconPlus, IconTrash, IconUndo } from '../components/icons.tsx';
+import { IconAlert, IconCheck, IconFile, IconPlus, IconTrash, IconUndo } from '../components/icons.tsx';
 import { Button, Confidence, LinkButton, Loading, Notice, StateBadge, StatusBadge, Tabs, cx } from '../components/ui.tsx';
 import { plainTitle, plural, when } from '../format.ts';
 import type { AnswerScope, Route, WorkflowTab } from '../../shared/routes.ts';
@@ -48,7 +49,7 @@ export function openWorkflowStep(navigate: (r: Route) => void, slug: string, nod
   navigate({ view: 'workflow', slug, tab: 'steps', nodeId });
 }
 
-export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, questionId }: { slug: string; tab: WorkflowTab; flow?: 'review' | 'answer'; scope?: AnswerScope; nodeId?: string; questionId?: string }) {
+export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, scope, nodeId, questionId }: { saveBeforeExit: { current: (() => Promise<boolean>) | null }; slug: string; tab: WorkflowTab; flow?: 'review' | 'answer'; scope?: AnswerScope; nodeId?: string; questionId?: string }) {
   const { api, navigate, attempt, notify, library, labels } = useApp();
   const [detail, setDetail] = useState<WorkflowDetail | null>(null);
   const [wf, setWfState] = useState<Workflow | null>(null);
@@ -211,6 +212,14 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
     return true;
   };
 
+  useLayoutEffect(() => {
+    saveBeforeExit.current = async () => {
+      if (!saver.current.running && !saver.current.pending) return true;
+      return flush();
+    };
+    return () => { saveBeforeExit.current = null; };
+  }, []);
+
   const apply = (edit: (w: Workflow) => Workflow) => {
     const cur = wfRef.current;
     if (!cur) return;
@@ -273,7 +282,7 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
   if (!wf || !detail) {
     return (
       <div class="page">
-        <Crumbs />
+        <ReturnLink />
         {problem ? <Notice tone="danger" title={problem.message} fix={problem.fix} actions={<Button onClick={() => void load()}>Try again</Button>} /> : <Loading />}
       </div>
     );
@@ -372,6 +381,7 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
   };
 
   const deleteWorkflow = async () => {
+    if (!await flush()) return;
     setBusy('delete');
     const ok = await attempt(() => api.deleteWorkflow(slug).then(() => true), `Close any app using the workflow folder, then try again — or delete it in ${labels.fileManager}.`);
     setBusy(null);
@@ -469,13 +479,21 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
         onReview={() => { setPreview(false); startReview(); }}
         onFiles={() => { setPreview(false); setExpanded(false); setTrail(null); navigate({ view: 'workflow', slug, tab: 'files' }, { replace: true }); }}/>}
       <header class="wf-head">
-        <Crumbs />
+        <ReturnLink />
         <div class="wf-title-row">
           <h1>{wf.title}</h1>
           <StatusBadge status={wf.status} />
           {detail.project ? <ProjectChip slug={detail.project.slug} title={detail.project.title} link /> : null}
           <span class="spacer" />
-          <SaveIndicator save={save} onRetry={() => wfRef.current && queueSave(wfRef.current)} />
+          <SaveIndicator save={save} onRetry={() => wfRef.current && queueSave(wfRef.current)} onDiscard={() => {
+            if (saver.current.running) return;
+            saver.current.pending = null;
+            history.current = [];
+            setUndoCount(0);
+            setWf(detail.workflow);
+            setSave({ state: 'idle' });
+            void refresh();
+          }} />
           {undoCount ? (
             <Button variant="ghost" size="sm" icon={<IconUndo size={14} />} title={`Undo (${api.platform === 'darwin' ? '⌘Z' : 'Ctrl+Z'})`} onClick={undo}>
               Undo
@@ -727,18 +745,8 @@ export function WorkflowView({ slug, tab, flow: requestedFlow, scope, nodeId, qu
 
 }
 
-function Crumbs() {
-  const { navigate } = useApp();
-  return (
-    <div class="crumbs">
-      <LinkButton onClick={() => navigate({ view: 'library' })}>
-        <IconChevronLeft size={14} /> Library
-      </LinkButton>
-    </div>
-  );
-}
 
-function SaveIndicator({ save, onRetry }: { save: SaveState; onRetry: () => void }) {
+function SaveIndicator({ save, onRetry, onDiscard }: { save: SaveState; onRetry: () => void; onDiscard: () => void }) {
   if (save.state === 'saving')
     return (
       <span class="save-state" role="status">
@@ -758,6 +766,7 @@ function SaveIndicator({ save, onRetry }: { save: SaveState; onRetry: () => void
         <Button size="sm" variant="ghost" onClick={onRetry}>
           Retry
         </Button>
+        <Button size="sm" variant="ghost" onClick={onDiscard}>Discard unsaved changes</Button>
       </span>
     );
   return null;

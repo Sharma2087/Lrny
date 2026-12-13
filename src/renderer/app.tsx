@@ -11,6 +11,8 @@ import { BrandMark, IconFolder, IconAlert, IconCheckCircle, IconInfo, IconPrompt
 import { SearchPalette } from './components/search-palette.tsx';
 import { Button, cx, Kbd, Spinner } from './components/ui.tsx';
 import { duration } from './format.ts';
+import { followRoute, setupScope, type Navigation } from '../shared/navigation.ts';
+import type { SetupDrafts } from './setup-draft.ts';
 import { navItemOf, parseHash, routeHash, type NavItem, type Route } from '../shared/routes.ts';
 import { classifyDropped, setDropped } from './dropped.ts';
 import { AppContext, explainError, platformLabels, useApp, type AppCtx, type Problem, type Toast, type ToastInput } from './state.tsx';
@@ -39,7 +41,15 @@ export function routeFromNavigate(e: VLEvents['navigate']): Route {
 }
 
 function App({ api }: { api: VLApi }) {
-  const [route, setRoute] = useState<Route>(() => parseHash(location.hash));
+  const [nav, setNav] = useState<Navigation>(() => ({ route: parseHash(location.hash), parents: [] }));
+  const { route } = nav;
+  const setRoute = useCallback((next: Route) => setNav(prev => followRoute(prev, next)), []);
+  const [filter, setFilter] = useState('');
+  useEffect(() => {
+    if (route.view !== 'library' && !nav.parents.some(r => r.view === 'library')) setFilter('');
+  }, [nav]);
+  const saveBeforeExit = useRef<(() => Promise<boolean>) | null>(null);
+  const transition = useRef(0);
   const [library, setLibrary] = useState<LibrarySnapshot | null>(null);
   const [libraryProblem, setLibraryProblem] = useState<Problem | null>(null);
   const [recording, setRecording] = useState<RecordingState | null>(null);
@@ -53,13 +63,34 @@ function App({ api }: { api: VLApi }) {
   routeRef.current = route;
   const labels = useMemo(() => platformLabels(api.platform), [api.platform]);
 
-  const navigate = useCallback((r: Route, opts?: { replace?: boolean }) => {
+  const leavingEditor = (next: Route) => {
+    const here = routeRef.current;
+    if (here.view === 'settings' && next.view === 'settings') return null;
+    if (here.view === 'workflow' && next.view === 'workflow' && here.slug === next.slug) return null;
+    return saveBeforeExit.current;
+  };
+  const switchPage = useCallback((r: Route, opts?: { replace?: boolean }) => {
     const hash = routeHash(r);
     if (location.hash === hash) setRoute({ ...r });
     else if (opts?.replace) {
       history.replaceState(null, '', hash);
       setRoute(r);
-    } else location.hash = hash;
+    } else {
+      history.pushState(null, '', hash);
+      setRoute(r);
+    }
+  }, []);
+
+  const navigate = useCallback((r: Route, opts?: { replace?: boolean }, onReady?: () => void) => {
+    const request = ++transition.current;
+    const proceed = () => {
+      if (request !== transition.current) return;
+      onReady?.();
+      switchPage(r, opts);
+    };
+    const save = leavingEditor(r);
+    if (save) void save().then(ok => { if (ok) proceed(); });
+    else proceed();
   }, []);
 
   const notify = useCallback((t: ToastInput) => {
@@ -98,7 +129,18 @@ function App({ api }: { api: VLApi }) {
   }, [api]);
 
   useEffect(() => {
-    const onHash = () => setRoute(parseHash(location.hash));
+    const onHash = () => {
+      const next = parseHash(location.hash);
+      const request = ++transition.current;
+      const save = leavingEditor(next);
+      if (save) {
+        void save().then(ok => {
+          if (request !== transition.current) return;
+          if (ok) setRoute(next);
+          else history.replaceState(null, '', routeHash(routeRef.current));
+        });
+      } else setRoute(next);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -107,7 +149,7 @@ function App({ api }: { api: VLApi }) {
     const searchKey = (event: KeyboardEvent) => {
       if ((!event.metaKey && !event.ctrlKey) || event.shiftKey || event.altKey || event.isComposing || event.key.toLowerCase() !== 'k') return;
       event.preventDefault();
-      if (!event.repeat) setSearchOpen(true);
+      if (!event.repeat && !document.querySelector('[role="dialog"][aria-modal="true"]')) setSearchOpen(true);
     };
     window.addEventListener('keydown', searchKey, true);
     return () => window.removeEventListener('keydown', searchKey, true);
@@ -205,8 +247,11 @@ function App({ api }: { api: VLApi }) {
       const dropped = classifyDropped(files);
       if (!dropped) return notify({ kind: 'info', message: 'Drop a video (MP4, MOV, WebM, MKV) and, if you have one, its .vtt or .srt transcript.' });
       if (!dropped.video && dropped.transcript) dropped.file = files.find(f => f.path === dropped.transcript)?.file;
-      setDropped(dropped);
-      navigate({ view: 'import' });
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        notify({ kind: 'info', message: 'Close the dialog and drop your files again.' });
+        return;
+      }
+      navigate({ view: 'import' }, undefined, () => setDropped(dropped));
     };
     window.addEventListener('dragenter', enter);
     window.addEventListener('dragover', over);
@@ -220,18 +265,20 @@ function App({ api }: { api: VLApi }) {
     };
   }, [api]);
 
-  const ctx: AppCtx = { api, route, navigate, library, libraryProblem, reloadLibrary, recording, processing, notify, attempt, labels };
+  const scope = setupScope(nav, !!recording?.active);
+  const drafts = useMemo<SetupDrafts>(() => ({ screen: {}, link: {}, import: {}, ask: {} }), [scope]);
+  const ctx: AppCtx = { api, route, parent: nav.parents.at(-1), drafts, navigate, library, libraryProblem, reloadLibrary, recording, processing, notify, attempt, labels };
 
   let view;
   switch (route.view) {
     case 'library':
-      view = <LibraryView />;
+      view = <LibraryView query={filter} setQuery={setFilter} />;
       break;
     case 'recording':
       view = <RecordingView key={route.id} id={route.id} noteId={route.noteId} />;
       break;
     case 'workflow':
-      view = <WorkflowView nodeId={route.nodeId} questionId={route.questionId} key={route.slug} slug={route.slug} tab={route.tab} flow={route.flow} scope={route.scope} />;
+      view = <WorkflowView saveBeforeExit={saveBeforeExit} nodeId={route.nodeId} questionId={route.questionId} key={route.slug} slug={route.slug} tab={route.tab} flow={route.flow} scope={route.scope} />;
       break;
     case 'project':
       view = <ProjectView factId={route.factId} askId={route.askId} key={route.slug} slug={route.slug} tab={route.tab} flow={route.flow} scope={route.scope} />;
@@ -249,7 +296,7 @@ function App({ api }: { api: VLApi }) {
       view = <ImportView />;
       break;
     case 'settings':
-      view = <SettingsView section={route.section} />;
+      view = <SettingsView section={route.section} saveBeforeExit={saveBeforeExit} />;
       break;
   }
 

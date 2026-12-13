@@ -3,7 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isAccountSite, isWebUrl, linkHost, mediaFinished, normalizeLink, pickMainMedia, type FrameMedia } from '../src/core/link.ts';
+import { linkCapturePlan } from '../src/main/link-recording.ts';
+import type { LinkPlayer } from '../src/main/link-player.ts';
+import { assertConfirmedPage, isAccountSite, isWebUrl, linkHost, mediaFinished, normalizeLink, pickMainMedia, type FrameMedia } from '../src/core/link.ts';
 import { silentChannelWarnings } from '../src/core/media/silence.ts';
 
 test('normalizeLink accepts web links and adds https to a bare address', () => {
@@ -71,4 +73,29 @@ test('the player refuses Claude and ChatGPT account pages on any subdomain, and 
   assert.throws(() => normalizeLink('claude.ai/chat/1'), /own browser/);
   assert.throws(() => normalizeLink('https://chatgpt.com/share/abc'), /own browser/);
   assert.equal(normalizeLink('https://openai.com/blog'), 'https://openai.com/blog');
+});
+
+test('link consent applies only to the exact open, loaded, working page', () => {
+  const url = 'https://meet.example/recording?id=1';
+  const page = { open: true, loading: false, problem: null, url };
+  assert.equal(assertConfirmedPage(page, url), url);
+  for (const change of [{ open: false }, { url: null }, { url: url + '2' }, { loading: true }, { problem: 'Sign in' }]) {
+    assert.throws(() => assertConfirmedPage({ ...page, ...change }, url));
+  }
+  assert.throws(() => assertConfirmedPage(page, ''));
+});
+
+test('a navigation after Start but before stream acquisition never grants the new page', async () => {
+  const page = { open: true, loading: false, problem: null, url: 'https://meet.example/first', title: 'First' };
+  let grants = 0;
+  const player = { page: () => page, frame: () => { grants++; return {}; } } as unknown as LinkPlayer;
+  const options = { title: '', notes: '', meetingConsent: true, confirmedUrl: page.url, project: null, hear: false, hidePlayer: true, fromStart: true, stopAtEnd: true };
+  assert.throws(() => linkCapturePlan(player, { ...options, meetingConsent: false }), /Confirm/);
+  const plan = linkCapturePlan(player, options);
+  page.url = 'https://meet.example/second';
+  assert.throws(() => linkCapturePlan(player, options), /changed/);
+  await assert.rejects(plan.streams(), /changed/);
+  assert.equal(grants, 0);
+  await linkCapturePlan(player, { ...options, confirmedUrl: page.url }).streams();
+  assert.equal(grants, 1);
 });

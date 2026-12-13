@@ -9,7 +9,11 @@ import { Dialog } from '../components/dialog.tsx';
 import { FilePreview } from './meetings.tsx';
 import { useApp } from '../state.tsx';
 
-export function ProjectHandoffs({ detail }: { detail: ProjectDetail }) {
+function targetKey(t: HandoffTarget) {
+  return JSON.stringify([t.folder, t.agent]);
+}
+
+export function ProjectHandoffs({ detail, onFolders }: { detail: ProjectDetail; onFolders: () => void }) {
   const { api, attempt, notify } = useApp();
   const [rows, setRows] = useState<ProjectHandoff[]>([]);
   const [error, setError] = useState('');
@@ -33,9 +37,10 @@ export function ProjectHandoffs({ detail }: { detail: ProjectDetail }) {
   if (error) return <Notice tone="danger" title={error} />;
   if (!rows.length) return null;
   const targets = detail.agentFolders.flatMap(f => (['agents', 'claude'] as const).filter(agent => f.options[agent]).map(agent => ({ folder: f.path, agent })));
+  // The project can refresh while the picker is open. Never silently retarget by list position.
+  const target = targets.find(t => targetKey(t) === which);
   const start = async () => {
-    const target = targets[Number(which)];
-    if (!selected || which === '' || !target) return;
+    if (!selected || !target || busy) return;
     setBusy(true);
     const file = await attempt(() => api.copyProjectHandoff(slug, selected.name, target), 'Check the linked folder and try again.');
     setBusy(false);
@@ -62,7 +67,7 @@ export function ProjectHandoffs({ detail }: { detail: ProjectDetail }) {
       }}>Read file</Button>
       <Button size="sm" onClick={() => {
         setSelected(row);
-        setWhich(targets.length === 1 ? '0' : '');
+        setWhich(targets.length === 1 ? targetKey(targets[0]!) : '');
       }}>Choose destination…</Button></div>)}</div>
     {reading && <Dialog
       wide
@@ -72,12 +77,15 @@ export function ProjectHandoffs({ detail }: { detail: ProjectDetail }) {
     {selected && !preview && <Dialog
       title="Choose an agent workspace"
       onClose={() => { if (!busy) setSelected(null); }}
-      actions={<><Button disabled={busy} onClick={() => setSelected(null)}>Cancel</Button><Button variant="primary" disabled={!which} busy={busy} onClick={() => void start()}>Preview copy</Button></>}>
+      actions={<><Button disabled={busy} onClick={() => setSelected(null)}>Cancel</Button>
+        {targets.length ? <Button variant="primary" disabled={!target} busy={busy} onClick={() => void start()}>Preview copy</Button>
+          : <Button variant="primary" onClick={() => { setSelected(null); onFolders(); }}>Go to code folders</Button>}
+      </>}>
       {targets.length ? <Field label="Destination" htmlFor="handoff-target"><Select
         id="handoff-target"
-        value={which}
+        value={target ? which : ''}
         onChange={setWhich}
-        options={[{ value: '', label: 'Choose a workspace…' }, ...targets.map((t, i) => ({ value: String(i), label: (t.agent === 'agents' ? 'Codex / Cursor' : 'Claude Code') + ' · ' + t.folder }))]} /></Field> : <p>Link a code folder in this project and enable an agent to copy this handoff.</p>}
+        options={[{ value: '', label: 'Choose a workspace…' }, ...targets.map(t => ({ value: targetKey(t), label: (t.agent === 'agents' ? 'Codex / Cursor' : 'Claude Code') + ' · ' + t.folder }))]} /></Field> : <p>Add a code folder and enable Claude Code or Codex and Cursor. Then choose a destination here to preview the skill before copying.</p>}
     </Dialog>}
     {copied && <Dialog title="Use the skill in your project" onClose={() => setCopied(null)} actions={<>
       <Button onClick={() => setCopied(null)}>Done</Button>

@@ -19,9 +19,8 @@ import { Welcome } from './welcome.tsx';
 
 export const TARGET_LABEL: Record<InstallTarget, string> = { claude: 'Claude Code', codex: 'Legacy Codex folder', agents: 'Codex & compatible agents' };
 
-export function LibraryView() {
+export function LibraryView({ query, setQuery }: { query: string; setQuery: (value: string) => void }) {
   const { library, libraryProblem, reloadLibrary, route, navigate, processing, api, labels, attempt } = useApp();
-  const [query, setQuery] = useState('');
   const [compact, setCompact] = useState(() => {
     try { return localStorage.getItem('vl.workflowView') === 'list'; } catch { return false; }
   });
@@ -111,7 +110,7 @@ export function LibraryView() {
                   : 'Choose Create skill to start with a new or saved recording. Process it to see your draft workflows here.'}
               </EmptyState>
             ) : shown.length === 0 ? (
-              <p class="muted">No workflow matches “{query}”.</p>
+              <p class="muted">No workflow matches “{query}”. <button type="button" class="link" onClick={() => setQuery('')}>Clear filter</button></p>
             ) : (
               <div class={compact ? 'workflow-list' : 'card-grid'}>
                 {shown.map((w) => (

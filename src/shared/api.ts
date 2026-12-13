@@ -287,6 +287,8 @@ export interface LinkPage {
 }
 
 export interface StartLinkRecordingOptions {
+  /** Page shown when the user confirmed consent. Reject changes before capture. */
+  confirmedUrl: string;
   title: string;
   notes: string;
   /** Play the page's sound on the speakers too. Off: only the recording gets it, so other sound can play meanwhile. */

@@ -243,7 +243,7 @@ const link: Scenario = async (ctx) => {
     await wait(600);
     ctx.check('the open page sends nothing to the speakers before recording', appIsPlayingSound() === false, soundingProcesses());
 
-    const { id } = await ctx.api.startLinkRecording({ title: '', notes: 'Automated live check.', hear: false, hidePlayer: true, fromStart: true, stopAtEnd: true, meetingConsent: true, project: null });
+    const { id } = await ctx.api.startLinkRecording({ confirmedUrl: page.url!, title: '', notes: 'Automated live check.', hear: false, hidePlayer: true, fromStart: true, stopAtEnd: true, meetingConsent: true, project: null });
     const dir = recordingDir(ctx.library, id);
     // The page plays at full volume, which only the recording may hear. By the video's position:
     //   1 s – 5 s     silent: the speakers must get nothing;

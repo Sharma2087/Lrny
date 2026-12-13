@@ -3,12 +3,13 @@
 
 // Recording: live progress per pipeline stage, cancel/resume, the run summary, warnings and errors with fixes, and
 // links to the workflows the run produced.
+import { ReturnLink } from '../components/return-link.tsx';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { sameRecordingDetails, type RecordingDetails } from '../../core/recording-details.ts';
 import { STAGES } from '../../core/constants.ts';
 import type { ProcessingState, RecordingDetail, StageProgress } from '../../shared/api.ts';
 import { Dialog } from '../components/dialog.tsx';
-import { IconArrowRight, IconCheck, IconChevronLeft, IconFolder, IconRefresh, IconStop, IconTrash, IconX } from '../components/icons.tsx';
+import { IconArrowRight, IconCheck, IconFolder, IconRefresh, IconStop, IconTrash, IconX } from '../components/icons.tsx';
 import { Badge, Button, Card, EmptyState, Field, TextInput, TextArea, LinkButton, Loading, Notice, ProgressBar, Spinner, StatusBadge, cx } from '../components/ui.tsx';
 import { duration, elapsed, plural, sourceLabel, tokens, when } from '../format.ts';
 import { explainError, useApp, type Problem } from '../state.tsx';
@@ -61,7 +62,7 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
   if (!detail) {
     return (
       <div class="page">
-        <BackLink />
+        <ReturnLink />
         {problem ? <Notice tone="danger" title={problem.message} fix={problem.fix} actions={<Button onClick={() => void load()}>Try again</Button>} /> : <Loading />}
       </div>
     );
@@ -131,7 +132,7 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
 
   return (
     <div class="page">
-      <BackLink />
+      <ReturnLink />
       <header class="page-head recording-head">
         <div class="page-head-main">
           <div class="title-row">
@@ -411,16 +412,6 @@ function EditRecording({ original, mergesNotes, onClose, onSave }: {
   </Dialog>;
 }
 
-function BackLink() {
-  const { navigate } = useApp();
-  return (
-    <div class="crumbs">
-      <LinkButton onClick={() => navigate({ view: 'library' })}>
-        <IconChevronLeft size={14} /> Library
-      </LinkButton>
-    </div>
-  );
-}
 
 function StageRow({ st }: { st: StageProgress }) {
   const icon =
