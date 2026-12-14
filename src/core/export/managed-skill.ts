@@ -62,6 +62,13 @@ function matches(marker: Record<string, unknown>, expected: Receipt): boolean {
 
 const lockName = (dir: string) => 'skill-' + createHash('sha256').update(basename(dir).normalize('NFC').toLowerCase()).digest('hex').slice(0, 24);
 
+/** A read-only freshness check for a previously published copy. */
+export async function verifyManagedSkill(dir: string, expected: Receipt, version: number): Promise<void> {
+  const marker = await existingReceipt(dir);
+  if (!marker || !matches(marker, expected) || marker.version !== version || marker.status !== 'approved'
+    || typeof marker.checksum !== 'string' || await digest(dir) !== marker.checksum) throw changed(dir);
+}
+
 export async function publishSkill<T extends Receipt>(dest: string, marker: T, fill: (dir: string) => Promise<void>, validate?: () => Promise<void>): Promise<void> {
   const root = dirname(dest);
   await mkdir(root, { recursive: true });

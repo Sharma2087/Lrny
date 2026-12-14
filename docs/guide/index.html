@@ -243,9 +243,9 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <p class="route">Library  /  Create skill</p>
 <h1>Create your first skill</h1>
 <p class="lead">Try a short demonstration with sample data. Show a failed job, explain what the error means and describe what you would do if the cause were different.</p>
-<figure style="--limit:395px"><div class="frame"><img src="images/create.png" alt="The fourth choice appears when your library already contains a recording."></div><figcaption>The fourth choice appears when your library already contains a recording.</figcaption></figure><ol class="steps">
-<li><p><b>Choose Create skill in Library.</b> Pick a live demonstration, a saved video, a playback link or an existing recording. Check the <a href="#privacy">processing destination</a> first.</p></li>
-<li><p><b>Name the task and select a project.</b> For this example, use “Triage a failed build” and create “Build reliability” under <b>New project…</b>. Name the decision as you demonstrate it.</p></li>
+<figure style="--limit:395px"><div class="frame"><img src="images/create.png" alt="Choose how to teach a skill from a demo or a transcript."></div><figcaption>Choose an existing recording when one is available. A transcript opens a private meeting review.</figcaption></figure><ol class="steps">
+<li><p><b>Choose Create skill in Library.</b> To start in a project, choose <b>Add recording</b> there. Check the <a href="#privacy">processing destination</a> before recording or importing.</p></li>
+<li><p><b>Open Add details.</b> Name the task “Triage a failed build”. Check the project or create “Build reliability” under <b>New project…</b>. Explain the decision as you work.</p></li>
 <li><p><b>Choose a draft.</b> One recording can yield several workflows. In <b>Library → Workflows</b>, use <b>Show maps</b> to compare branches or <b>Compact list</b> to scan titles.</p></li>
 </ol><aside><b>What to expect.</b> A draft stays in Lrny. <a href="#trace">Trace a path</a> to try the logic, then <a href="#review">review and approve</a> the instructions before sharing them.</aside>
 </main>
@@ -364,14 +364,14 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <article class="sheet nocturne tight" id="trace">
 <header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="chapter">Workflow skills<svg viewBox="0 0 40 22" aria-hidden="true"><use href="#chapter-branch"/></svg></span></header>
 <main>
-<p class="route">Workflow map  /  Trace path</p>
+<p class="route">Workflow map  /  Test skill</p>
 <h1>Trace a failure to its next step</h1>
 <p class="lead">The log decides what happens next. A timeout calls for a test review. A confirmed memory failure leads to job settings. An unclear cause needs the job owner.</p>
-<figure style="--limit:458px"><div class="frame"><img src="images/trace.png" alt="The walkthrough shows three choices, the evidence and the access needed for the current step."></div><figcaption>The walkthrough shows three choices, the evidence and the access needed for the current step.</figcaption></figure><ol class="steps">
-<li><p>Open the draft workflow and choose <b>Trace path</b>. Use <b>Next</b> or → to reach the decision. Choose <b>Timed out</b> and check that the path leads to the Tests tab.</p></li>
-<li><p>Go back with ← and choose <b>Cause unclear</b> if all you have is exit code 137. At <b>Ask the job owner</b>, expand a service under <b>Access on this path</b>. Only reads are needed.</p></li>
-<li><p>Choose <b>Try another branch → OOMKilled</b>. Follow the path to the end. Check which steps need confirmation before changing a setting, running a job or sending a reply.</p></li>
-</ol><aside>Choose <b>Inspect step</b> to check a low-confidence step with a dashed outline. Press Esc to exit. Tracing runs no tools and approves no steps.</aside>
+<figure style="--limit:445px"><div class="frame"><img src="images/skill-checks.png" alt="Four routes through a failed build with different confirmation requirements."></div><figcaption>All 13 steps and decisions cite evidence. The target account or environment still needs checking.</figcaption></figure><ol class="steps">
+<li><p>Open <b>Test skill</b> on the draft. Inspect missing access details. Select <b>Cause unclear</b> to see where the path ends if the log only shows exit code 137.</p></li>
+<li><p>At <b>Ask the job owner</b>, expand a service under <b>Access on this path</b>. Only reads are needed. Try <b>OOMKilled</b> to see which changes need confirmation.</p></li>
+<li><p>After approval, use <b>Compare replies</b>. Try a new fictional case in two authorized chats with tools off. Give only the second chat the skill. Paste each JSON reply.</p></li>
+</ol><aside>The local check runs no tools. A reply matches when its path and confirmations agree with the plan. Check permissions separately.</aside>
 </main>
 <footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">11 / 24</span><nav class="paging" aria-label="Pages"><a href="#reader">← Previous</a><a href="#review">Next →</a></nav></footer>
 </article>
@@ -414,7 +414,7 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <p class="lead">Check whether an agent could recognize the task, request missing inputs and choose the right path without seeing the original demonstration.</p>
 <figure style="--limit:447px"><div class="frame"><img src="images/preview.png" alt="Overview shows the intended use, expected inputs and how much of this draft has been reviewed."></div><figcaption>Overview shows the intended use, expected inputs and how much of this draft has been reviewed.</figcaption></figure><ol class="steps">
 <li><p>Choose <b>Preview skill</b> and read <b>Overview</b>. Check that the trigger is specific and that inputs match the values that change each time.</p></li>
-<li><p>Choose <b>SKILL.md</b> to read the saved instructions. Use <b>View files</b> for supporting material. Look for sensitive details in step text, examples and references.</p></li>
+<li><p>Choose <b>SKILL.md</b> to read the default export. Check for names and quotes. <b>View files</b> shows the local library, which can include extra recording evidence.</p></li>
 <li><p>If this is a draft, choose <b>Review workflow</b>. Once approved, choose <b>Add skill to</b> on the workflow for a personal installation, or <b>Project agents</b> for a linked project.</p></li>
 </ol><aside><b>Choose a scope.</b> Use a <a href="#folders">linked code folder</a> when the skill belongs to one project. Use a <a href="#export">reviewed project file</a> for a hosted project.</aside>
 </main>
@@ -462,9 +462,9 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <h1>Resolve conflicting instructions</h1>
 <p class="lead">One recording says a test suite fits in 2 GB. A newer demonstration says it needs about 3.5 GB. Check the environment and dates before changing what your agent knows.</p>
 <figure style="--limit:411px"><div class="frame"><img src="images/fact.png" alt="Review facts puts conflicting accounts and the evidence behind them together."></div><figcaption>Review facts puts conflicting accounts and the evidence behind them together.</figcaption></figure><ol class="steps">
-<li><p>Open <b>Library → Projects</b>, select the project and choose <b>Review facts</b>. Start with flagged items. Compare dates, sources and the exact component each statement describes.</p></li>
+<li><p>Open a recording’s <b>Project</b> card to see the facts that cite it. Select a fact, or choose <b>Review facts</b> in the project. Compare sources and dates on flagged items.</p></li>
 <li><p>Choose <b>Keep this</b> or <b>Keep the other</b> if only one is correct. If both are true in different environments, choose <b>Keep both</b> and edit each fact to identify its scope. Use <b>Skip</b> if you need an owner’s answer.</p></li>
-<li><p>Check the resulting wording in <b>Knowledge</b>. Approve any remaining draft you verified. Use the filters to see which facts are approved and which still need work.</p></li>
+<li><p>Check the wording in <b>Knowledge</b>. Approve the drafts you verified. If another recording changes the list, check it again before approving.</p></li>
 </ol><aside><b>What agents can see.</b> An existing approved fact can remain available during a disagreement. Resolve a risky conflict before relying on an agent to act on that rule.</aside>
 </main>
 <footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">17 / 24</span><nav class="paging" aria-label="Pages"><a href="#handoff">← Previous</a><a href="#ask">Next →</a></nav></footer>
@@ -490,12 +490,12 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <main>
 <p class="route">Project  /  Agents  /  Code folders</p>
 <h1>Connect a project to a code folder</h1>
-<p class="lead">Link the workspace you use with Claude Code, Codex or Cursor. When a workflow and the project knowledge sync together, the skill points your agent to the project rules.</p>
-<figure style="--limit:310px"><div class="frame"><img src="images/project.png" alt="A linked folder shows its last sync, selected agent folders and items that were skipped."></div><figcaption>A linked folder shows its last sync, selected agent folders and items that were skipped.</figcaption></figure><ol class="steps">
-<li><p>Open <b>Library → Projects</b>, select the project, then choose <b>Agents → Add a folder…</b>. Pick the exact workspace you open in your agent. Check who can read or sync that folder.</p></li>
-<li><p>Check the targets. Claude Code uses <code>.claude/skills</code>. Codex and Cursor use <code>.agents/skills</code>. Decide whether to list skills in <code>AGENTS.md</code> and <code>CLAUDE.md</code>. Leave evidence off unless everyone with access may see it.</p></li>
-<li><p>Choose <b>Sync now</b>. Check what reached the folder. A draft stays in Lrny until approved. Choose <b>Review workflow</b> to check it. Use <b>Copy starter prompt</b> in a new agent chat in that workspace.</p></li>
-</ol><h2>For an approved meeting outcome</h2><p>Under <b>Meeting handoffs</b>, select <b>Choose destination</b>. Select the workspace, then <b>Preview copy</b>. Check the path and select <b>Copy skill</b>. Use its starter prompt and ask “The receipt says 4107, the payment says 4170. Who reviews this?” Expect the agent to stop and ask the returns lead. Replace this copy if the rule changes.</p><aside class="warn"><b>Before enabling evidence.</b> Workflow evidence can include cited screenshots, a timeline and a transcript covering the full recording. A receiving agent may send these files to its provider.</aside>
+<p class="lead">Share approved skills with Claude Code, Codex or Cursor. Each workflow can point to the rules approved for the same project.</p>
+<figure style="--limit:280px"><div class="frame"><img src="images/project.png" alt="The linked workspace shows a draft held for review and an approved workflow for Codex or Cursor."></div><figcaption>Checkboxes control sync. The selectors choose the files to reference in a new chat.</figcaption></figure><ol class="steps">
+<li><p>In <b>Project → Agents</b>, choose <b>Add a folder…</b>. Pick the workspace you open in your agent. Check who can read it.</p></li>
+<li><p>Enable the destinations you need. Choose <b>Sync now</b> and check skipped files. <b>Files synced</b> confirms the write. Your agent still needs permission to read them.</p></li>
+<li><p>Select the agent and skill, or <b>Project knowledge only</b>. Check the path. Choose <b>Copy starter prompt</b>, paste into a new chat in this folder and add your case. Ask for the rule and any missing access.</p></li>
+</ol><h2>For an approved meeting outcome</h2><p>Under <b>Meeting handoffs</b>, use <b>Choose destination → Preview copy</b>. Check the path, then <b>Copy skill</b>. Ask “The receipt says 4107, the payment says 4170. Who reviews this?” Expect a stop for the returns lead. Replace this copy if the rule changes.</p><aside class="warn"><b>Before enabling evidence.</b> Workflow evidence can include cited screenshots, a timeline and a transcript covering the full recording. A receiving agent may send these files to its provider.</aside>
 </main>
 <footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">19 / 24</span><nav class="paging" aria-label="Pages"><a href="#ask">← Previous</a><a href="#personal">Next →</a></nav></footer>
 </article>

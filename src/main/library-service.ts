@@ -9,7 +9,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { linkAgentFolder, readAgentFolders, syncAgentFolders, syncLinkedProjects, unlinkAgentFolder, unlinkAllAgentFolders } from '../core/agent-folders.ts';
+import { getWorkspaceStarter, linkAgentFolder, readAgentFolders, syncAgentFolders, syncLinkedProjects, unlinkAgentFolder, unlinkAllAgentFolders } from '../core/agent-folders.ts';
 import { readAsks, resolveAsk } from '../core/asks.ts';
 import type { AgentFolderOptions } from '../core/export/agent-folder.ts';
 import { writeProjectAdrs } from '../core/export/adr.ts';
@@ -18,14 +18,14 @@ import { projectKnowledgeFile } from '../core/project-knowledge-file.ts';
 import { autoInstallApproved, installWorkflow, installedTargets, refreshInstalled, uninstallWorkflow } from '../core/export/install.ts';
 import { writeLibraryIndex } from '../core/export/index-files.ts';
 import { isSafeSegment, layoutSteps } from '../core/export/common.ts';
-import { PACK_FILES, readReviewChanges, refreshPack } from '../core/export/pack.ts';
-import { renderSkillMd } from '../core/export/skill.ts';
+import { readReviewChanges, refreshPack } from '../core/export/pack.ts';
+import { renderSkillPreview } from '../core/export/skill.ts';
 import { workflowOverview } from '../shared/workflow-preview.ts';
 import { nodeById, validateGraph } from '../core/graph.ts';
 import { recordingCovers } from '../core/recording-covers.ts';
 import { listInbox } from '../core/inbox.ts';
 import { readInboxWorkflows } from '../core/ready.ts';
-import { approveReady, factCounts, reviewFact, type FactReview } from '../core/knowledge.ts';
+import { approveSnapshot, factCounts, recordingFacts, reviewFact, type FactReview } from '../core/knowledge.ts';
 import { WORKFLOW_CHANGED } from '../shared/api.ts';
 import { deleteRecording, deleteWorkflow, listRecordings, listWorkflows, readSession, readTimeline, readWorkflow, recordingDir, workflowDir, writeWorkflowJson, type RecordingEntry } from '../core/library.ts';
 import { readSent } from '../core/llm/audit.ts';
@@ -97,6 +97,7 @@ export class LibraryService {
   processes: ProcessManager;
   /** The person's name: who answered a question or confirmed an assumption. */
   getOwner: () => string | null;
+  onFoldersSynced?: () => void;
   constructor(getLibrary: () => string, processes: ProcessManager, getOwner: () => string | null = () => null) {
     this.getLibrary = getLibrary;
     this.processes = processes;
@@ -173,7 +174,10 @@ export class LibraryService {
     const transcript = await this.transcript(id, library);
     const notes = MeetingNotes.safeParse(await readJsonIfExists(rec.notes(dir)));
     const video = join(dir, session.media.file);
+    // A missing or unreadable project must not make the recording itself unavailable.
+    const project = session.project ? await readProject(library, session.project).catch(() => null) : null;
     return {
+      projectFacts: project && project.slug === session.project ? recordingFacts(project, id) : null,
       session: this.processes.isRunning(id) ? { ...session, status: 'processing' } : session,
       dir,
       videoUrl: existsSync(video) ? fileUrl(library, video) : null,
@@ -219,7 +223,7 @@ export class LibraryService {
       frames,
       files: await listFiles(dir),
       installedTo: await installedTargets(slug),
-      skillMarkdown: renderSkillMd(wf, { automation: existsSync(join(dir, PACK_FILES.automation)) }),
+      skillMarkdown: renderSkillPreview(wf, automation),
       automation,
       automationCurrent: automation !== null && automation.workflowVersion === wf.version,
       questions,
@@ -285,6 +289,11 @@ export class LibraryService {
     return this.project(slug);
   }
 
+  workspaceStarter(slug: string, folder: string, path: string, syncedAt: string) {
+    const library = this.getLibrary();
+    return this.queued(() => getWorkspaceStarter(library, slug, folder, path, syncedAt));
+  }
+
   async syncAgentFolders(slug: string): Promise<ProjectDetail> {
     await this.queued(() => syncAgentFolders(this.getLibrary(), slug));
     return this.project(slug);
@@ -329,7 +338,9 @@ export class LibraryService {
    * background; a folder that fails carries the reason on its link.
    */
   syncLinked(root = this.getLibrary()): void {
-    void this.queued(() => syncLinkedProjects(root)).catch(() => undefined);
+    void this.queued(() => syncLinkedProjects(root)).then(count => {
+      if (count && this.getLibrary() === root) this.onFoldersSynced?.();
+    }).catch(() => undefined);
   }
 
   async createProject(title: string, description: string): Promise<ProjectSummary> {
@@ -358,8 +369,8 @@ export class LibraryService {
     return this.project(slug);
   }
 
-  async approveReadyFacts(slug: string): Promise<ProjectDetail> {
-    await updateProject(this.getLibrary(), slug, (p: Project) => approveReady(p));
+  async approveReadyFacts(slug: string, expected: string): Promise<ProjectDetail> {
+    await updateProject(this.getLibrary(), slug, (p: Project) => approveSnapshot(p, expected));
     return this.project(slug);
   }
 

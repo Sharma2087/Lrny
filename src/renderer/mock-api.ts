@@ -19,7 +19,8 @@ import { structure, type StepItem } from '../core/graph.ts';
 import { dedicatedKeyEnv } from '../core/util/env.ts';
 import { engineDestination, statusCheckSkipped, summariseSent, type SentRecord } from '../core/llm/destination.ts';
 import type { AskEntry } from '../core/asks.ts';
-import { activeFacts, addOwnerFact, applyReconcile, approveReady, factCounts, itemsFromNotes, reviewFact as reviewProjectFact } from '../core/knowledge.ts';
+import { renderSkillPreview } from '../core/export/skill.ts';
+import { activeFacts, addOwnerFact, applyReconcile, approveSnapshot, factCounts, recordingFacts, itemsFromNotes, reviewFact as reviewProjectFact } from '../core/knowledge.ts';
 import { understand, understandProject, workflowReadiness } from '../core/understanding.ts';
 import { touch } from '../core/review.ts';
 import { PROJECT_SCHEMA, STAGES, type StageName } from '../core/constants.ts';
@@ -73,7 +74,6 @@ import {
   releaseNotes,
   rewriteAutomation,
   session,
-  skillMarkdown,
   teammateWorkflow,
   triageAutomation,
   triageFrames,
@@ -84,7 +84,9 @@ import {
   type MockTranscriptLine,
   MOCK_COMMAND_PATH,
 } from './mock-data.ts';
-import { speechPreview } from './mock-data.ts';
+import { workflowSourcesInProject } from '../shared/project-scope.ts';
+import { knowledgeSkillName } from '../shared/slug.ts';
+import { previewStarter, speechPreview } from './mock-data.ts';
 import { mockMeetings } from './mock-meetings.ts';
 import { plainTitle } from './format.ts';
 
@@ -214,7 +216,13 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
     for (const l of listeners.get(event) ?? []) (l as (p: VLEvents[K]) => void)(clone(payload));
   };
   const reader = createPreviewPrompter(mode => emit('prompter-placement', mode));
-  const changed = (reason: string) => emit('library-changed', { reason });
+  const changed = (reason: string) => {
+    if (['workflow-saved', 'workflow-approved', 'workflow-deleted', 'recording-details', 'recording-deleted',
+      'project-updated', 'fact-reviewed', 'facts-approved', 'fact-added', 'processing-finished', 'question-answered'].includes(reason)) {
+      for (const slug of agentFolders.keys()) if (projects.has(slug)) syncFolders(slug);
+    }
+    emit('library-changed', { reason });
+  };
   const thumbs = recordingThumbs();
   const caps = captureThumbs();
 
@@ -317,19 +325,21 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
   };
   const syncFolders = (slug: string, only?: string) => {
     const wfs = projectWorkflows(slug);
-    const approved = wfs.filter((m) => m.wf.status === 'approved');
+    const ids = new Set(projectRecordings(slug).map(r => r.session.id));
+    const approved = wfs.filter(m => m.wf.status === 'approved' && workflowSourcesInProject(m.wf, ids));
     const hasKnowledge = needProject(slug).facts.some((f) => f.status === 'approved');
     agentFolders.set(
       slug,
       (agentFolders.get(slug) ?? []).map((l) => {
         if (only && l.path !== only) return l;
         const roots = [l.options.claude ? '.claude/skills' : null, l.options.agents ? '.agents/skills' : null].filter((r): r is string => r !== null);
+        const memory = l.options.memory && roots.length > 0 && (approved.length > 0 || hasKnowledge);
         return {
           ...l,
-          written: [...roots.flatMap((r) => [...approved.map((m) => `${r}/${m.wf.slug}`), ...(hasKnowledge ? [`${r}/${slug}-knowledge`] : [])]), ...(l.options.memory ? ['AGENTS.md', 'CLAUDE.md'] : [])],
+          written: [...roots.flatMap((r) => [...approved.map((m) => `${r}/${m.wf.slug}`), ...(hasKnowledge ? [`${r}/${knowledgeSkillName(slug)}`] : [])]), ...(memory ? ['AGENTS.md', 'CLAUDE.md'] : [])],
           syncedAt: new Date().toISOString(),
-          counts: { workflows: roots.length ? approved.length : 0, knowledge: roots.length && hasKnowledge ? 1 : 0, memory: l.options.memory ? 2 : 0 },
-          skipped: wfs.filter((m) => m.wf.status !== 'approved').map((m) => ({ what: m.wf.slug, reason: 'not approved yet' })),
+          counts: { workflows: roots.length ? approved.length : 0, knowledge: roots.length && hasKnowledge ? 1 : 0, memory: memory ? 2 : 0 },
+          skipped: wfs.filter(m => !approved.includes(m)).map(m => ({ what: m.wf.slug, reason: m.wf.status === 'draft' ? 'not approved yet' : 'every source recording must belong to this project' })),
           error: null,
         };
       }),
@@ -872,7 +882,7 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       frames: { ...m.frames },
       files: packFiles(m.wf),
       installedTo: [...m.installedTo],
-      skillMarkdown: skillMarkdown(m.wf),
+      skillMarkdown: renderSkillPreview(m.wf, a),
       automation: clone(a),
       automationCurrent: !a || a.workflowVersion === m.wf.version,
       questions: clone(sortQuestions(questions.get(slug) ?? [])),
@@ -1078,7 +1088,9 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
     async getRecording(id) {
       await delay(60);
       const r = needRecording(id);
+      const project = r.session.project ? projects.get(r.session.project) : null;
       const detail: RecordingDetail = {
+        projectFacts: project ? recordingFacts(project, id) : null,
         session: r.session,
         dir: `${LIBRARY}/recordings/${id}`,
         videoUrl: null,
@@ -1172,7 +1184,7 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       try {
         await navigator.clipboard.writeText(text);
       } catch {
-        console.info('[preview] copy', text);
+        throw new Error('Clipboard access is unavailable in this browser.');
       }
     },
 
@@ -1370,9 +1382,9 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       return projectDetail(project);
     },
 
-    async approveReadyFacts(project) {
+    async approveReadyFacts(project, expected) {
       await delay(220);
-      projects.set(project, approveReady(needProject(project), new Date()));
+      projects.set(project, approveSnapshot(needProject(project), expected));
       changed('facts-approved');
       return projectDetail(project);
     },
@@ -1394,6 +1406,9 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       return projectDetail(project);
     },
 
+    async workspaceStarter(project, folder, path, syncedAt) {
+      return previewStarter(projectDetail(project), folder, path, syncedAt);
+    },
     async syncAgentFolders(project) {
       await delay(400);
       syncFolders(project);

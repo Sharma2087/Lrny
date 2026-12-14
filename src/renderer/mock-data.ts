@@ -8,12 +8,22 @@ import type { PrompterScript } from '../shared/teleprompter.ts';
 // Teamspace/BuildBoard task, with Alex's timeout question answered by Maya), an approved deploy workflow, a workflow
 // produced by the recording that processes live in the preview, and generated frames. Also the "Build reliability"
 // project (facts in every state), meeting notes, automation briefs with dry runs, and questions for the owner.
-import { LOW_CONFIDENCE, blankNode, confidenceOf, structure, type StepItem } from '../core/graph.ts';
+import { LOW_CONFIDENCE, blankNode, confidenceOf } from '../core/graph.ts';
 import { AUTOMATION_SCHEMA, NOTES_SCHEMA, PROJECT_SCHEMA, WORKFLOW_SCHEMA } from '../core/constants.ts';
 import type { Automation, Evidence, Fact, FactSource, Knowledge, MeetingNotes, OwnerQuestion, Project, Session, Workflow, WorkflowEdge, WorkflowNode } from '../core/schemas.ts';
 import type { WorkflowFile, SpeechModelInfo } from '../shared/api.ts';
 import { plainTitle } from './format.ts';
 import { buildboard, desktop, frame, teamspace, terminal, thumbnail, zoom, TAB_X, type Click } from './mock-screens.ts';
+
+import { workspaceStarters, workspaceStarterPrompt } from '../shared/project-scope.ts';
+import type { ProjectDetail } from '../shared/api.ts';
+
+export function previewStarter(detail: ProjectDetail, folder: string, path: string, syncedAt: string) {
+  const link = detail.agentFolders.find(l => l.path === folder && l.syncedAt === syncedAt);
+  const choice = link && workspaceStarters(link, detail.project.slug, detail.workflows).flatMap(r => r.choices).find(c => (c.workflow ?? c.knowledge) === path);
+  if (!choice) throw new Error('The selected skill changed. Choose Sync now and check the folder.');
+  return workspaceStarterPrompt(choice);
+}
 
 export const speechPreview = (): SpeechModelInfo[] => [
   { id: 'parakeet-tdt-0.6b-v3-int8', kind: 'asr', name: 'Parakeet TDT 0.6B v3 (int8)', description: 'NVIDIA speech recognition for 25 European languages.', sizeBytes: 672287000, diskBytes: 672287000 },
@@ -412,6 +422,9 @@ export function triageApprovedVersion(): Workflow {
 
 export function deployWorkflow(): Workflow {
   const ev = (list: Ev[]) => evidence(DEPLOY, list);
+  const access = (operation: 'read' | 'execute') => ({
+    serviceUse: { service: 'BuildBoard', tool: null, component: 'Deployments', scope: 'staging/checkout-web', operations: [operation] },
+  });
   const sure = (t: number): Evidence[] => ev([{ kind: 'click', grade: 'high', t }, { kind: 'screen', grade: 'high', t: t + 1 }]);
   return {
     schema: WORKFLOW_SCHEMA,
@@ -430,11 +443,11 @@ export function deployWorkflow(): Workflow {
     rules: ['Only restart a deploy that has been pending for more than 10 minutes.'],
     nodes: [
       step('start', 'start', 'Start'),
-      step('a1', 'action', 'Open **Deploys** for {{service}}', { app: 'BuildBoard', screen: 'Pipeline', target: { label: 'Deploys', role: 'tab' }, action: 'click', evidence: sure(5) }),
-      step('a2', 'action', 'Click the deploy marked **Pending**', { app: 'BuildBoard', screen: 'Deploys', target: { label: 'Pending', role: 'row' }, action: 'click', evidence: sure(14) }),
-      step('a3', 'check', 'Check it has been pending for more than 10 minutes', { app: 'BuildBoard', screen: 'Deploy', expect: 'The started time is over 10 minutes ago.', evidence: ev([{ kind: 'screen', grade: 'high', t: 20 }]) }),
-      step('a4', 'action', 'Click **Restart**', { app: 'BuildBoard', screen: 'Deploy', target: { label: 'Restart', role: 'button' }, action: 'click', expect: 'The status changes to Deploying.', evidence: sure(31) }),
-      step('a5', 'action', 'Wait until the status is **Live**', { app: 'BuildBoard', screen: 'Deploy', action: 'wait', expect: 'The status shows Live.', evidence: ev([{ kind: 'screen', grade: 'medium', t: 88 }]), confirmed: true }),
+      step('a1', 'action', 'Open **Deploys** for {{service}}', { ...access('read'), app: 'BuildBoard', screen: 'Pipeline', target: { label: 'Deploys', role: 'tab' }, action: 'click', evidence: sure(5) }),
+      step('a2', 'action', 'Click the deploy marked **Pending**', { ...access('read'), app: 'BuildBoard', screen: 'Deploys', target: { label: 'Pending', role: 'row' }, action: 'click', evidence: sure(14) }),
+      step('a3', 'check', 'Check it has been pending for more than 10 minutes', { ...access('read'), app: 'BuildBoard', screen: 'Deploy', expect: 'The started time is over 10 minutes ago.', evidence: ev([{ kind: 'screen', grade: 'high', t: 20 }]) }),
+      step('a4', 'action', 'Click **Restart**', { ...access('execute'), app: 'BuildBoard', screen: 'Deploy', target: { label: 'Restart', role: 'button' }, action: 'click', expect: 'The status changes to Deploying.', evidence: sure(31) }),
+      step('a5', 'action', 'Wait until the status is **Live**', { ...access('read'), app: 'BuildBoard', screen: 'Deploy', action: 'wait', expect: 'The status shows Live.', evidence: ev([{ kind: 'screen', grade: 'medium', t: 88 }]), confirmed: true }),
       step('end', 'end', 'Done'),
     ],
     edges: edges([
@@ -526,40 +539,6 @@ export function packFiles(wf: Workflow): WorkflowFile[] {
     { path: 'references/transcript.md', size: 3800 },
     ...[...frameIds].sort().map((id, i) => ({ path: `frames/${id}.jpg`, size: 82_000 + ((i * 7919) % 40_000) })),
   ];
-}
-
-export function skillMarkdown(wf: Workflow): string {
-  const lines: string[] = [];
-  lines.push('---', `name: ${wf.slug}`, `description: ${wf.summary} Use when: ${wf.whenToUse.join(' ')}`.replace(/[<>]/g, ''), '---', '', `# ${wf.title}`, '');
-  if (wf.status === 'draft') lines.push('> Draft – not yet reviewed', '');
-  if (wf.rules.length) lines.push('## Rules', '', ...wf.rules.map((r) => `- ${r}`), '');
-  lines.push('## When to use', '', ...wf.whenToUse.map((w) => `- ${w}`), '');
-  if (wf.parameters.length) lines.push('## Parameters', '', ...wf.parameters.map((p) => `- \`{{${p.name}}}\` — ${p.description}${p.examples.length ? ` (e.g. ${p.examples.join(', ')})` : ''}`), '');
-  lines.push('## Steps', '');
-  const walk = (items: StepItem[], depth: number) => {
-    const pad = '   '.repeat(depth);
-    for (const it of items) {
-      if (it.kind === 'goto') lines.push(`${pad}- Continue at step ${it.number ?? '?'}`);
-      else if (it.kind === 'step') {
-        lines.push(`${pad}${it.number}. ${it.node.title}${it.node.app ? ` (${it.node.app})` : ''}`);
-        if (it.node.expect) lines.push(`${pad}   Expect: ${it.node.expect}`);
-      } else {
-        lines.push(`${pad}${it.number}. Decide → ${it.node.question ?? it.node.title}`);
-        for (const b of it.branches) {
-          lines.push(`${pad}   - If ${b.label}:`);
-          walk(b.items, depth + 2);
-        }
-      }
-    }
-  };
-  walk(structure(wf), 0);
-  lines.push('');
-  const tips = wf.knowledge.filter((k) => k.kind !== 'qa');
-  if (tips.length) lines.push('## Tips', '', ...tips.map((k) => `- ${k.text}`), '');
-  const qa = wf.knowledge.filter((k) => k.kind === 'qa');
-  if (qa.length) lines.push('## Q&A', '', ...qa.flatMap((k) => [`**Q (${k.asker ?? 'someone'}):** ${k.question ?? ''}`, `**A (${k.answerer ?? 'someone'}):** ${k.answer ?? ''}`, '']));
-  lines.push('## Resources', '', '- `references/steps.md`, `references/knowledge.md`, `references/timeline.md`, `references/transcript.md`', '- `frames/` — screenshots cited by the steps');
-  return lines.join('\n');
 }
 
 // ---------------------------------------------------------------------------

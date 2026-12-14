@@ -93,8 +93,17 @@ export function KnowledgeTab({ wf, numbers, onShowStep }: { wf: Workflow; number
   );
 }
 
-export function FilesTab({ detail }: { detail: WorkflowDetail }) {
+export function FilesTab({ detail, saved, onReview }: { detail: WorkflowDetail; saved: boolean; onReview: () => void }) {
   const { api, attempt, labels, notify } = useApp();
+  const copySkill = async () => {
+    const current = await attempt(() => api.getWorkflow(detail.workflow.slug), 'Reopen the workflow to check the latest version.');
+    if (!current) return;
+    if (current.workflow.status !== 'approved' || current.workflow.version !== detail.workflow.version || current.skillMarkdown !== detail.skillMarkdown) {
+      notify({ kind: 'error', message: 'This workflow changed. Reopen it and check the latest instructions before copying.' });
+      return;
+    }
+    await copy(current.skillMarkdown, 'SKILL.md');
+  };
   const frames = detail.files.filter((f) => f.path.startsWith('frames/'));
   const others = detail.files.filter((f) => !f.path.startsWith('frames/'));
   const total = detail.files.reduce((a, f) => a + f.size, 0);
@@ -113,7 +122,7 @@ export function FilesTab({ detail }: { detail: WorkflowDetail }) {
         </Button>
       </div>
       <p class="muted small">
-        An Agent Skill folder: {plural(detail.files.length, 'file')}, {bytes(total)}. <code>workflow.json</code> is the source of truth; the other files are written from it.
+        Local library · {plural(detail.files.length, 'file')} · {bytes(total)}. This folder can contain sensitive recording material. Use the skill preview below to check the default export.
       </p>
       <ul class="file-list">
         {others.map((f) => (
@@ -145,10 +154,9 @@ export function FilesTab({ detail }: { detail: WorkflowDetail }) {
         ) : null}
       </ul>
       <div class="skill-head">
-        <h3 class="subhead">SKILL.md</h3>
-        <Button size="sm" variant="ghost" icon={<IconCopy size={14} />} onClick={() => void copy(detail.skillMarkdown, 'SKILL.md')}>
-          Copy
-        </Button>
+        <h3 class="subhead">SKILL.md · {detail.workflow.status === 'draft' ? 'Draft preview' : 'Default export'}</h3>
+        {detail.workflow.status === 'draft' ? <Button size="sm" disabled={!saved} onClick={onReview}>Review workflow</Button>
+          : <Button size="sm" disabled={!saved} variant="ghost" icon={<IconCopy size={14} />} onClick={() => void copySkill()}>Copy instructions</Button>}
       </div>
       <pre class="code skill-md">{detail.skillMarkdown}</pre>
     </div>

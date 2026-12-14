@@ -23,7 +23,7 @@ import { neutralize } from '../core/export/sanitize.ts';
 import { accessQuestions, compareAccess, pathAccess, workflowAccess } from '../core/service-access.ts';
 import { ACCESS_CHECK, projectServiceLines } from '../core/export/service-access.ts';
 import { AccessOperation } from '../core/schemas.ts';
-import { DRAFT_LINE, renderSkillMd, stepDetails } from '../core/export/skill.ts';
+import { currentBrief, DRAFT_LINE, renderSkillMd, stepDetails } from '../core/export/skill.ts';
 import { nodeById, outEdges } from '../core/graph.ts';
 import { FACT_KIND_ORDER, factCounts, factState, searchFacts } from '../core/knowledge.ts';
 import { projectRecordingIds } from '../core/projects.ts';
@@ -31,7 +31,6 @@ import { scopeProjectEvidence, workflowSourcesInProject } from '../shared/projec
 import { askQuestionAt } from '../core/questions.ts';
 import { Automation, Project, type Knowledge, type Workflow, type WorkflowNode } from '../core/schemas.ts';
 import { withWorkflowWrite } from '../core/workflow-write.ts';
-import { currentBrief } from '../core/export/approved-files.ts';
 import { AccessError, loadPack, loadPacks, openLibrary, packPath, safeName, type LibraryFs } from './safe-fs.ts';
 import { searchKnowledge, searchWorkflows } from './search.ts';
 

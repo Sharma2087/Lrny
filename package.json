@@ -25,6 +25,7 @@
     "preview": "node scripts/preview.ts",
     "fixture": "node scripts/fixture/build-fixture.ts && electron dist/fixture.cjs",
     "score": "node scripts/score.ts",
+    "eval:skills": "node --test test/skill-checks.test.ts test/handoff-scenarios.test.ts test/agent-folder.test.ts test/knowledge-pack.test.ts test/knowledge.test.ts test/asks.test.ts test/meeting-review.test.ts test/mcp.test.ts",
     "selfcheck": "node scripts/build.ts && electron . --self-check",
     "dist:mac": "node scripts/build.ts --production && electron-builder --mac --config electron-builder.yml -c.forceCodeSigning=true -c.mac.notarize=true",
     "dist:mac:local": "node scripts/build.ts --production && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dir --config electron-builder.yml -c.mac.identity=-",

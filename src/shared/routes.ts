@@ -19,11 +19,11 @@ export type Route =
   | { view: 'library'; collection?: LibraryCollection }
   | { view: 'recording'; id: string; noteId?: string }
   | { view: 'workflow'; slug: string; tab: WorkflowTab; flow?: ReviewFlow; scope?: AnswerScope; nodeId?: string; questionId?: string }
-  | { view: 'project'; slug: string; tab: ProjectTab; flow?: ReviewFlow; scope?: FactScope | AnswerScope; factId?: string; askId?: string }
-  | { view: 'record'; mode?: RecordMode }
+  | { view: 'project'; slug: string; tab: ProjectTab; flow?: ReviewFlow; scope?: FactScope | AnswerScope; factId?: string; askId?: string; skill?: string }
+  | { view: 'record'; mode?: RecordMode; project?: string }
   | { view: 'meetings'; id?: string }
   | { view: 'teleprompter' }
-  | { view: 'import' }
+  | { view: 'import'; project?: string }
   | { view: 'settings'; section: SettingsSection };
 
 const TABS: readonly WorkflowTab[] = ['steps', 'knowledge', 'automation', 'files'];
@@ -50,9 +50,12 @@ export function parseHash(hash: string): Route {
   const noteId = params.get('note');
   const nodeId = !request && (!b || b === 'steps') && params.get('step');
   const questionId = !request && b === 'automation' && params.get('question');
+  const skill = !request && b === 'agents' && params.get('skill');
   const askId = !request && b === 'ask' && params.get('ask');
   const factId = !request && (!b || b === 'knowledge') && params.get('fact');
   const mode = params.get('mode');
+  const project = params.get('project');
+  const target = project && project.length <= 160 && !/[\\/\x00-\x1f]/.test(project) ? { project } : {};
   switch (head) {
     case 'library':
       return a === 'workflows' || a === 'recordings' || a === 'projects' ? { view: 'library', collection: a } : { view: 'library' };
@@ -61,15 +64,15 @@ export function parseHash(hash: string): Route {
     case 'workflow':
       return a ? { view: 'workflow', slug: a, tab: TABS.includes(b as WorkflowTab) ? (b as WorkflowTab) : 'steps', ...flow, ...answer, ...(nodeId ? { nodeId } : {}), ...(questionId ? { questionId } : {}) } : { view: 'library' };
     case 'project':
-      return a ? { view: 'project', slug: a, tab: PROJECT_TABS.includes(b as ProjectTab) ? (b as ProjectTab) : 'knowledge', ...flow, ...answer, ...facts, ...(factId ? { factId } : {}), ...(askId ? { askId } : {}) } : { view: 'library' };
+      return a ? { view: 'project', slug: a, tab: PROJECT_TABS.includes(b as ProjectTab) ? (b as ProjectTab) : 'knowledge', ...flow, ...answer, ...facts, ...(factId ? { factId } : {}), ...(askId ? { askId } : {}), ...(skill && skill.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(skill) ? { skill } : {}) } : { view: 'library' };
     case 'record':
-      return mode === 'link' || mode === 'screen' ? { view: 'record', mode } : { view: 'record' };
+      return { view: 'record', ...(mode === 'link' || mode === 'screen' ? { mode } : {}), ...target };
     case 'meetings':
       return a ? { view: 'meetings', id: a } : { view: 'meetings' };
     case 'teleprompter':
       return { view: 'teleprompter' };
     case 'import':
-      return { view: 'import' };
+      return { view: 'import', ...target };
     case 'settings':
       return { view: 'settings', section: SETTINGS_SECTIONS.includes(a as SettingsSection) ? (a as SettingsSection) : (SETTINGS_ALIASES[a ?? ''] ?? 'engines') };
     default:
@@ -93,11 +96,13 @@ export function routeHash(r: Route): string {
     case 'workflow':
       return `#/workflow/${enc(r.slug)}${r.tab === 'steps' ? '' : `/${r.tab}`}${query({ flow: r.flow, scope: r.scope, step: r.nodeId, question: r.questionId })}`;
     case 'project':
-      return `#/project/${enc(r.slug)}${r.tab === 'knowledge' ? '' : `/${r.tab}`}${query({ flow: r.flow, scope: r.scope, fact: r.factId, ask: r.askId })}`;
+      return `#/project/${enc(r.slug)}${r.tab === 'knowledge' ? '' : `/${r.tab}`}${query({ flow: r.flow, scope: r.scope, fact: r.factId, ask: r.askId, skill: r.skill })}`;
     case 'meetings':
       return '#/meetings' + (r.id ? '/' + enc(r.id) : '');
     case 'record':
-      return '#/record' + query({ mode: r.mode });
+      return '#/record' + query({ mode: r.mode, project: r.project });
+    case 'import':
+      return '#/import' + query({ project: r.project });
     case 'settings':
       return `#/settings${r.section === 'engines' ? '' : `/${r.section}`}`;
     default:

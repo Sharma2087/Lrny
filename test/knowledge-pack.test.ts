@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { knowledgePackFileName, renderKnowledgePack } from '../src/core/export/knowledge-pack.ts';
-import { workspaceStarterPrompt } from '../src/shared/project-scope.ts';
+import { workspaceStarters, workspaceStarterPrompt } from '../src/shared/project-scope.ts';
 import { hasInjection } from '../src/core/export/sanitize.ts';
 import { PROJECT_SCHEMA, type Fact, type FactSource, type Project } from '../src/core/schemas.ts';
 import { triageWorkflow } from './export-fixture.test.ts';
@@ -246,14 +246,33 @@ test('the project file limit also applies to mandatory knowledge and meeting han
   assert.throws(() => renderKnowledgePack(seeded(), [], { maxBytes: 1000, handoffs }), /exceed the file size limit/);
 });
 
-test('the starter prompt names only synced, project-relative skill files and deduplicates agent roots', () => {
-  const prompt = workspaceStarterPrompt(['.claude/skills/check-return', '.agents/skills/check-return', 'AGENTS.md', '../../other', '/private/folder', '.agents/skills/returns-knowledge']);
-  assert.ok(prompt?.includes('.claude/skills/check-return/SKILL.md'));
-  assert.ok(prompt?.includes('.agents/skills/returns-knowledge/SKILL.md'));
-  assert.doesNotMatch(prompt!, /\.agents\/skills\/check-return|private\/folder|\.\.\//);
-  assert.match(prompt!, /approvals before taking action/);
-  assert.equal(workspaceStarterPrompt(['AGENTS.md']), null);
-  const copies = ['.claude/skills/check-return', '.agents/skills/check-return'];
-  assert.doesNotMatch(workspaceStarterPrompt(copies, [{ what: copies[0]! }])!, /\.claude/);
-  assert.equal(workspaceStarterPrompt(copies, [{ what: '.claude/skills' }, { what: copies[1]! }]), null);
+test('choose the fifth workflow and only its own agent’s project knowledge, without raw paths or draft content', () => {
+  const workflows = ['one', 'two', 'three', 'four', 'check-return', 'draft', '../other'].map(slug => ({
+    slug, title: 'private recording title', status: slug === 'draft' ? 'draft' as const : 'approved' as const,
+  }));
+  const written = ['AGENTS.md', '../../other', '/private/folder', '.agents/skills/returns-knowledge',
+    ...workflows.flatMap(w => ['.claude/skills/' + w.slug, '.agents/skills/' + w.slug])];
+  const link = { path: '/private/folder', written, options: { claude: true, agents: true, screenshots: false, memory: false },
+    counts: { workflows: 5, knowledge: 1, memory: 0 }, skipped: [], syncedAt: '2026-11-20', error: null };
+  const choices = workspaceStarters(link, 'returns', workflows);
+  assert.deepEqual(choices.map(c => c.choices.length), [5, 6]);
+  const claude = workspaceStarterPrompt(choices[0]!.choices[4]!);
+  assert.match(claude, /\.claude\/skills\/check-return\/SKILL.md/);
+  assert.doesNotMatch(claude, /\.agents|returns-knowledge/);
+  const prompt = workspaceStarterPrompt(choices[1]!.choices[4]!);
+  assert.match(prompt, /\.agents\/skills\/check-return\/SKILL.md/);
+  assert.match(prompt, /\.agents\/skills\/returns-knowledge\/SKILL.md/);
+  assert.doesNotMatch(prompt, /\.claude|private|\.\.\/|draft|skills\/one/);
+  assert.match(prompt, /approvals before taking action/);
+  assert.match(prompt, /Do not contact services/);
+  const kb = workspaceStarterPrompt(choices[1]!.choices.at(-1)!);
+  assert.match(kb, /project fact IDs/);
+  assert.doesNotMatch(kb, /check-return|applicable branch/);
+  const skipped = ['.claude/skills', '.agents/skills/returns-knowledge', 'one', '.agents/skills/check-return'].map(what => ({ what, reason: 'held' }));
+  const held = workspaceStarters({ ...link, skipped }, 'returns', workflows);
+  assert.deepEqual(held.flatMap(r => r.choices.map(c => c.slug)), ['two', 'three', 'four']);
+  assert.ok(held[0]!.choices.every(c => !c.knowledge));
+  for (const patch of [{ error: 'failed' }, { syncedAt: null }, { written: ['AGENTS.md'] }, { options: { ...link.options, agents: false, claude: false } }]) {
+    assert.deepEqual(workspaceStarters({ ...link, ...patch }, 'returns', workflows), []);
+  }
 });

@@ -7,7 +7,8 @@
 import { operationNames, stepAccess } from '../service-access.ts';
 import { accessLines } from './service-access.ts';
 import { LOW_CONFIDENCE, nodeById, type StepItem } from '../graph.ts';
-import type { Knowledge, Workflow, WorkflowNode } from '../schemas.ts';
+import { redactDeep } from '../secrets.ts';
+import type { Automation, Knowledge, Workflow, WorkflowNode } from '../schemas.ts';
 import {
   actionVerb,
   branchLabel,
@@ -63,6 +64,15 @@ export interface SkillOptions {
   accessFile?: boolean;
   /** Only supplied after the sibling skill was successfully synced to this root. */
   knowledgeSkill?: string;
+}
+
+export function currentBrief(wf: Workflow, brief: Automation | null): brief is Automation {
+  return wf.status === 'approved' && brief !== null && brief.slug === wf.slug && brief.workflowVersion === wf.version;
+}
+
+/** Default agent bundle. The local library pack also holds recording files, which are opt-in at a destination. */
+export function renderSkillPreview(wf: Workflow, brief: Automation | null): string {
+  return renderSkillMd(redactDeep(wf), { automation: currentBrief(wf, brief), accessFile: true, recordingFiles: new Set() });
 }
 
 export function renderSkillMd(wf: Workflow, opts: SkillOptions = {}): string {

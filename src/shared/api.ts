@@ -27,7 +27,7 @@ import type { RecordingDetails } from '../core/recording-details.ts';
 import type { SearchEntry } from '../core/search.ts';
 import type { AskEntry } from '../core/asks.ts';
 import type { AgentFolderOptions } from '../core/export/agent-folder.ts';
-import type { FactReview } from '../core/knowledge.ts';
+import type { FactReview, recordingFacts } from '../core/knowledge.ts';
 import type { ProjectUnderstanding, WorkflowReadiness } from '../core/understanding.ts';
 import type { SentSummary } from '../core/llm/destination.ts';
 
@@ -185,6 +185,7 @@ export interface ProcessingState {
 
 export interface RecordingDetail {
   session: Session;
+  projectFacts: ReturnType<typeof recordingFacts> | null;
   dir: string;
   videoUrl: string | null;
   processing: ProcessingState | null;
@@ -385,6 +386,7 @@ export interface VLEvents {
   'recording-state': RecordingState;
   'process-progress': ProcessingState;
   'library-changed': { reason: string };
+  'folders-synced': Record<string, never>;
   'download-progress': SpeechModelInfo;
   /** id "workflow:<slug>" opens a workflow, "project:<slug>" a project, any other id a recording. */
   'navigate': { view: 'library' | 'record' | 'import' | 'settings'; id?: string } | { route: import('./routes.ts').Route };
@@ -455,7 +457,7 @@ export interface VLApi extends MeetingApi {
   updateRecordingDetails(id: string, fields: RecordingDetails, expected?: RecordingDetails): Promise<RecordingDetail>;
   reviewFact(project: string, factId: string, review: FactReview): Promise<ProjectDetail>;
   /** Approves every draft fact that has no open flag. */
-  approveReadyFacts(project: string): Promise<ProjectDetail>;
+  approveReadyFacts(project: string, expected: string): Promise<ProjectDetail>;
   /** Asks for a folder (a repo or workspace); null when the person cancels. */
   pickFolder(): Promise<string | null>;
   /**
@@ -463,6 +465,7 @@ export interface VLApi extends MeetingApi {
    * approvals follow. Linking a folder again changes its options. Drafts are never written.
    */
   linkAgentFolder(project: string, folder: string, options: Partial<AgentFolderOptions>): Promise<ProjectDetail>;
+  workspaceStarter(project: string, folder: string, path: string, syncedAt: string): Promise<string>;
   syncAgentFolders(project: string): Promise<ProjectDetail>;
   /** Removes what Lrny wrote in the folder for this project (nothing else), then forgets the link. */
   unlinkAgentFolder(project: string, folder: string): Promise<ProjectDetail>;
@@ -558,6 +561,7 @@ export const INVOKE_METHODS = [
   'approveReadyFacts',
   'pickFolder',
   'linkAgentFolder',
+  'workspaceStarter',
   'syncAgentFolders',
   'unlinkAgentFolder',
   'previewKnowledgePack',

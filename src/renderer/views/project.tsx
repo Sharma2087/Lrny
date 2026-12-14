@@ -5,22 +5,23 @@
 // and three tabs — Knowledge (facts to review), Questions (for the owner, and unanswered ones from meetings) and
 // Recordings (with the workflows made from them).
 import { ReturnLink } from '../components/return-link.tsx';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { inboxTotal, listInbox, type InboxKind } from '../../core/inbox.ts';
 import { flowItems } from '../../core/answer-items.ts';
 import { FactReviewFlow } from './fact-review.tsx';
-import { factCounts } from '../../core/knowledge.ts';
+import { factCounts, readySnapshot } from '../../core/knowledge.ts';
 import type { AgentFolderLink, AgentFolderOptions, FactReview, ProjectDetail, ProjectQuestion } from '../../shared/api.ts';
 import { Dialog } from '../components/dialog.tsx';
 import { IconChat, IconCheck, IconFolder, IconPlus, IconRefresh, IconTrash } from '../components/icons.tsx';
-import { Button, Checkbox, EmptyState, LinkButton, Loading, Notice, QuietInput, StateBadge, StatusBadge, Tabs, cx } from '../components/ui.tsx';
+import { Button, Checkbox, EmptyState, LinkButton, Loading, Notice, QuietInput, Select, StateBadge, StatusBadge, Tabs, cx } from '../components/ui.tsx';
 import { duration, plainTitle, plural, when } from '../format.ts';
 import type { AnswerScope, FactScope, ProjectTab } from '../../shared/routes.ts';
 import { explainError, useApp, type Problem } from '../state.tsx';
 import { RecordingRow, WorkflowCard } from './library.tsx';
 import { OwnerQuestionList } from './owner-questions.tsx';
 import { ProjectFileExport } from './project-file-export.tsx';
-import { workspaceStarterPrompt } from '../../shared/project-scope.ts';
+import { workspaceStarters } from '../../shared/project-scope.ts';
+import { CreateSkill } from './skill-dialogs.tsx';
 import { ProjectHandoffs } from './project-handoffs.tsx';
 import { AskTab } from './project-ask.tsx';
 import { ProjectKnowledge, type FactFilter } from './project-knowledge.tsx';
@@ -39,9 +40,14 @@ function folderNeedsAttention(link: AgentFolderLink): boolean {
   return !!link.error || link.skipped.some(item => item.reason !== 'not approved yet');
 }
 
-export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, askId }: { slug: string; tab: ProjectTab; factId?: string; askId?: string; flow?: 'review' | 'answer'; scope?: FactScope | AnswerScope }) {
+export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, factId, askId }: { slug: string; tab: ProjectTab; skill?: string; factId?: string; askId?: string; flow?: 'review' | 'answer'; scope?: FactScope | AnswerScope }) {
   const { api, navigate, attempt, notify, labels, processing, library } = useApp();
-  const [detail, setDetail] = useState<ProjectDetail | null>(null);
+  const [detail, showDetail] = useState<ProjectDetail | null>(null);
+  const request = useRef(0);
+  const setDetail = (data: ProjectDetail) => {
+    ++request.current;
+    showDetail(data);
+  };
   const [flowOpen, setFlowOpen] = useState(false);
   /** 'add', 'sync', or the path of the folder being changed. */
   const [folderBusy, setFolderBusy] = useState<string | null>(null);
@@ -51,20 +57,27 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
   const [problem, setProblem] = useState<Problem | null>(null);
   const [filter, setFilter] = useState<FactFilter | null>(null);
   const [busy, setBusy] = useState<'delete' | 'ready' | null>(null);
+  const [addRecording, setAddRecording] = useState(false);
   const [packOpen, setPackOpen] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
 
   const load = async () => {
+    const current = ++request.current;
     try {
-      setDetail(await api.getProject(slug));
+      const data = await api.getProject(slug);
+      if (request.current !== current) return;
+      showDetail(data);
       setProblem(null);
     } catch (err) {
+      if (request.current !== current) return;
       setProblem(explainError(err, 'Go back to the Library and open the project again.'));
     }
   };
   useEffect(() => {
     void load();
-    return api.on('library-changed', () => void load());
+    const offLibrary = api.on('library-changed', () => void load());
+    const offFolders = api.on('folders-synced', () => void load());
+    return () => { offLibrary(); offFolders(); };
   }, [slug]);
 
   if (!detail) {
@@ -122,12 +135,11 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
 
   const approveReady = async () => {
     setBusy('ready');
-    const before = counts.approved;
-    const d = await attempt(() => api.approveReadyFacts(slug), 'Reload the project and try again.');
+    const n = drafts;
+    const d = await attempt(() => api.approveReadyFacts(slug, readySnapshot(p)), 'Reopen the project and check the current drafts.');
     setBusy(null);
-    if (!d) return;
+    if (!d) { await load(); return; }
     setDetail(d);
-    const n = factCounts(d.project).approved - before;
     const flagged = factCounts(d.project).flagged;
     notify({ kind: 'success', message: `Approved ${plural(n, 'fact')}. Agents can use ${n === 1 ? 'it' : 'them'} now${flagged ? `; ${plural(flagged, 'flagged fact')} still ${flagged === 1 ? 'waits' : 'wait'} for you` : ''}.` });
   };
@@ -209,7 +221,7 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
     const link = d?.agentFolders.find((l) => l.path === folder);
     if (link?.error) notify({ kind: 'error', message: 'Folder linked, but sync failed.', fix: 'Check the folder details and choose Sync now to retry.' });
     else if (link && folderNeedsAttention(link)) notify({ kind: 'info', message: 'Folder linked. Open the list of skipped items to see what needs attention.' });
-    else if (link) notify({ kind: 'success', message: link.counts.workflows + link.counts.knowledge ? 'Saved there as skills. It stays up to date after every approval and answer.' : 'Folder linked. Workflows and knowledge sync after approval. Choose a destination separately for meeting handoffs.' });
+    else if (link) notify({ kind: 'success', message: link.counts.workflows + link.counts.knowledge ? 'Saved there as skills. Review the sync result here after approvals or changes.' : 'Folder linked. Workflows and knowledge sync after approval. Choose a destination separately for meeting handoffs.' });
   };
   const syncFolders = async () => {
     const d = await folderChange('sync', () => api.syncAgentFolders(slug), 'Check that the folders still exist and can be written to, then try again.');
@@ -268,6 +280,7 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
           </p>
         </Dialog>
       ) : null}
+      {addRecording && <CreateSkill project={p} onClose={() => setAddRecording(false)} />}
       {requestedFlow === 'review' ? <FactReviewFlow key={scope ?? 'all'} scope={scope === 'flagged' || scope === 'drafts' ? scope : undefined} detail={detail} onReview={saveReview} onClose={() => go(tab)} onFolders={() => go('agents')} /> : null}
       {flowOpen || requestedFlow === 'answer' ? <AnswerFlow key={scope ?? 'all'} scope={scope === 'questions' || scope === 'assumptions' ? scope : undefined} items={flow} onAnswer={answerItem} onDismiss={dismissItem}
         onClose={() => { setFlowOpen(false); if (requestedFlow === 'answer') go(tab); }} /> : null}
@@ -283,12 +296,10 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
         </div>
         <div class="page-actions">
           {reviewCount > 0 && <Button variant={tab === 'knowledge' ? 'primary' : 'secondary'} icon={<IconCheck size={15} />} onClick={() => navigate({ view: 'project', slug, tab: 'knowledge', flow: 'review' })}>Review facts <span class="und-count">{reviewCount}</span></Button>}
-          <Button variant="ghost" icon={<IconFolder size={15} />} title={labels.reveal} onClick={() => void attempt(() => api.revealPath(detail.dir), `Open ${labels.fileManager} and go to ${detail.dir}.`)}>
-            {labels.reveal}
+          <Button variant={reviewCount ? 'secondary' : 'primary'} icon={<IconPlus size={15} />} onClick={() => setAddRecording(true)}>Add recording</Button>
+          <Button variant="ghost" icon={<IconFolder size={15} />} label={labels.reveal} title={labels.reveal} onClick={() => void attempt(() => api.revealPath(detail.dir), `Open ${labels.fileManager} and go to ${detail.dir}.`)}>
           </Button>
-          <Button variant="ghost" icon={<IconTrash size={15} />} onClick={() => setAskDelete(true)}>
-            Delete
-          </Button>
+          <Button variant="ghost" icon={<IconTrash size={15} />} label="Delete project" title="Delete project" onClick={() => setAskDelete(true)} />
         </div>
       </header>
 
@@ -344,6 +355,8 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
         ) : null}
         {tab === 'agents' ? (
           <AgentsTab
+            project={slug}
+            skill={skill}
             links={detail.agentFolders}
             workflows={detail.workflows}
             busy={folderBusy}
@@ -374,8 +387,7 @@ export function ProjectView({ slug, tab, flow: requestedFlow, scope, factId, ask
                 </div>
               ) : (
                 <EmptyState title="No recordings filed here yet">
-                  Open a recording and choose this project under <strong>Project</strong>, or pick it when you record or import. A processed recording’s notes merge into the
-                  project straight away.
+                  Choose <strong>Add recording</strong> to record or import a demo here. Processing adds proposed facts for review.
                 </EmptyState>
               )}
             </section>
@@ -638,8 +650,51 @@ const FOLDER_OPTIONS: { key: keyof AgentFolderOptions; label: string; hint: stri
   { key: 'screenshots', label: 'Include workflow evidence', hint: 'cited screenshots, timeline and transcript, which can cover a full recording' },
 ];
 
+function FolderStarter({ project, requested, link, workflows, busy }: {
+  project: string; requested?: string; link: AgentFolderLink; workflows: ProjectDetail['workflows']; busy: boolean;
+}) {
+  const { api, attempt, notify } = useApp();
+  const roots = workspaceStarters(link, project, workflows);
+  const [agent, setAgent] = useState<string>();
+  const [selected, setSelected] = useState(requested ?? roots[0]?.choices[0]?.slug);
+  const [copying, setCopying] = useState(false);
+  const root = roots.find(r => r.option === agent) ?? roots.find(r => r.choices.some(c => c.slug === selected)) ?? roots[0];
+  if (!root || !link.syncedAt) return null;
+  const choice = selected ? root.choices.find(c => c.slug === selected) : root.choices[0];
+  const path = choice?.workflow ?? choice?.knowledge;
+  const locked = busy || copying;
+  const copy = async () => {
+    if (!path || !link.syncedAt || locked) return;
+    setCopying(true);
+    const copied = await attempt(async () => {
+      const prompt = await api.workspaceStarter(project, link.path, path, link.syncedAt!);
+      await api.copyText(prompt);
+      return true;
+    }, 'Choose Sync now, then check for skipped items and try again.');
+    setCopying(false);
+    if (copied) notify({ kind: 'success', message: 'Starter prompt copied. Paste it into a new chat in this folder and add your case.' });
+  };
+  return <div class="af-start">
+    <p class="small">Paste into a new chat in this folder and add your case. The prompt asks for a plan before any action.</p>
+    <div class="af-start-row">
+      {roots.length > 1 ? <Select label="Agent for starter prompt" value={root.option} disabled={locked}
+        options={roots.map(r => ({ value: r.option, label: r.label }))}
+        onChange={next => { setSelected(choice?.slug ?? selected); setAgent(next); }}/> : <strong>{root.label}</strong>}
+      {root.choices.length > 1 || !choice ? <Select label="Skill for starter prompt" value={choice?.slug ?? ''} disabled={locked}
+        options={[...(!choice ? [{ value: '', label: 'Choose a synced skill…', disabled: true }] : []),
+          ...root.choices.map(c => ({ value: c.slug, label: c.title }))]} onChange={setSelected}/> : <span>{choice.title}</span>}
+      <Button size="sm" disabled={locked || !path} busy={copying} onClick={() => void copy()}>Copy starter prompt</Button>
+    </div>
+    <p class="small muted" aria-live="polite">{path
+      ? <><code>{path}/SKILL.md</code>{choice?.workflow && choice.knowledge && ' + project knowledge'}</>
+      : 'This skill didn’t sync here. Check skipped items or choose another skill.'}</p>
+  </div>;
+}
+
 /** Where the agents that work in a code folder find this project: its approved workflows and knowledge, as skills. */
 function AgentsTab({
+  project,
+  skill,
   links,
   workflows,
   busy,
@@ -654,6 +709,8 @@ function AgentsTab({
   onExport,
   onOpenSettings,
 }: {
+  project: string;
+  skill?: string;
   /** Approved decisions in the project: what "Write decision records" would write. */
   decisions: number;
   onDecisions: (path: string) => void;
@@ -669,14 +726,11 @@ function AgentsTab({
   onReveal: (path: string) => void;
   revealLabel: string;
 }) {
-  const { api, notify, attempt, navigate } = useApp();
-  const copyStarter = async (link: AgentFolderLink) => {
-    const prompt = workspaceStarterPrompt(link.written, link.skipped);
-    if (prompt && await attempt(() => api.copyText(prompt).then(() => true), 'Copy the starter prompt again.')) notify({ kind: 'success', message: 'Starter prompt copied. Open a chat in this workspace and paste it.' });
-  };
+  const { navigate } = useApp();
   const wrote = (l: AgentFolderLink) => {
     const parts = [l.counts.workflows ? plural(l.counts.workflows, 'workflow') : null, l.counts.knowledge ? 'the project knowledge' : null].filter(Boolean).join(' and ');
-    return parts ? `${parts}${l.counts.memory ? ', listed in AGENTS.md and CLAUDE.md' : ''}` : 'No workflows or project knowledge synced';
+    const indexes = ['AGENTS.md', 'CLAUDE.md'].filter(name => l.options.memory && l.written.includes(name) && !l.skipped.some(s => s.what === name));
+    return parts ? parts + (indexes.length ? ', listed in ' + indexes.join(' and ') : '') : 'No workflows or project knowledge synced';
   };
   return (
     <div class="stack-lg">
@@ -695,7 +749,7 @@ function AgentsTab({
           </div>
         </div>
         <p class="muted af-intro">
-          Choose the folder you use in Claude Code, Codex or Cursor. Approved workflows and project knowledge sync there. Anyone with access can read the skills, including cited speakers and passages, and their agent can send them to its model.
+          Link the workspace you open in your agent. Only approved workflows and project knowledge sync here. Anyone with access can read cited names and passages, and their agent may send them to its model.
         </p>
         {links.length ? (
           <div class="af-list">
@@ -703,7 +757,7 @@ function AgentsTab({
               const attention = folderNeedsAttention(l);
               const written = l.counts.workflows + l.counts.knowledge > 0;
               const drafts = l.skipped.filter(s => s.reason === 'not approved yet');
-              const status = attention ? 'Review skipped items' : !l.syncedAt ? 'Pending' : written ? 'Synced' : drafts.length ? 'Awaiting approval' : 'Linked';
+              const status = attention ? 'Review skipped items' : !l.syncedAt ? 'Pending' : written ? 'Files synced' : !l.options.agents && !l.options.claude ? 'Sync off' : drafts.length ? 'Awaiting approval' : 'Linked';
               const first = drafts[0];
               const review = first && !attention && drafts.length === 1 && l.skipped.length === 1
                 ? workflows.find(w => w.slug === first.what && w.status === 'draft') : null;
@@ -714,7 +768,6 @@ function AgentsTab({
                       {l.path}
                     </code>
                     <div class="af-actions">
-                      {l.syncedAt && !l.error && workspaceStarterPrompt(l.written, l.skipped) ? <Button size="sm" disabled={!!busy} onClick={() => void copyStarter(l)}>Copy starter prompt</Button> : null}
                       <Button size="sm" variant="ghost" icon={<IconFolder size={13} />} onClick={() => onReveal(l.path)}>
                         {revealLabel}
                       </Button>
@@ -765,13 +818,14 @@ function AgentsTab({
                       </Checkbox>
                     ))}
                   </div>
+                  <FolderStarter key={skill} project={project} requested={skill} link={l} workflows={workflows} busy={!!busy}/>
                 </article>
               );
             })}
           </div>
         ) : (
           <EmptyState art={<IconFolder size={26} />} title="Not saved into any code folder yet">
-            Agents working in a repo read skills from that repo. Add its folder and they get this project’s workflows and knowledge without anyone copying files.
+            Add a folder to sync skills. Then copy a starter prompt and paste it into a chat in that workspace to check the plan and missing access.
           </EmptyState>
         )}
       </section>

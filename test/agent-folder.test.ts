@@ -3,6 +3,13 @@
 
 // Project folders: syncing a project's approved workflows and knowledge into a code folder. Everything happens under
 // mkdtemp(join(tmpdir(), 'vl-agent-folder-')): a fake library, a fake home and a fake repo — never the real home.
+import { triageWorkflow as previewWorkflow, triageAutomation, buildReliabilityProject } from '../src/renderer/mock-data.ts';
+import { approveReviewedWorkflow } from '../src/core/workflow-review.ts';
+import { getWorkspaceStarter, linkAgentFolder, syncAgentFolders } from '../src/core/agent-folders.ts';
+import { renderSkillPreview } from '../src/core/export/skill.ts';
+import { checkSkillPaths } from '../src/core/skill-checks.ts';
+import { reviewFact } from '../src/core/knowledge.ts';
+import { writeAutomation } from '../src/core/export/automation.ts';
 import { writeProject } from '../src/core/projects.ts';
 import { blankSession, writeSession } from '../src/core/library.ts';
 import { briefFor } from './brief-fixture.ts';
@@ -141,6 +148,51 @@ test('a fresh sync writes approved workflows and the knowledge skill into both s
   assert.match(await read(folder, '.agents', 'skills', SLUG, 'SKILL.md'), /^---\nname: triage-a-failed-build\n/);
   for (const root of ['.claude', '.agents']) assert.deepEqual((await readdir(join(folder, root, 'skills'))).sort(), [KNOWLEDGE, SLUG], 'no temp folders left behind');
   assert.deepEqual((await readdir(folder)).sort(), ['.agents', '.claude'], 'memory is opt-in');
+});
+
+test('preview CI case → both workspace roots keep all four paths, the current automation brief and only reviewed project rules', async () => {
+  const { library, folder, sync } = await setup([]);
+  const draft = previewWorkflow();
+  const project = buildReliabilityProject();
+  const recording = await fakeRecording(library, draft.sources[0]!.recordingId);
+  await writeSession(recording.dir, blankSession(recording.id, draft.title, {project: project.slug}));
+  await writePack(library, draft, { recordings:[recording] });
+  const initial = await sync({project, workflows: [draft]});
+  assert.ok(initial.written.every(w => w.kind === 'knowledge'));
+  assert.equal(initial.skipped[0]?.reason, 'not approved yet');
+
+  const wf = approveReviewedWorkflow({...draft, nodes:draft.nodes.map(n => ({...n, confirmed:true}))}, draft.version);
+  await writePack(library, wf, { recordings:[recording] });
+  await writeAutomation(library, wf, {...triageAutomation(), workflowVersion:wf.version}, []);
+  const before = await sync({project, workflows: [wf], previouslyWritten: initial.writtenRel});
+  assert.deepEqual(before.skipped, []);
+  const roots = ['.claude', '.agents'];
+  const kb = (root: string) => read(folder, root, 'skills', KNOWLEDGE, 'references', 'KNOWLEDGE.md');
+  const rule = project.facts.find(f => f.id === 'k9')!;
+  for (const root of roots) {
+    const dir = join(folder, root, 'skills', SLUG);
+    const md = await read(dir, 'SKILL.md');
+    assert.ok(md.includes(root + '/skills/' + KNOWLEDGE + '/SKILL.md'));
+    assert.match(md, /Ask the job owner\. End this path here\./);
+    assert.match(await read(dir, 'AUTOMATION.md'), /ask the job owner/i);
+    const checked = checkSkillPaths(JSON.parse(await read(dir, 'workflow.json')));
+    assert.equal(checked.incomplete, null);
+    assert.deepEqual(checked.paths.map(p => p.confirm.length), [4,2,2,0]);
+    const access = JSON.parse(await read(dir, 'references', 'access.json'));
+    assert.equal(access.project, project.slug);
+    assert.equal(access.version, wf.version);
+    assert.equal(existsSync(join(dir, 'references', 'transcript.md')), false);
+    assert.equal(existsSync(join(dir, 'frames')), false);
+    assert.ok(!(await kb(root)).includes(rule.text));
+  }
+  const reviewed = reviewFact(project, rule.id, {type:'approve', expectedUpdatedAt:rule.updatedAt});
+  const after = await sync({project:reviewed, workflows:[wf], previouslyWritten:before.writtenRel});
+  assert.deepEqual(after.skipped, []);
+  for (const root of roots) {
+    assert.ok((await kb(root)).includes(rule.text));
+    assert.ok((await read(folder, root, 'skills', KNOWLEDGE, 'SKILL.md')).includes(rule.text));
+  }
+  assert.equal(await kb('.agents'), await kb('.claude'));
 });
 
 test('a blocked project knowledge folder is never referenced by its workflow, even when another root succeeded', async () => {
@@ -741,4 +793,75 @@ test('a recording reassigned while the knowledge skill waits to publish cannot r
   });
   assert.ok((await pending).skipped.some(entry => /knowledge changed/i.test(entry.reason)));
   assert.ok(!existsSync(join(root, KNOWLEDGE, 'SKILL.md')));
+});
+
+test('copying a starter checks the current project, version and files without rewriting a teammate’s edits', async () => {
+  const { library, folder, home } = await setup([approved(), second()]);
+  const p = project();
+  await writeProject(library, p);
+  const [link] = await linkAgentFolder(library, p.slug, folder, {}, { home, now: NOW });
+  assert.deepEqual(link?.skipped, []);
+  const start = (path: string, time = link!.syncedAt!) => getWorkspaceStarter(library, p.slug, folder, path, time);
+  const selected = '.agents/skills/' + OTHER;
+  const kb = '.agents/skills/' + KNOWLEDGE;
+  const prompt = await start(selected);
+  assert.ok(prompt.includes(selected + '/SKILL.md') && prompt.includes(kb + '/SKILL.md'));
+  assert.ok(!prompt.includes('.claude/') && !prompt.includes(SLUG));
+  await assert.rejects(start('.agents/skills/other'), /Sync now/);
+  await assert.rejects(start(selected, 'stale'), /Sync now/);
+  await assert.rejects(getWorkspaceStarter(library, p.slug, home, selected, link!.syncedAt!), /Sync now/);
+  await writeProject(library, { ...p, facts: p.facts.filter(f => f.id !== 'k1') });
+  await assert.rejects(start(selected), /Sync now/);
+  await writeProject(library, p);
+  await writeFile(join(folder, selected, 'SKILL.md'), 'Teammate changes');
+  const before = await tree(folder);
+  await assert.rejects(start(selected), /Sync now/);
+  assert.deepEqual(await tree(folder), before);
+  assert.match(await start('.claude/skills/' + OTHER), /\.claude\/skills\//);
+  const [synced] = await syncAgentFolders(library, p.slug, { home });
+  assert.ok(synced!.skipped.some(s => s.what === selected));
+  await assert.rejects(start(selected, synced!.syncedAt!), /Sync now/);
+  await writeFile(join(folder, kb, 'references', 'KNOWLEDGE.md'), 'Local notes');
+  await assert.rejects(start(kb, synced!.syncedAt!), /Sync now/);
+  await assert.rejects(start('.agents/skills/' + SLUG, synced!.syncedAt!), /Sync now/);
+  assert.equal(await read(folder, selected, 'SKILL.md'), 'Teammate changes');
+});
+
+test('a starter stops when the recording leaves the project or the published version changes', async () => {
+  const { library, folder, home } = await setup();
+  const p = project();
+  await writeProject(library, p);
+  const [link] = await linkAgentFolder(library, p.slug, folder, {}, { home, now: NOW });
+  const start = () => getWorkspaceStarter(library, p.slug, folder, '.claude/skills/' + SLUG, link!.syncedAt!);
+  assert.match(await start(), /\.claude\/skills\//);
+  const wf = approved();
+  const recording = await fakeRecording(library, wf.sources[0]!.recordingId);
+  await writeSession(recording.dir, blankSession(recording.id, 'Build check', {project:p.slug}));
+  await writePack(library, { ...wf, version: wf.version + 1 }, { recordings:[recording] });
+  await assert.rejects(start(), /Sync now/);
+  await writePack(library, wf, { recordings:[recording] });
+  assert.match(await start(), /\.claude\/skills\//);
+  await writeSession(recording.dir, blankSession(recording.id, 'Build check', {project:'other'}));
+  await assert.rejects(start(), /Sync now/);
+});
+
+test('the default preview matches a real workflow skill with no recording material or stale brief', async () => {
+  const wf = approved();
+  const { library, folder, sync } = await setup([wf]);
+  const brief = { ...triageAutomation(), slug: wf.slug, workflowVersion: wf.version };
+  const empty = project({ facts: [] });
+  await writeAutomation(library, wf, brief, []);
+  const result = await sync({ project: empty });
+  const file = join(folder, '.agents/skills', wf.slug, 'SKILL.md');
+  const preview = renderSkillPreview(wf, brief);
+  assert.equal(preview, await read(file));
+  assert.match(preview, /references\/access.json/);
+  assert.match(preview, /AUTOMATION.md/);
+  assert.doesNotMatch(preview, /references\/(transcript|timeline).md|\[frames\/\]/);
+  const outdated = { ...brief, workflowVersion: wf.version + 1 };
+  await writeAutomation(library, wf, outdated, []);
+  await sync({ project: empty, previouslyWritten: result.writtenRel });
+  const next = renderSkillPreview(wf, outdated);
+  assert.doesNotMatch(next, /AUTOMATION.md/);
+  assert.equal(next, await read(file));
 });

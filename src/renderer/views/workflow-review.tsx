@@ -71,10 +71,11 @@ function StepEditor({ n, busy, onSave, onCancel }: { n: WorkflowNode; busy: bool
   </div>;
 }
 
-export function WorkflowReview({ detail, numbers, onSave, onApprove, onInstall, onClose, onInspect, onProjectFolders, autoInstall }: {
+export function WorkflowReview({ detail, numbers, onSave, onApprove, onInstall, onTest, onClose, onInspect, onProjectFolders, autoInstall }: {
   detail: WorkflowDetail; numbers: Map<string, string>; autoInstall: InstallTarget[];
   onSave: (id: string, version: number, patch?: NodePatch) => Promise<WorkflowDetail | undefined>;
   onApprove: (version: number) => Promise<WorkflowDetail | undefined>;
+  onTest: () => void;
   onInstall: (target: InstallTarget) => Promise<void>; onClose: () => void; onInspect: (id?: string) => void; onProjectFolders?: () => void;
 }) {
   const wf = detail.workflow;
@@ -162,10 +163,11 @@ export function WorkflowReview({ detail, numbers, onSave, onApprove, onInstall, 
         <p>{plural(changes.added.length, 'added step')} · {plural(changes.edited.length, 'edited step')} · {plural(changes.removed.length, 'removed step')}</p>
         {changes.removed.map((title, i) => <p key={i}>Removed · {plainTitle(title)}</p>)}<FieldChanges fields={changes.workflow}/></details>}
       {!approved && !changes && <p class="muted small">No earlier approved version is available for comparison.</p>}
-      {approved ? <><p class="muted">{detail.installedTo.length ? 'Installed in ' + detail.installedTo.map((t) => TARGET_LABEL[t]).join(', ') + '.' : 'Choose an agent to install this workflow.'}</p>
-        <div class="flow-primary">{(['claude','agents'] as const).filter(t => !detail.installedTo.includes(t)).map(t => <Button key={t} disabled={busy} onClick={() => void install(t)}>Add to {TARGET_LABEL[t]}</Button>)}</div>{onProjectFolders && <Button variant="ghost" onClick={onProjectFolders}>Project folders</Button>}<Button variant="ghost" onClick={close}>Done</Button></>
+      {approved ? <><p class="muted">{detail.installedTo.length ? 'Installed in ' + detail.installedTo.map((t) => TARGET_LABEL[t]).join(', ') + '.' : 'Install for your own use, or link a project folder to share the workflow with its approved rules.'}</p>
+        <div class="flow-primary">{(['claude','agents'] as const).filter(t => !detail.installedTo.includes(t)).map(t => <Button key={t} disabled={busy} onClick={() => void install(t)}>Add to {TARGET_LABEL[t]}</Button>)}</div>
+        <div class="flow-primary">{onProjectFolders && <Button onClick={onProjectFolders}>Project folders</Button>}<Button disabled={busy} onClick={onTest}>Test skill</Button><Button variant="ghost" onClick={close}>Done</Button></div></>
         : <>{blocking && <p class="review-error">{blocking.message}</p>}
-      {!pending.length && !blocking && <p class="muted small">{sharing.length ? 'Approval updates ' + sharing.map(t => TARGET_LABEL[t]).join(', ') + '.' : 'Approval makes this workflow available to your agents.'}{detail.project && ' Linked project folders update automatically.'}</p>}
+      {!pending.length && !blocking && <p class="muted small">{sharing.length ? 'Approval updates ' + sharing.map(t => TARGET_LABEL[t]).join(', ') + '.' : 'After approval, you can install this skill.'}{detail.project && ' Lrny will try to sync linked folders. Check Project folders for skipped items.'}</p>}
         <div class="flow-primary">{index > 0 && <Button variant="ghost" disabled={busy} onClick={back}>Back</Button>}
         {pending.length ? <Button variant="primary" onClick={restart}>Review remaining steps</Button>
           : blocking ? <Button variant="primary" onClick={() => onInspect(blocking.nodeId ?? undefined)}>Open workflow to fix</Button>

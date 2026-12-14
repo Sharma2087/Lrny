@@ -16,9 +16,9 @@ import { installWorkflow } from '../export/install.ts';
 import { type PackRecording } from '../export/pack.ts';
 import { renderNotesMd } from '../export/project.ts';
 import { applyReconcile, currentPairs, itemsFromNotes } from '../knowledge.ts';
-import { listRecordings, listWorkflows, readTimeline, readWorkflow, recordingDir, uniqueSlug, updateSession, type WorkflowEntry } from '../library.ts';
+import { listRecordings, listWorkflows, readSession, readTimeline, readWorkflow, recordingDir, uniqueSlug, updateSession, type WorkflowEntry } from '../library.ts';
 import { rec } from '../paths.ts';
-import { mergeCandidates, projectWorkflows, readProject, writeProject } from '../projects.ts';
+import { mergeCandidates, projectWorkflows, readProject, withProjectWrite, writeProject } from '../projects.ts';
 import { readQuestions } from '../questions.ts';
 import { withAudit } from '../llm/audit.ts';
 import { withCache } from '../llm/cache.ts';
@@ -132,11 +132,11 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
       return { path: r.path, durationSec: r.durationSec, width: r.probe.width, height: r.probe.height, hasAudio: r.probe.hasAudio };
     });
     if (prep.value.durationSec && session.media.durationSec !== prep.value.durationSec) {
-      session = await updateSession(dir, (s) => {
+      session = await withRecordingWrite(dir, () => updateSession(dir, (s) => {
         s.media.durationSec = prep.value.durationSec;
         s.media.width ??= prep.value.width;
         s.media.height ??= prep.value.height;
-      });
+      }));
       ctx.session = session;
     }
     const duration = prep.value.durationSec ?? 0;
@@ -468,12 +468,19 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
             addUsage(usage, call.inputTokens, call.outputTokens, call.cached);
             emit({ type: 'usage', ...usage });
           }
-          // Re-read: another recording of the project may have merged meanwhile.
-          const latest = await readProject(config.library, slug);
-          const r = applyReconcile(latest, items, currentPairs(before, latest, call.pairs));
-          const at = new Date().toISOString();
-          await writeProject(config.library, { ...r.project, merged: [...latest.merged.filter((m) => m.recordingId !== session.id), { recordingId: session.id, key, at }] });
-          emit({ type: 'log', message: `Project “${latest.title}”: ${r.added} new, ${r.confirmed} confirmed, ${r.updated} changed, ${r.conflicts} contradiction(s) to review.` });
+          await withProjectWrite(config.library, slug, () => withRecordingWrite(dir, async () => {
+            const latest = await readProject(config.library, slug);
+            const current = await readSession(dir);
+            if (signal.aborted) throw new CancelledError();
+            if (current.id !== session.id || current.project !== slug || latest.createdAt !== before.createdAt || latest.slug !== slug) {
+              throw new Error('The recording or its project changed during processing. Check its destination before retrying.');
+            }
+            if (latest.merged.some(m => m.recordingId === session.id && m.key === key)) return;
+            const r = applyReconcile(latest, items, currentPairs(before, latest, call.pairs));
+            const at = new Date().toISOString();
+            await writeProject(config.library, { ...r.project, merged: [...latest.merged.filter((m) => m.recordingId !== session.id), { recordingId: session.id, key, at }] });
+            emit({ type: 'log', message: `Project “${latest.title}”: ${r.added} new, ${r.confirmed} confirmed, ${r.updated} changed, ${r.conflicts} contradiction(s) to review.` });
+          }));
           emit({ type: 'stage', stage: 'knowledge', status: 'done', seconds: (Date.now() - started) / 1000 });
         }
       } catch (err) {
@@ -484,11 +491,11 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
     }
 
     const done = summary();
-    session = await updateSession(dir, (s) => {
+    session = await withRecordingWrite(dir, () => updateSession(dir, (s) => {
       s.status = 'processed';
       s.workflows = workflows;
       s.lastRun = done;
-    });
+    }));
     emit({ type: 'usage', ...usage });
     emit({ type: 'result', workflows: slugs, summary: done });
     return { workflows: slugs, summary: done };
@@ -497,10 +504,10 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
     const message = cancelled ? 'Processing was cancelled.' : (err as Error).message;
     const fix = cancelled ? 'Process it again to resume from the last finished stage.' : err instanceof EngineError ? err.fix : 'Process it again to resume from the last finished stage; if it keeps failing, run `visuallearner doctor`.';
     const s = summary(message, fix);
-    await updateSession(dir, (x) => {
+    await withRecordingWrite(dir, () => updateSession(dir, (x) => {
       x.status = cancelled ? 'cancelled' : 'failed';
       x.lastRun = s;
-    }).catch(() => {});
+    })).catch(() => {});
     emit({ type: 'error', message, fix });
     if (cancelled && !(err instanceof CancelledError)) throw new CancelledError();
     throw err;

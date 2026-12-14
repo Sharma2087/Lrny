@@ -281,10 +281,10 @@ function App({ api }: { api: VLApi }) {
       view = <WorkflowView saveBeforeExit={saveBeforeExit} nodeId={route.nodeId} questionId={route.questionId} key={route.slug} slug={route.slug} tab={route.tab} flow={route.flow} scope={route.scope} />;
       break;
     case 'project':
-      view = <ProjectView factId={route.factId} askId={route.askId} key={route.slug} slug={route.slug} tab={route.tab} flow={route.flow} scope={route.scope} />;
+      view = <ProjectView skill={route.skill} factId={route.factId} askId={route.askId} key={route.slug} slug={route.slug} tab={route.tab} flow={route.flow} scope={route.scope} />;
       break;
     case 'record':
-      view = <RecordView requestedMode={route.mode} />;
+      view = <RecordView key={route.project} requestedMode={route.mode} />;
       break;
     case 'teleprompter':
       view = <TeleprompterView />;
@@ -293,7 +293,7 @@ function App({ api }: { api: VLApi }) {
       view = <MeetingsView key={route.id ?? 'meetings'} id={route.id} />;
       break;
     case 'import':
-      view = <ImportView />;
+      view = <ImportView key={route.project} />;
       break;
     case 'settings':
       view = <SettingsView section={route.section} saveBeforeExit={saveBeforeExit} />;

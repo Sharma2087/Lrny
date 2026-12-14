@@ -10,6 +10,12 @@ The optional reasoning stage batches unlabelled cue text, validates model citati
 
 The recording summary groups the entire local transcript. The renderer requests 20 passages at a time for the selected source. In private reviews the same grouping reads only the retained transcript revision and preserves its original cue indexes. Workflow step evidence resolves spoken citations against their source recording. [Speaker grouping](../src/core/transcript-speakers.ts) · [Transcript view](../src/renderer/views/transcript-speakers.tsx)
 
+## Project updates and skill checks
+
+A processing job compares new items against a project snapshot outside the write lock. At commit it locks the project before the recording, rechecks identity and destination, and ignores pairings against superseded versions. Owner answers and reviewer edits serialize through the same project lock. Bulk approval checks a snapshot of all eligible drafts. The recording view derives its list from current, non-rejected facts with a matching source. [Project storage](../src/core/projects.ts) · [Reconciliation](../src/core/knowledge.ts)
+
+The browser preview and desktop use the same [default skill preview](../src/core/export/skill.ts). It omits recording files, includes the access manifest and refers to an automation brief only for a matching approved version. A workspace can add a same-folder knowledge link and optional recording evidence. [Skill checks](../src/core/skill-checks.ts) enumerate bounded paths from the saved workflow and reuse the trace and access calculations. The [comparison UI](../src/renderer/views/skill-checks.tsx) holds examples separately by route in memory. It has no provider transport and makes no service calls. The user can copy a prompt and paste answers manually.
+
 ## Processes
 
 ```
@@ -101,6 +107,8 @@ Engine discovery returns one row per provider, preferring the reasoning role whe
 ## Delivery to existing agent projects
 
 Linked workspaces receive the project-specific skill roots chosen by the user. The workspace writer regenerates the graph and references from the approved workflow, checks all declared sources and evidence references, scopes linked citations to current recording assignments and records managed contents so later syncs can preserve local edits. Meeting handoffs use a distinct immutable snapshot and a destination-bound preview. The hosted project export collects approved knowledge, workflows and verified meeting snapshots in one Markdown file. Its preview is checked again when saving. All three surfaces use local files. The receiving application's workspace and model control subsequent access. [Agent compatibility and data handling](AGENT_COMPATIBILITY.md)
+
+[Workspace starter prompts](../src/shared/project-scope.ts) group successful copies by agent destination. The project view receives a completion event after background sync. Before copying, the [main process](../src/core/agent-folders.ts) checks the current link, last sync, approval, source membership and selected bundle receipts. It compares any included knowledge with the current project using the original sync time for age labels. These are local consistency checks. They cannot establish which files a third-party client will use or prevent a change after copying.
 
 ## Source layout
 

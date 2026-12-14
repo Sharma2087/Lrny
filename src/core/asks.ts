@@ -11,7 +11,7 @@ import { askProject, type AskResult } from './ask.ts';
 import { addOwnerFact } from './knowledge.ts';
 import { listRecordings, listWorkflows } from './library.ts';
 import type { LLMProvider } from './llm/types.ts';
-import { projectDir, projectWorkflows, readProject, updateProject } from './projects.ts';
+import { projectDir, projectWorkflows, readProject, withProjectWrite, writeProject } from './projects.ts';
 import { readQuestions } from './questions.ts';
 import type { OwnerQuestion, Project } from './schemas.ts';
 import { redactDeep } from './secrets.ts';
@@ -88,7 +88,8 @@ async function askInput(library: string, slug: string): Promise<{ project: Proje
 /** Asks the engine, keeps the question and its answer on file, and returns it. `provider` is already audited. */
 export async function runAsk(provider: LLMProvider, library: string, slug: string, question: string, opts: { by?: string | null; signal?: AbortSignal; now?: Date } = {}): Promise<{ entry: AskEntry; result: AskResult }> {
   const now = opts.now ?? new Date();
-  const result = await askProject(provider, { question, ...(await askInput(library, slug)) }, { signal: opts.signal, now });
+  const input = await askInput(library, slug);
+  const result = await askProject(provider, { question, ...input }, { signal: opts.signal, now });
   const entry: AskEntry = {
     id: `a-${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     at: result.at,
@@ -103,7 +104,14 @@ export async function runAsk(provider: LLMProvider, library: string, slug: strin
     resolvedFact: null,
   };
   const { resolvedFact: _resolved, ...row } = entry;
-  await appendJsonl(asksFile(library, slug), redactDeep({ type: 'asked', ...row } satisfies z.infer<typeof Asked>));
+  // A slow answer must never land in a replacement project with the same name.
+  await withProjectWrite(library, slug, async () => {
+    const destination = await readProject(library, slug);
+    if (destination.slug !== slug || destination.createdAt !== input.project.createdAt) {
+      throw new Error('The project changed while answering. Reopen the intended project and ask again.');
+    }
+    await appendJsonl(asksFile(library, slug), redactDeep({ type: 'asked', ...row } satisfies z.infer<typeof Asked>));
+  });
   return { entry, result };
 }
 
@@ -112,17 +120,19 @@ export async function runAsk(provider: LLMProvider, library: string, slug: strin
  * their name, and the ask points to it.
  */
 export async function resolveAsk(library: string, slug: string, askId: string, answer: string, by: string | null, now = new Date()): Promise<{ factId: string }> {
+  return withProjectWrite(library, slug, () => resolveUnderLock(library, slug, askId, answer, by, now));
+}
+
+async function resolveUnderLock(library: string, slug: string, askId: string, answer: string, by: string | null, now: Date) {
   const ask = (await readAsks(library, slug, Number.MAX_SAFE_INTEGER)).find((a) => a.id === askId);
   if (!ask) throw new Error('That question is no longer on file. Ask it again.');
   if (ask.resolvedFact) return { factId: ask.resolvedFact };
   const text = answer.trim();
   if (!text) throw new Error('Type what you know first.');
-  let factId = '';
-  await updateProject(library, slug, (p) => {
-    const r = addOwnerFact(p, { question: ask.missing ?? ask.question, answer: text, by }, now);
-    factId = r.factId;
-    return r.project;
-  });
+  const latest = await readProject(library, slug);
+  if (latest.slug !== slug) throw new Error('Reopen the intended project before answering.');
+  const { project, factId } = addOwnerFact(latest, { question: ask.missing ?? ask.question, answer: text, by }, now);
+  await writeProject(library, project);
   await appendJsonl(asksFile(library, slug), { type: 'resolved', id: askId, at: now.toISOString(), factId, by } satisfies z.infer<typeof Resolved>);
   return { factId };
 }

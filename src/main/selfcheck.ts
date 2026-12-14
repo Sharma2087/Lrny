@@ -5,6 +5,8 @@
 // report of basic health checks (library, settings, engines, ffmpeg, the processing child, speech model, permissions),
 // then exits.
 import { Menu, BrowserWindow, screen, type NativeImage } from 'electron';
+import { workspaceStarters, workspaceStarterPrompt } from '../shared/project-scope.ts';
+import { checkSkillPaths } from '../core/skill-checks.ts';
 import { plainTitle } from '../core/search-text.ts';
 import { inboxMenu } from './inbox-menu.ts';
 import { inboxMessage, inboxTotal } from '../core/inbox.ts';
@@ -101,7 +103,7 @@ export async function runSelfCheck(win: BrowserWindow, opts: Options): Promise<n
   };
   const dismissPreview = async () => {
     await run("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
-    await waitFor("!document.querySelector('.skill-preview,.skill-create')", 'Preview did not close.');
+    await waitFor("!document.querySelector('.skill-preview,.skill-create,.skill-test')", 'Preview did not close.');
   };
   await check('local search and keyboard focus', async () => {
     const entries = await opts.api.getSearchIndex();
@@ -311,6 +313,22 @@ export async function runSelfCheck(win: BrowserWindow, opts: Options): Promise<n
         if (id !== selected) throw new Error('The focused step did not open.');
         return 'Focused a graph node and opened its details with Enter';
       });
+      await check('skill checks reflect the saved map and gate draft comparisons', async () => {
+        const { workflow } = await opts.api.getWorkflow(firstWorkflow!);
+        const checks = checkSkillPaths(workflow);
+        await run("document.querySelector('.check-skill').click()");
+        try {
+          await waitFor("!!document.querySelector('.skill-test')", 'No test dialog.');
+          const count = await run("document.querySelectorAll('.test-route').length");
+          if (count !== checks.paths.length) throw Error('Displayed path count differs from saved workflow.');
+          await capture('test-skill');
+          await run("document.querySelector('.skill-test [data-tab=compare]').click()");
+          await waitFor("!!document.querySelector('.skill-test [data-tab=compare][aria-selected=true]')", 'No comparison tab.');
+          const allowed = workflow.status === 'approved' && !checks.incomplete;
+          if (allowed !== await run("!!document.querySelector('#case-input')")) throw Error('Wrong comparison availability.');
+          return count + ' paths, comparison ' + (allowed ? 'available' : 'held for review');
+        } finally { await dismissPreview(); }
+      });
       await check('skill preview shows the saved instructions', async () => {
         const original = await opts.api.getWorkflow(firstWorkflow!);
         await run("document.querySelector('.preview-skill').click()");
@@ -417,6 +435,18 @@ export async function runSelfCheck(win: BrowserWindow, opts: Options): Promise<n
     }
     if (v.name === 'project-file' && publishedProject) {
       const slug = publishedProject;
+      const detail = await opts.api.getProject(slug);
+      const starters = detail.agentFolders.flatMap(link => workspaceStarters(link, slug, detail.workflows)
+        .map(root => ({ link, choice: root.choices[0]! })));
+      if (starters.length) await check('linked skills match the desktop prompt without touching the clipboard', async () => {
+        await waitFor("!!document.querySelector('.af-start code')", 'No workspace prompt available.');
+        for (const { link, choice } of starters) {
+          const args = JSON.stringify([slug, link.path, choice.workflow ?? choice.knowledge, link.syncedAt]);
+          const actual = await run('window.vl.workspaceStarter(...' + args + ')');
+          if (actual !== workspaceStarterPrompt(choice)) throw Error('The desktop prompt differs from the selected workspace copy.');
+        }
+        return starters.length + ' destinations checked through the desktop bridge';
+      });
       await check('approved project file preview', async () => {
         const expected = await opts.api.previewKnowledgePack(slug, false, false);
         await win.webContents.executeJavaScript("Array.from(document.querySelectorAll('main button')).find(b => b.textContent.trim() === 'Preview file…')?.click()");

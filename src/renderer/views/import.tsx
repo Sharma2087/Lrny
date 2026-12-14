@@ -9,7 +9,7 @@ import { IconArrowRight, IconFile, IconFilm, IconImport, IconX } from '../compon
 import { Button, Card, Checkbox, Field, TextArea, TextInput, cx } from '../components/ui.tsx';
 import { basename, stripExtension } from '../format.ts';
 import { useApp } from '../state.tsx';
-import { ProjectField, useRememberedProject } from './record-about.tsx';
+import { CaptureReturn, ProjectField, useRememberedProject } from './record-about.tsx';
 import { MeetingIntake } from './meetings.tsx';
 import { useSetupField } from '../setup-draft.ts';
 import { DestinationLine } from './destination-line.tsx';
@@ -81,6 +81,7 @@ export function ImportView() {
   return (
     <div class="page record-page">
       {meeting && <MeetingIntake file={meeting.file} onClose={() => setMeeting(null)} />}
+      <CaptureReturn />
       <header class="page-head">
         <div>
           <h1>Import a video</h1>

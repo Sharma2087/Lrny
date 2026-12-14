@@ -6,7 +6,7 @@ import { accessManifest, ACCESS_FILE } from './service-access.ts';
 import { copyFile, lstat, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { redactDeep } from '../secrets.ts';
-import type { Automation, Workflow } from '../schemas.ts';
+import type { Workflow } from '../schemas.ts';
 import { writeFileAtomic, writeJson } from '../util/fs.ts';
 import { assessRehearsal } from '../understanding.ts';
 import { readAutomation, renderAutomationMd } from './automation.ts';
@@ -14,11 +14,7 @@ import { framePath, isSafeSegment } from './common.ts';
 import { renderMermaid } from './mermaid.ts';
 import { citedFrames, packDir, PACK_FILES } from './pack.ts';
 import { renderKnowledgeMd, renderStepsMd } from './references.ts';
-import { renderSkillMd } from './skill.ts';
-
-export function currentBrief(wf: Workflow, brief: Automation | null): brief is Automation {
-  return wf.status === 'approved' && brief !== null && brief.slug === wf.slug && brief.workflowVersion === wf.version;
-}
+import { currentBrief, renderSkillMd } from './skill.ts';
 
 /** Optional source material is named by the approved graph, with regular directories on the whole source path. */
 async function copyRecordingFile(pack: string, dest: string, rel: string): Promise<boolean> {

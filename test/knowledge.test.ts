@@ -10,12 +10,12 @@ import { renderAutomationMd } from '../src/core/export/automation.ts';
 import { renderAdrs } from '../src/core/export/adr.ts';
 import { renderKnowledgePack } from '../src/core/export/knowledge-pack.ts';
 import { factEntry, renderNotesMd, renderProjectKnowledgeMd } from '../src/core/export/project.ts';
-import { applyReconcile, approveReady, currentPairs, factCounts, factState, itemsFromNotes, readyFacts, reviewFact, searchFacts, type NewItem } from '../src/core/knowledge.ts';
+import { applyReconcile, approveReady, approveSnapshot, readySnapshot, currentPairs, factCounts, factState, itemsFromNotes, recordingFacts, readyFacts, reviewFact, searchFacts, type NewItem } from '../src/core/knowledge.ts';
 import { cleanBrief, automationGaps, automateWorkflow } from '../src/core/pipeline/automate.ts';
 import { FakeProvider } from '../src/core/llm/fake.ts';
 import { readyMessage } from '../src/core/ready.ts';
 import { mergeNotes, speakerStats } from '../src/core/pipeline/notes.ts';
-import { createProject, deleteProject, listProjects, mergeCandidates, readProject, writeProject } from '../src/core/projects.ts';
+import { createProject, deleteProject, listProjects, mergeCandidates, readProject, updateProject, writeProject } from '../src/core/projects.ts';
 import { askQuestion, dismissQuestion, foldQuestions, readQuestions, recordAnswer, withAnswer } from '../src/core/questions.ts';
 import { createRecording, readSession, updateSession, writeWorkflowJson } from '../src/core/library.ts';
 import { AUTOMATION_SCHEMA, NOTES_SCHEMA, PROJECT_SCHEMA, type Automation, type FactSource, type MeetingNotes, type OwnerQuestion, type Project } from '../src/core/schemas.ts';
@@ -36,6 +36,17 @@ function seeded(): Project {
   const first = applyReconcile(emptyProject(), [item('N1', 'decision', 'Raise the memory limit to 4096 MB', src('r1', T0)), item('N2', 'rule', 'Always re-run the build after changing a limit', src('r1', T0))], [], T0).project;
   return approveReady(first, T0);
 }
+
+test('recording facts count each cited item once, prioritize conflicts and omit unrelated or rejected drafts', () => {
+  const p = seeded();
+  const next = applyReconcile(p, [item('N1','rule','Pause on a timeout'), item('N2','fact','Example')], [], T1).project;
+  next.facts[0]!.sources.push(src('r2', T1), src('r2', T1, 66));
+  next.facts[3]!.status = 'rejected';
+  assert.deepEqual(recordingFacts(next, 'r2').map(f => f.id), ['k3','k1']);
+  next.facts[0]!.flags.push({kind:'contradicts', factId:'k3', recordingId:'r2', note:'Different rules', at:T1});
+  assert.deepEqual(recordingFacts(next,'r2').map(f => f.status), ['flagged','draft']);
+  assert.deepEqual(recordingFacts(next,'other'), []);
+});
 
 test('notes become items: decisions, actions, facts and answered questions only', () => {
   const notes: MeetingNotes = {
@@ -467,4 +478,32 @@ test('a recording compared against old wording cannot replace a reviewer’s lat
   assert.equal(result.confirmed, 1);
   assert.equal(result.project.facts[0]?.text, 'Limit corrected by reviewer');
   assert.equal(result.project.facts.at(-1)?.status, 'draft');
+});
+
+test('approval covers only the exact drafts shown, including changes within one timestamp', () => {
+  const p = applyReconcile(emptyProject(), [item('N1', 'rule', 'Ask before changing the limit')], [], T0).project;
+  const seen = readySnapshot(p);
+  assert.equal(approveSnapshot(p, seen).facts[0]!.status, 'approved');
+  const extra = applyReconcile(p, [item('N2', 'decision', 'A new decision')], [], T0).project;
+  assert.throws(() => approveSnapshot(extra, seen), /changed/);
+  p.facts[0]!.text = 'Different wording';
+  assert.throws(() => approveSnapshot(p, seen), /changed/);
+  assert.equal(p.facts[0]!.status, 'draft');
+});
+
+test('background additions and simultaneous owner edits survive together in the same project', async () => {
+  const lib = await tempDir('project-edits-');
+  const [p, q] = await Promise.all([createProject(lib, 'Overlap'), createProject(lib, 'Overlap')]);
+  assert.notEqual(p.slug, q.slug);
+  const change = (i:number) => updateProject(lib, p.slug, current =>
+    applyReconcile(current, [item('N1','fact','Observation ' + i,src('rec-' + i, T1))], [], T1).project);
+  await Promise.all([...Array.from({length:8}, (_,i) => change(i)), updateProject(lib,p.slug, current => ({...current, title:'Reviewed'}))]);
+  const saved = await readProject(lib,p.slug);
+  assert.equal(saved.title, 'Reviewed');
+  assert.equal(new Set(saved.facts.map(f => f.text)).size, 8);
+  assert.equal(saved.facts.filter(f => f.status === 'approved').length, 0);
+  await assert.rejects(updateProject(lib,p.slug, () => { throw new Error('cancel'); }), /cancel/);
+  await change(9);
+  assert.equal((await readProject(lib,p.slug)).facts.length, 9);
+  assert.equal((await readProject(lib,q.slug)).facts.length, 0);
 });

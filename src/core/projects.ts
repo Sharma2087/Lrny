@@ -13,7 +13,8 @@ import { listRecordings, readSession, writeSession, type RecordingEntry, type Wo
 import { withRecordingWrite } from './recording-write.ts';
 import { lib } from './paths.ts';
 import { PROJECT_SCHEMA, Project, type Project as ProjectT } from './schemas.ts';
-import { ensureDir, readJson, slugify, writeFileAtomic, writeJson } from './util/fs.ts';
+import { withWriteLock } from './util/write-lock.ts';
+import { ensureDir, readJson, sha256, slugify, writeFileAtomic, writeJson } from './util/fs.ts';
 
 export const PROJECT_FILES = { json: 'project.json', knowledge: 'KNOWLEDGE.md' } as const;
 
@@ -47,14 +48,35 @@ export async function writeProject(library: string, project: ProjectT): Promise<
   return p;
 }
 
+/** Hold only while committing changes. Never hold a project lock across a model call.
+ * The parent lock survives a deletion. Always acquire the project before a recording. */
+export async function withProjectWrite<T>(library: string, slug: string, apply: () => Promise<T>): Promise<T> {
+  const dir = projectDir(library, slug);
+  const root = lib.projects(library);
+  const key = sha256(slug.normalize('NFC').toLowerCase()).slice(0, 32);
+  if (!(await lstat(root)).isDirectory()) throw new Error('Check the project library folder.');
+  return withWriteLock(root, 'project-' + key, async () => {
+    if (!(await lstat(dir)).isDirectory()) throw new Error('The project must be a regular folder in the library.');
+    return apply();
+  });
+}
+
 /** Read-modify-write. */
 export async function updateProject(library: string, slug: string, update: (p: ProjectT) => ProjectT): Promise<ProjectT> {
-  return writeProject(library, update(await readProject(library, slug)));
+  return withProjectWrite(library, slug, async () => {
+    const next = update(await readProject(library, slug));
+    if (next.slug !== slug) throw new Error('The destination project changed. Reopen the project.');
+    return writeProject(library, next);
+  });
 }
 
 export async function createProject(library: string, title: string, description = '', now = new Date()): Promise<ProjectT> {
   const name = title.trim();
   if (!name) throw new Error('Give the project a name.');
+  return withWriteLock(await ensureDir(lib.projects(library)), 'new-project', () => createUnique(library, name, description, now));
+}
+
+async function createUnique(library: string, name: string, description: string, now: Date) {
   const base = slugify(name, 48);
   let slug = base;
   for (let i = 2; existsSync(lib.project(library, slug)); i++) slug = `${base}-${i}`;
@@ -79,6 +101,10 @@ export async function listProjects(library: string): Promise<ProjectEntry[]> {
 
 /** Deletes the project folder; its recordings stay, unfiled. */
 export async function deleteProject(library: string, slug: string): Promise<void> {
+  return withProjectWrite(library, slug, () => removeProject(library, slug));
+}
+
+async function removeProject(library: string, slug: string) {
   const dir = projectDir(library, slug);
   for (const r of await listRecordings(library)) {
     if (r.session.project !== slug) continue;

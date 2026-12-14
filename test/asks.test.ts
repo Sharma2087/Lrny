@@ -10,7 +10,7 @@ import { asksFile, foldAsks, readAsks, resolveAsk, runAsk } from '../src/core/as
 import { renderProjectKnowledgeMd } from '../src/core/export/project.ts';
 import { addOwnerFact, OWNER_SOURCE_TITLE } from '../src/core/knowledge.ts';
 import { FakeProvider } from '../src/core/llm/fake.ts';
-import { createProject, readProject, updateProject } from '../src/core/projects.ts';
+import { createProject, deleteProject, readProject, updateProject } from '../src/core/projects.ts';
 import type { Fact } from '../src/core/schemas.ts';
 import { tempDir } from './export-fixture.test.ts';
 
@@ -64,7 +64,9 @@ test('an ask is answered from the project, kept with its sources, and a gap the 
   // The owner knows: an approved Q&A fact with their name as its source, and the ask points to it.
   await assert.rejects(resolveAsk(lib, p.slug, 'nope', 'x', 'Maya Chen'), /no longer on file/);
   await assert.rejects(resolveAsk(lib, p.slug, entry.id, '   ', 'Maya Chen'), /Type what you know/);
-  const { factId } = await resolveAsk(lib, p.slug, entry.id, ' The platform lead approves it. ', 'Maya Chen', NOW);
+  const save = () => resolveAsk(lib, p.slug, entry.id, ' The platform lead approves it. ', 'Maya Chen', NOW);
+  const [{ factId }, duplicate] = await Promise.all([save(), save()]);
+  assert.equal(duplicate.factId, factId, 'two windows answering the same question create one fact');
   const project = await readProject(lib, p.slug);
   const added = project.facts.find((f) => f.id === factId);
   assert.equal(added?.status, 'approved');
@@ -76,6 +78,20 @@ test('an ask is answered from the project, kept with its sources, and a gap the 
   assert.equal((await readAsks(lib, p.slug)).find((a) => a.id === entry.id)?.resolvedFact, factId);
   assert.deepEqual(await resolveAsk(lib, p.slug, entry.id, 'Something else', 'Alex'), { factId }, 'answering twice adds nothing');
   assert.equal((await readProject(lib, p.slug)).facts.length, 2);
+});
+
+test('a late answer cannot enter a replacement project with the same slug', async () => {
+  const lib = await tempDir('vl-asks-replaced-');
+  const p = await createProject(lib, 'CI reviews', '', new Date(T0));
+  await updateProject(lib, p.slug, x => ({ ...x, facts: [fact('k1', 'Keep the earlier limit')] }));
+  const engine = new FakeProvider(async () => {
+    await deleteProject(lib, p.slug);
+    const replacement = await createProject(lib, p.title, '', NOW);
+    assert.equal(replacement.slug, p.slug);
+    return { answer: 'Earlier guidance [F1].', citations: ['F1'], assumptions: [], confidence: 1, missing: null };
+  });
+  await assert.rejects(runAsk(engine, lib, p.slug, 'Which limit?'), /project changed while answering/);
+  assert.deepEqual(await readAsks(lib, p.slug), []);
 });
 
 test('an empty project is not sent anywhere; fact ids never collide; malformed log lines are skipped', async () => {

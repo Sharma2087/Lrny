@@ -159,6 +159,7 @@ export function StatusBadgeFor({ status }: { status: Fact['status'] }) {
 function FactCard({ f, project, now, onReview }: { f: Fact; project: Project; now: Date; onReview: (factId: string, review: FactReview) => Promise<boolean> }) {
   const st = factState(f, now);
   const [editing, setEditing] = useState(false);
+  const [editStarted, setEditStarted] = useState(f.updatedAt);
   const [text, setText] = useState(f.text);
   const [owner, setOwner] = useState(f.owner ?? '');
   const [due, setDue] = useState(f.due ?? '');
@@ -169,11 +170,12 @@ function FactCard({ f, project, now, onReview }: { f: Fact; project: Project; no
 
   const run = async (key: string, review: FactReview) => {
     setBusy(key);
-    const ok = await onReview(f.id, review);
+    const ok = await onReview(f.id, { ...review, expectedUpdatedAt: review.type === 'edit' ? editStarted : f.updatedAt });
     setBusy(null);
     return ok;
   };
   const startEdit = () => {
+    setEditStarted(f.updatedAt);
     setText(f.text);
     setOwner(f.owner ?? '');
     setDue(f.due ?? '');
@@ -250,7 +252,7 @@ function FactCard({ f, project, now, onReview }: { f: Fact; project: Project; no
       {!rejected
         ? f.flags.map((flag, i) =>
             flag.kind === 'contradicts' ? (
-              <ContradictionNotice key={i} flag={flag} f={f} project={project} busy={busy} onResolve={(keep) => void run(`resolve-${keep}`, { type: 'resolve', other: flag.factId ?? '', keep })} />
+              <ContradictionNotice key={i} flag={flag} f={f} project={project} busy={busy} onResolve={(keep) => void run(`resolve-${keep}`, { type: 'resolve', other: flag.factId ?? '', keep, expectedOtherUpdatedAt: project.facts.find(other => other.id === flag.factId)?.updatedAt })} />
             ) : (
               <ChangedNotice project={project.slug} key={i} flag={flag} busy={busy === 'accept'} onAccept={() => void run('accept', { type: 'accept-change' })} />
             ),

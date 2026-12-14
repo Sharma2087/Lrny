@@ -102,6 +102,15 @@ export function factState(f: Fact, now: Now = new Date()): FactState {
   };
 }
 
+/** Current facts that cite one recording. A repeated rule can have sources from several demos. */
+export function recordingFacts(project: Project, recordingId: string) {
+  const priority = (f: Fact) => f.flags.length ? 0 : f.status === 'draft' ? 1 : 2;
+  return activeFacts(project)
+    .filter(f => f.sources.some(s => s.recordingId === recordingId))
+    .sort((a, b) => priority(a) - priority(b))
+    .map(f => ({ id: f.id, title: f.question || f.text, status: f.flags.length ? 'flagged' as const : f.status }));
+}
+
 /** Drafts with no open flag: what "Approve all ready" approves. */
 export function readyFacts(p: Project): Fact[] {
   return p.facts.filter((f) => f.status === 'draft' && !f.flags.length);
@@ -362,6 +371,16 @@ export function addOwnerFact(project: Project, input: { question: string; answer
     approvedAt: at,
   };
   return { project: { ...project, facts: [...project.facts, fact], updatedAt: at }, factId };
+}
+
+/** Bind bulk approval to the drafts on screen, including their exact wording and source revisions. */
+export function readySnapshot(project: Project): string {
+  return JSON.stringify([project.slug, project.createdAt, readyFacts(project)]);
+}
+
+export function approveSnapshot(project: Project, expected: string): Project {
+  if (readySnapshot(project) !== expected) throw new Error('The draft facts changed. Review the current list before approving.');
+  return approveReady(project);
 }
 
 export function approveReady(project: Project, now: Now = new Date()): Project {

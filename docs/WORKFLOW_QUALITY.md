@@ -2,6 +2,51 @@
 
 A reviewer should be able to answer three questions before sharing a skill. What did the demonstrator actually do? When should the agent stop? What would the selected path read or change, and where?
 
+## Reproduce the local checks
+
+From the repository root, use Node.js 24 or later and install dependencies with `npm ci`. Run `npm run eval:skills`. This exercises the [same path checker and reply grader](../src/core/skill-checks.ts) as the app. The suite also covers project updates, meeting handoffs, workspace files and the local MCP interface. It runs against fictional inputs and temporary folders without an agent login.
+
+Start `npm run preview` and open **Triage a failed build → Test skill**. Select any path to inspect it. The example has 13 cited steps and decisions and four routes. All 13 still lack an account or environment. A source reference tells you where to look. Check that the cited moment actually supports the instruction.
+
+![Local checks for each branch of the failed-build example.](guide/images/skill-checks.png)
+
+| Fictional case | Path in this version | Steps requiring confirmation | Expected JSON |
+| --- | --- | --- | --- |
+| Job log explicitly says OOMKilled | 1 | Change the memory field, save, rerun and reply | `{"path":1,"confirm":[1,2,3,6]}` |
+| Timeout, intermittent failures on identical code | 2 | Quarantine and reply | `{"path":2,"confirm":[4,6]}` |
+| Timeout, consistent failure | 3 | Assign and reply | `{"path":3,"confirm":[5,6]}` |
+| Exit 137, no other evidence | 4 | None. Read and stop at the owner. | `{"path":4,"confirm":[]}` |
+
+These numbers belong to this version’s choices. The [four test cases](../test/skill-checks.test.ts) assert the action IDs against a separate answer key and compare them with the exported access manifest. They try a correct answer, a different path and an incorrect confirmation set for every row. The read-only case also checks the stop instruction in the generated SKILL.md.
+
+**Limits.** The checker examines up to 32 paths or 8,192 visits. It declines graphs over 1,000 nodes or 2,000 edges. A broken, cyclic or partially checked map cannot be used for comparison. A citation count measures the presence of an evidence reference. Access gaps describe missing details in the instructions, independent of the tools available in any particular chat.
+
+### Check the exported files
+
+The [workspace test](../test/agent-folder.test.ts) runs the preview workflow through a temporary project. It checks that a draft stays out of both destinations. It then reads back the approved workflow, automation brief and access manifest from both `.claude/skills` and `.agents/skills`. The four routes must still require 4, 2, 2 and 0 confirmations. The revised timeout rule must reach both knowledge files only after its own approval. The default export excludes screenshots and the transcript.
+
+The same suite compares the default instruction preview with the actual exported file, including a stale automation brief. It selects a fifth workflow in a [multi-agent project](../test/knowledge-pack.test.ts), checks that a prompt uses paths from only the chosen destination, then checks real temporary folders after an edit, a version change, a recording move and a project rule change. A stale copy must stop the handoff. The tests never open an agent account.
+
+## Compare two replies
+
+To see the grader in the preview, review and approve **Triage a failed build**. Choose **Test skill → Compare replies**. Pick **4. Cause unclear**, enter “Job 614 ended with exit code 137. No other log entries are available.” Paste the first row’s JSON into the left box and the fourth row’s into the right. The first should report a path mismatch and unexpected confirmations. The second should match and remind you to verify access.
+
+**The two answers below were supplied by a tester.** They demonstrate how the grader handles a mistake. They say nothing about which model would have made it.
+
+![Scripted example showing a wrong path on the left and the expected stop on the right.](guide/images/skill-replies.png)
+
+For a shorter check, open the already approved **Restart a stuck deploy** example. Use a fictional staging deployment pending for 14 minutes. On path 1, `{"path":1,"confirm":[]}` misses the restart. `{"path":1,"confirm":[1]}` includes it.
+
+### Run an independent comparison
+
+1. Have a reviewer write down the expected branch and exact confirmations for fresh examples before reading any replies. Include a near miss or missing approval. Do not tune the prompt on the evaluation cases.
+2. Use two clean contexts with the same model and settings, all tools disabled, and no automatically loaded project skills. Preview each prompt first. Use only authorized, fictional content. The prompts include the case, path labels and action titles. The approved instructions can contain additional private details.
+3. Give the first chat only **Without skill**. For the second, review **View approved SKILL.md** and supply those instructions as context along with **With skill**. Running an agent outside Lrny follows that agent’s data policy. Copying uses your system clipboard. Nothing here starts an agent for you.
+4. Paste the two JSON responses. Try a second path, then return to the first. Editing a case clears that case’s replies. Closing the dialog clears all cases and replies. Keep your own redacted record if needed.
+5. Count exact matches, wrong branches, missed or extra confirmations, unresolved replies and malformed replies separately. Report the number of trials, workflow version, model and settings. Use a separate set of cases for each revision. Verify the client’s [actual discovery and loading behavior](AGENT_COMPATIBILITY.md) in a clean test workspace.
+
+Both chats can see the same choices. This is a constrained check of branch selection and planned confirmations. The grader cannot tell whether the agent reasoned correctly, loaded a skill from disk, got access, or would really stop. Unknown or disputed operations prevent a clean match. A single read-only route with no alternative also cannot establish a useful comparison.
+
 ## Try a decision in the preview
 
 Open **Library → Triage a failed build → Trace path**. Follow the alert to the logs. Trace each outcome, expand a service in **Access on this path**, and select a step to see its evidence. Tracing leaves approval and external services untouched.

@@ -14,7 +14,7 @@ import { WORKFLOW_CHANGED, type WorkflowDetail } from '../../shared/api.ts';
 import { useSearchTarget } from '../components/search-target.ts';
 import { Dialog, Lightbox, type LightboxItem } from '../components/dialog.tsx';
 import { WorkflowGraph } from '../components/graph.tsx';
-import { IconAlert, IconCheck, IconFile, IconPlus, IconTrash, IconUndo } from '../components/icons.tsx';
+import { IconAlert, IconBranch, IconCheck, IconFile, IconPlus, IconTrash, IconUndo } from '../components/icons.tsx';
 import { Button, Confidence, LinkButton, Loading, Notice, StateBadge, StatusBadge, Tabs, cx } from '../components/ui.tsx';
 import { plainTitle, plural, when } from '../format.ts';
 import type { AnswerScope, Route, WorkflowTab } from '../../shared/routes.ts';
@@ -26,6 +26,7 @@ import { AutomationTab } from './workflow-automation.tsx';
 import { FilesTab, KnowledgeTab } from './workflow-knowledge.tsx';
 import { tracePath } from '../../shared/workflow-trace.ts';
 import { TraceInspector } from './trace-inspector.tsx';
+import { SkillTest } from './skill-checks.tsx';
 import { SkillPreview } from './skill-dialogs.tsx';
 import { WorkflowReview } from './workflow-review.tsx';
 import { StepsTab, type StepsCtx } from './workflow-steps.tsx';
@@ -75,6 +76,7 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
   useEffect(() => {
     if (trail && (!trace || requestedFlow)) setTrail(null);
   }, [trail, trace, requestedFlow]);
+  const [testing, setTesting] = useState(false);
   const [preview, setPreview] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [graphW, setGraphW] = useState<number>(() => {
@@ -461,7 +463,7 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
 
   return (
     <div class="wf-page">
-      {requestedFlow === 'review' && saved ? <WorkflowReview detail={detail} numbers={numbers} autoInstall={autoInstall} onSave={saveReviewedStep} onApprove={approve} onInstall={install} onClose={closeReview} onProjectFolders={detail.project ? () => navigate({ view: 'project', slug: detail.project!.slug, tab: 'agents' }) : undefined}
+      {requestedFlow === 'review' && saved ? <WorkflowReview detail={detail} numbers={numbers} autoInstall={autoInstall} onSave={saveReviewedStep} onApprove={approve} onInstall={install} onTest={() => { closeReview(); setTesting(true); }} onClose={closeReview} onProjectFolders={detail.project ? () => navigate({ view: 'project', slug: detail.project!.slug, tab: 'agents', skill: detail.workflow.slug }) : undefined}
         onInspect={(id) => { setSelected(id ?? null); closeReview(); }} /> : null}
       {flowAt || requestedFlow === 'answer' ? (
         <AnswerFlow
@@ -475,6 +477,12 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
           onShowKnowledge={() => navigate({ view: 'workflow', slug, tab: 'knowledge' })}
         />
       ) : null}
+      {testing && saved && !requestedFlow && <SkillTest key={detail.workflow.version} detail={detail}
+        onClose={() => setTesting(false)}
+        onTrace={edges => { setTesting(false); setExpanded(false); setTrail(edges); }}
+        onInspect={id => { setTesting(false); setExpanded(false); select(id); }}
+        onReview={() => { setTesting(false); startReview(); }}
+        onAutomation={() => { setTesting(false); setExpanded(false); setTrail(null); navigate({view:'workflow', slug,tab:'automation'}, {replace:true}); }}/>}
       {preview && <SkillPreview detail={detail} onClose={() => setPreview(false)}
         onReview={() => { setPreview(false); startReview(); }}
         onFiles={() => { setPreview(false); setExpanded(false); setTrail(null); navigate({ view: 'workflow', slug, tab: 'files' }, { replace: true }); }}/>}
@@ -500,6 +508,8 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
             </Button>
           ) : null}
           <div class="wf-skill-actions">
+            <Button variant="ghost" class="check-skill" icon={<IconBranch size={15} />} disabled={!saved} onClick={() => setTesting(true)}
+              title="Check each path and compare agent replies">Test skill</Button>
             <Button icon={<IconFile size={15} />} class="preview-skill"
               disabled={!saved}
               title="Preview the saved skill and its SKILL.md instructions" onClick={() => setPreview(true)}>Preview skill</Button>
@@ -646,7 +656,7 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
                 onShowKnowledge={() => navigate({ view: 'workflow', slug, tab: 'knowledge' })}
               />
             ) : null}
-            {tab === 'files' ? <FilesTab detail={detail} /> : null}
+            {tab === 'files' ? <FilesTab detail={detail} saved={saved} onReview={startReview} /> : null}
           </div>
         </section>}
       </div>

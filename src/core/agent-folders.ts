@@ -6,11 +6,15 @@
 // apart from project.json: they are this computer's paths and what this installation wrote there, not knowledge.
 // What gets written, and how carefully, is in export/agent-folder.ts.
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { DEFAULT_AGENT_FOLDER_OPTIONS, syncAgentFolder, unsyncAgentFolder, type AgentFolderOptions } from './export/agent-folder.ts';
+import { knowledgeSkillName } from '../shared/slug.ts';
+import { workspaceStarters, workspaceStarterPrompt, workflowSourcesInProject, scopeProjectEvidence } from '../shared/project-scope.ts';
+import { projectServiceLines } from './export/service-access.ts';
+import { DEFAULT_AGENT_FOLDER_OPTIONS, checkFolder, verifyFolderSkill, renderKnowledgeSkill, syncAgentFolder, unsyncAgentFolder, type AgentFolderOptions } from './export/agent-folder.ts';
 import { listRecordings, listWorkflows } from './library.ts';
-import { listProjects, projectDir, projectWorkflows, readProject } from './projects.ts';
+import { listProjects, projectDir, projectRecordingIds, projectWorkflows, readProject } from './projects.ts';
 import { readJsonIfExists, writeJson } from './util/fs.ts';
 
 export const AGENT_FOLDERS_FILE = 'agent-folders.json';
@@ -50,6 +54,32 @@ export async function readAgentFolders(library: string, slug: string): Promise<A
 async function save(library: string, slug: string, folders: AgentFolderLink[]): Promise<AgentFolderLink[]> {
   await writeJson(file(library, slug), { schema: SCHEMA, folders } satisfies z.infer<typeof File>);
   return folders;
+}
+
+/** Re-resolve the UI selection against the linked folder, reviewed sources and the files on disk. */
+export async function getWorkspaceStarter(library: string, slug: string, folder: string, path: string, syncedAt: string): Promise<string> {
+  const stale = new Error('The selected skill or its project knowledge changed or could not be verified. Choose Sync now and review skipped items before copying.');
+  const link = (await readAgentFolders(library, slug)).find(l => l.path === folder);
+  if (!link || !syncedAt || link.syncedAt !== syncedAt) throw stale;
+  const [base, project, ids, entries] = await Promise.all([checkFolder(link.path), readProject(library, slug), projectRecordingIds(library, slug), listWorkflows(library)]);
+  const workflows = entries.map(entry => entry.workflow).filter(w => w.status === 'approved' && workflowSourcesInProject(w, ids));
+  const choice = workspaceStarters(link, slug, workflows).flatMap(r => r.choices).find(c => (c.workflow ?? c.knowledge) === path);
+  if (!choice) throw stale;
+  try {
+    if (choice.workflow) {
+      const workflow = workflows.find(w => w.slug === choice.slug)!;
+      await verifyFolderSkill(base, choice.workflow, slug, 'workflow', choice.slug, workflow.version);
+    }
+    if (choice.knowledge) {
+      const dir = await verifyFolderSkill(base, choice.knowledge, slug, 'knowledge', knowledgeSkillName(slug), 1);
+      const current = renderKnowledgeSkill(scopeProjectEvidence(project, ids), new Date(syncedAt), projectServiceLines(workflows));
+      if (!current || await readFile(join(dir, 'SKILL.md'), 'utf8') !== current.skill
+        || await readFile(join(dir, 'references', 'KNOWLEDGE.md'), 'utf8') !== current.knowledge) throw stale;
+    }
+  } catch {
+    throw stale;
+  }
+  return workspaceStarterPrompt(choice);
 }
 
 /** One folder's sync; a failure is recorded on the link instead of thrown, and leaves what was written before on file. */

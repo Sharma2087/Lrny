@@ -180,6 +180,7 @@ async function main(): Promise<void> {
     });
   };
   const library = new LibraryService(getLibrary, processes, () => settings.ownerName?.trim() || userInfo().username || null);
+  library.onFoldersSynced = () => broadcast('folders-synced', {});
   const player = new LinkPlayer({
     onChange: (page) => {
       broadcast('link-page', page);
@@ -260,6 +261,7 @@ async function main(): Promise<void> {
     deleteRecording: async (id) => {
       const root = getLibrary();
       await writes.run(recordingDir(root, id), () => library.removeRecording(id, root));
+      library.syncLinked(root);
       broadcast('library-changed', { reason: 'deleted' });
     },
     getWorkflow: (slug) => library.workflow(slug),
@@ -353,6 +355,7 @@ async function main(): Promise<void> {
     updateProject: async (slug, patch) => {
       const d = await library.updateProjectInfo(slug, patch);
       broadcast('library-changed', { reason: 'project-saved' });
+      library.syncLinked();
       return d;
     },
     deleteProject: async (slug) => {
@@ -370,8 +373,8 @@ async function main(): Promise<void> {
       library.syncLinked();
       return d;
     },
-    approveReadyFacts: async (project) => {
-      const d = await library.approveReadyFacts(project);
+    approveReadyFacts: async (project, expected) => {
+      const d = await library.approveReadyFacts(project, expected);
       broadcast('library-changed', { reason: 'facts-approved' });
       library.syncLinked();
       return d;
@@ -400,6 +403,7 @@ async function main(): Promise<void> {
       if (typeof folder !== 'string' || (!pickedFolders.has(folder) && !(await library.isLinkedFolder(project, folder)))) throw new Error('Choose the folder with “Add a folder…” first.');
       return library.linkAgentFolder(project, folder, options);
     },
+    workspaceStarter: (project, folder, path, syncedAt) => library.workspaceStarter(project, folder, path, syncedAt),
     syncAgentFolders: (project) => library.syncAgentFolders(project),
     unlinkAgentFolder: (project, folder) => library.unlinkAgentFolder(project, folder),
     previewKnowledgePack: (project, includeSources, includeOwners) => library.knowledgePack(project, includeSources === true, includeOwners === true),

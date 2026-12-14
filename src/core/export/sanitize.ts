@@ -4,7 +4,7 @@
 // Untrusted text (screens, meetings) goes into skills that agents load. Neutralise the syntax agents execute or
 // substitute, keep the text reading the same to a person, and keep every frontmatter value within the skill limits.
 import { redactSecrets } from '../secrets.ts';
-import { slugify } from '../../shared/slug.ts';
+import { NAME_MAX, slugify } from '../../shared/slug.ts';
 
 /** U+2060 WORD JOINER: invisible, not whitespace (JS \s does not match it), so it breaks a token without changing how it reads. */
 export const ZW = '\u2060';
@@ -44,7 +44,7 @@ export function cleanText(text: string | null | undefined): string {
     .trim();
 }
 
-export const NAME_MAX = 64;
+export { NAME_MAX };
 export const DESCRIPTION_MAX = 1024;
 
 /** Agent Skill name: lowercase letters, digits and single hyphens, ≤ 64 characters, no leading/trailing hyphen. */

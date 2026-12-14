@@ -30,50 +30,53 @@ const testWorker: WorkerMain = (_req, wt) => {
   });
 };
 
-test('replies resolve; requests carry a deadline', async () => {
+test('replies resolve; requests carry a deadline', async (t) => {
   const host = new NativeWorkerHost({ name: 'test', main: testWorker, workerData: {}, budgetMs: 1000 });
+  t.after(() => host.close());
   assert.equal(await host.request<number>({ type: 'echo', x: 21 }), 42);
   const before = Date.now();
   const deadline = await host.request<number>({ type: 'deadline' });
   assert.ok(deadline !== null && deadline >= before + 900 && deadline <= Date.now() + 1000);
-  await host.close();
 });
 
-test('a slow worker resolves null within the budget, and the host recovers', async () => {
+test('a slow worker resolves null within the budget, and the host recovers', async (t) => {
   const host = new NativeWorkerHost({ name: 'test', main: testWorker, workerData: {}, budgetMs: 80, stuckMs: 400 });
+  t.after(() => host.close());
   assert.equal(await host.request<number>({ type: 'echo', x: 1 }, 2000), 2); // warm up the thread
   const t0 = Date.now();
   assert.equal(await host.request({ type: 'slow', ms: 300 }), null);
   assert.ok(Date.now() - t0 < 250, 'returned at the budget, not when the worker finished');
-  await new Promise((r) => setTimeout(r, 300));
+  // Wait for an actual reply behind the timed-out work. A fixed sleep assumes a free CPU.
+  assert.equal(await host.request<number>({ type: 'echo', x: 3 }, 2000), 6);
+  // The recovered worker must answer within the original 80 ms budget.
   assert.equal(await host.request<number>({ type: 'echo', x: 5 }), 10);
   // stuck for longer than stuckMs: the worker is replaced and later requests still work
   assert.equal(await host.request({ type: 'slow', ms: 2000 }), null);
   await new Promise((r) => setTimeout(r, 450));
   assert.equal(await host.request<number>({ type: 'echo', x: 7 }, 2000), 14);
-  await host.close();
 });
 
-test('worker-reported errors reject with their code; crashes reject and the worker respawns', async () => {
+test('worker-reported errors reject with their code; crashes reject and the worker respawns', async (t) => {
   const host = new NativeWorkerHost({ name: 'test', main: testWorker, workerData: {}, budgetMs: 2000, maxRestarts: 1 });
+  t.after(() => host.close());
   await assert.rejects(host.request({ type: 'fail' }), (e: unknown) => e instanceof CaptureError && e.code === 'accessibility');
   await assert.rejects(host.request({ type: 'crash' }), (e: unknown) => e instanceof CaptureError && e.code === 'control-worker');
   assert.equal(await host.request<number>({ type: 'echo', x: 2 }), 4);
   await assert.rejects(host.request({ type: 'crash' }), (e: unknown) => e instanceof CaptureError && e.code === 'control-worker');
   await assert.rejects(host.request({ type: 'echo', x: 2 }), (e: unknown) => e instanceof CaptureError && e.code === 'control-unavailable');
-  await host.close();
 });
 
-test('a worker that cannot initialise disables the probe', async () => {
+test('a worker that cannot initialise disables the probe', async (t) => {
   const host = new NativeWorkerHost({ name: 'test', main: testWorker, workerData: { fatal: true }, budgetMs: 2000 });
+  t.after(() => host.close());
   await assert.rejects(host.request({ type: 'echo', x: 1 }), (e: unknown) => e instanceof CaptureError && e.code === 'control-native');
   await assert.rejects(host.request({ type: 'echo', x: 1 }), /library missing/);
   assert.ok(host.disabled);
-  await host.close();
 });
 
-test('close settles waiting requests with null', async () => {
+test('close settles waiting requests with null', async (t) => {
   const host = new NativeWorkerHost({ name: 'test', main: testWorker, workerData: {}, budgetMs: 5000 });
+  t.after(() => host.close());
   const p = host.request({ type: 'slow', ms: 500 });
   await new Promise((r) => setTimeout(r, 20));
   await host.close();

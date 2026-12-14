@@ -93,6 +93,8 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
     setBusy(null);
     if (ok) notify({ kind: 'info', message: 'Processing cancelled. Finished stages are kept — Resume continues from there.' });
   };
+  const facts = detail.projectFacts;
+  const pending = facts?.filter(f => f.status !== 'approved').length ?? 0;
   const projectTitle = (slug: string | null) => (slug ? (library?.projects.find((p) => p.slug === slug)?.title ?? slug) : null);
   const saveDetails = async (fields: RecordingDetails) => {
     if (!editing) return;
@@ -240,11 +242,20 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
             {s.project ? <LinkButton onClick={() => s.project && navigate({ view: 'project', slug: s.project, tab: 'knowledge' })}>
               {projectTitle(s.project)} <IconArrowRight size={14} />
             </LinkButton> : <p class="muted">No project selected.</p>}
-            <p class="hint">{s.project ? 'Decisions, action items and facts from this recording go here for review.' : 'Choose a project in Edit details to collect its decisions, action items and facts.'}</p>
+            {s.project && facts?.length ? <details class="recording-facts">
+              <summary>{plural(facts.length, 'fact')} citing this recording · {pending ? pending + ' to review' : 'All approved'}</summary>
+              <div>{facts.map(f => <button type="button" key={f.id} onClick={() => s.project && navigate({ view: 'project', slug: s.project, tab: 'knowledge', factId: f.id })}>
+                <span class={f.status === 'approved' ? 'muted' : 'is-warn'}>{f.status === 'flagged' ? 'Flagged' : f.status === 'draft' ? 'Draft' : 'Approved'}</span>
+                {f.title}
+              </button>)}</div>
+            </details> : <p class="hint">{!s.project ? 'Keep the rules and decisions behind this recording with a project.' :
+              facts === null ? 'Project details unavailable. Check the project in your library.' :
+                status === 'processed' ? 'No project facts cite this recording yet.' : 'Processing proposes facts and decisions for your review.'}</p>}
+            {!s.project && <Button size="sm" disabled={running || offlineRun || s.status === 'recording'} onClick={() => setEditing({title:s.title, notes:s.notes, project:null})}>Choose project</Button>}
           </Card>
 
           <Card title="Workflows from this recording">
-            {produced.length > 0 && <p class="hint">Open a workflow to trace its branches, preview the skill and review it for your agents.</p>}
+            {produced.length > 0 && <p class="hint">Open a workflow to test its paths and review the skill before sharing.</p>}
             {produced.length ? (
               <ul class="produced">
                 {produced.map((slug) => {

@@ -11,7 +11,7 @@ import { IconChevronLeft, IconEye, IconFilm, IconLink, IconRecord, IconRefresh, 
 import { Button, Card, Checkbox, Field, Notice, TextInput, Toggle, cx } from '../components/ui.tsx';
 import { duration } from '../format.ts';
 import { useApp } from '../state.tsx';
-import { AboutCard, RecordDisclosure, useRememberedProject } from './record-about.tsx';
+import { AboutCard, CaptureReturn, RecordDisclosure, useRememberedProject } from './record-about.tsx';
 import { useSetupField } from '../setup-draft.ts';
 import { DestinationLine } from './destination-line.tsx';
 
@@ -76,6 +76,7 @@ export function LinkSetup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
 
   return (
     <div class="page record-page">
+      <CaptureReturn />
       <header class="page-head"><h1>Record a link</h1></header>
       {modeSwitch}
       <div class="record-workspace">

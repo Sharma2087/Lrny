@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Rahul Sharma
 // SPDX-License-Identifier: MIT
 
+import { knowledgeSkillName, slugify } from './slug.ts';
+import type { AgentFolderLink } from '../core/agent-folders.ts';
 import type { Project, Workflow } from '../core/schemas.ts';
 
 /** Publishing to a project's audience requires every recording to belong to that project. */
@@ -25,19 +27,52 @@ export function scopeProjectEvidence(project: Project, ids: ReadonlySet<string>)
   };
 }
 
-/** Choose one real, synced skill path per name, even when multiple agents share this folder. */
-export function workspaceStarterPrompt(written: readonly string[], skipped: readonly { what: string }[] = []): string | null {
-  // A managed but edited file stays tracked so a future sync can recover. Only offer verified copies.
-  const withheld = new Set(skipped.map(item => item.what));
-  const seen = new Set<string>();
-  const paths: string[] = [];
-  for (const path of written) {
-    const match = /^\.(?:agents|claude|cursor)\/skills\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(path);
-    if (!match || withheld.has(path) || withheld.has(match[1]!) || withheld.has(path.slice(0, path.lastIndexOf('/'))) || seen.has(match[1]!)) continue;
-    seen.add(match[1]!);
-    paths.push(path + '/SKILL.md');
-  }
-  if (!paths.length) return null;
-  return 'Read the approved project skills in this workspace, starting with ' + paths.slice(0, 3).join(', ') +
-    '. Identify which workflow applies to my case, cite its relevant steps and project facts, and check its service requirements against tools visible in this session. Show what is available, missing or unverified for the intended account and operation. Ask for any missing inputs and approvals before taking action.';
+export const WORKSPACE_ROOTS = [
+  { option: 'claude', rel: '.claude/skills', label: 'Claude Code' },
+  { option: 'agents', rel: '.agents/skills', label: 'Codex or Cursor' },
+] as const;
+
+export interface WorkspaceStarter {
+  slug: string;
+  title: string;
+  workflow: string | null;
+  knowledge: string | null;
+}
+
+/** Last sync, grouped by destination. Some skipped files stay tracked for conflict recovery. */
+export function workspaceStarters(link: AgentFolderLink, project: string, workflows: readonly Pick<Workflow, 'slug' | 'title' | 'status'>[]) {
+  if (!link.syncedAt || link.error) return [];
+  const held = new Set(link.skipped.map(item => item.what));
+  const written = new Set(link.written);
+  const name = knowledgeSkillName(project);
+  return WORKSPACE_ROOTS.flatMap(root => {
+    if (!link.options[root.option] || held.has(root.rel)) return [];
+    const synced = (slug: string) => {
+      const path = root.rel + '/' + slug;
+      return written.has(path) && !held.has(path) ? path : null;
+    };
+    const knowledge = link.counts.knowledge ? synced(name) : null;
+    const choices: WorkspaceStarter[] = [];
+    for (const wf of workflows) {
+      if (wf.status !== 'approved' || wf.slug === name || slugify(wf.slug) !== wf.slug || held.has(wf.slug)) continue;
+      const workflow = synced(wf.slug);
+      if (workflow) choices.push({ slug: wf.slug, title: wf.title, workflow, knowledge });
+    }
+    if (knowledge) choices.push({ slug: name, title: 'Project knowledge only', workflow: null, knowledge });
+    return choices.length ? [{ ...root, choices }] : [];
+  });
+}
+
+/** Never put the workspace's absolute path, recording content or free-form titles into the clipboard. */
+export function workspaceStarterPrompt(choice: WorkspaceStarter): string {
+  const files = [choice.workflow, choice.knowledge].filter(Boolean).map(path => path + '/SKILL.md');
+  const plan = choice.workflow
+    ? 'Identify the applicable branch, cite the steps and say where to stop. Compare only that branch’s requirements with tools already visible in this session. List available, missing or unverified access for the intended account and operation.'
+    : 'Explain the relevant project rules, exceptions and owners.';
+  return [
+    'For my case, read ' + files.join(' and ') + ' in this workspace. Use only the local instructions and relevant workflow, access and knowledge references. Leave screenshots, timelines and transcripts closed. If a required file is missing or the case is unclear, ask me first.',
+    plan,
+    choice.knowledge ? 'Cite the project fact IDs and flag conflicts.' : 'No project knowledge file is included. Ask me for any needed rules.',
+    'Ask for missing inputs and approvals before taking action. This is a planning request only. Do not contact services, run the workflow or change anything.',
+  ].join(' ');
 }

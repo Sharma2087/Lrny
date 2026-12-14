@@ -15,7 +15,7 @@ import { Dialog } from '../components/dialog.tsx';
 import { Button, Card, Checkbox, Kbd, Loading, Notice, Tabs, Toggle, cx } from '../components/ui.tsx';
 import { duration } from '../format.ts';
 import { explainError, useApp, type Problem } from '../state.tsx';
-import { AboutCard, RecordDisclosure, useRememberedProject } from './record-about.tsx';
+import { AboutCard, CaptureReturn, RecordDisclosure, useRememberedProject } from './record-about.tsx';
 import { useSetupField } from '../setup-draft.ts';
 import { DestinationLine } from './destination-line.tsx';
 import { LinkSetup } from './record-link.tsx';
@@ -24,11 +24,11 @@ import { LinkSetup } from './record-link.tsx';
 let lastMode: RecordMode = 'screen';
 
 export function RecordView({ requestedMode }: { requestedMode?: RecordMode }) {
-  const { recording, navigate } = useApp();
+  const { recording, navigate, route } = useApp();
   const mode = requestedMode ?? lastMode;
   useEffect(() => { lastMode = mode; }, [mode]);
   if (recording?.active) return <Recording />;
-  const choose = (m: RecordMode) => navigate({ view: 'record', mode: m }, { replace: true });
+  const choose = (m: RecordMode) => navigate({ view: 'record', mode: m, project: route.view === 'record' ? route.project : undefined }, { replace: true });
   const modeSwitch = (
     <div class="record-mode">
       <Tabs
@@ -213,6 +213,7 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
   const missingConsent = Boolean(cap?.systemAudio && !consent);
   return (
     <div class="page record-page">
+      <CaptureReturn />
       <header class="page-head"><h1>Record a task</h1></header>
       {modeSwitch}
       <div class="record-workspace" inert={working || need !== null}>

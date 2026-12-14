@@ -1,6 +1,6 @@
 # Using approved Lrny material in existing projects
 
-Checked against official product documentation on 27 November 2026. Skill discovery belongs to the agent client. Changing the model changes execution and availability, while the same approved Markdown remains portable.
+Local skill locations reviewed against official documentation on 13 December 2026. The receiving client controls which skills it loads, which tools it can use and where it sends context. Earlier client rehearsals are recorded below.
 
 | Destination | How the person and agent use the material |
 | --- | --- |
@@ -16,7 +16,14 @@ Checked against official product documentation on 27 November 2026. Skill discov
 - **One decision from a meeting.** Choose a project during review, preview the file and approve it. Under **Meeting handoffs**, use **Choose destination…**, inspect the folder and choose **Copy skill**. A procedure can include a decision diagram, a verification check and your stop condition. The single `SKILL.md` omits the original transcript, speaker fields and screenshots. Check the wording for private details before sharing. [Try the returns example](MEETINGS.md#4-try-the-next-case-in-your-agent)
 - **A point-in-time copy.** Meeting skills, exported decision records and uploaded project files need replacing or removing at their destinations when guidance changes. Unlinking a workspace does not recall a copied file.
 
-If a personal and a project skill share a name, use Lrny’s **Copy starter prompt** in the intended project. It gives the agent an exact workspace-relative file. This also works when a client’s automatic skill selection is disabled but it can read the file. Claude Code documents enterprise, personal and project precedence; Codex can list multiple entries with the same name. [Claude Code skill precedence](https://code.claude.com/docs/en/skills) · [Codex skill scopes](https://developers.openai.com/codex/skills)
+#### Start a chat with the right copy
+
+1. Open **Preview skill → Project agents** on an approved workflow. Lrny keeps that workflow selected. You can also go directly to **Project → Agents**. Check that the linked path is the folder you opened in your agent.
+2. The checkboxes control which folders receive files. The selectors below them choose what to reference in this prompt. Select **Claude Code** or **Codex or Cursor**, then a workflow or **Project knowledge only**. A single available option appears as text. Check the path and whether the project rules are included.
+3. Choose **Copy starter prompt**. Lrny checks the selected files, workflow version, source membership and any included knowledge against the project. If it cannot verify the copy, use **Sync now** and inspect the skipped items. Keep a teammate’s edits and resolve them together before retrying. Check the destination again if files changed after copying.
+4. Paste into a new chat in that folder and add an example. The prompt names the exact relative file and asks for a plan without calling an external service. It omits the absolute path and recording text. The files the agent reads may still contain quoted evidence. Ask which file it read and check the answer.
+
+**Files synced** confirms the last write. Skill discovery, tool access and execution happen in the client. When two skills share a name, an explicit file path can disambiguate them if your client permits workspace reads. Follow workspace policy if the skill or file is disabled. [Claude Code skill precedence](https://code.claude.com/docs/en/skills) · [Codex skill scopes](https://learn.chatgpt.com/docs/build-skills)
 
 ### Checking the receiving agent’s access
 
@@ -31,12 +38,7 @@ The local rehearsal exposed two synthetic read tools to Codex and Claude Code. B
 
 ### Model availability
 
-| Client | Published choices on the check date |
-| --- | --- |
-| Codex and ChatGPT Work | GPT-6.2 Astra and GPT-6.2 Sol on supported clients and plans. Check the model picker, or `/model` in the Codex CLI, for actual workspace access. The Chat model picker uses its own names and rollout. [OpenAI models by client](https://developers.openai.com/codex/models) · [GPT-6.2 release](https://learn.chatgpt.com/docs/whats-new/gpt-62-astra-sol) |
-| ChatGPT Chat | GPT-6.2 Instant and Thinking are rolling out. GPT-6 Pro is a separate choice on eligible plans. Check the project chat’s model picker for availability. [OpenAI ChatGPT model guide](https://help.openai.com/en/articles/20001354-gpt-6-and-other-models-in-chatgpt) |
-| Claude | Anthropic lists Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2 in its current model family. Model IDs for different clouds can differ. Select an available model through your client or provider. [Anthropic model catalog](https://platform.claude.com/docs/en/models/overview) |
-| Cursor | The Cursor catalog lists Grok 4.7 and Composer 2.5 among its own offerings, with third-party models including Claude Opus 5.5 and Fable 5.2. Plan, organization settings and selected mode affect availability and billing. [Cursor models](https://cursor.com/docs/models-and-pricing) |
+Use the receiving client’s model picker to check what your plan and organization allow. Skill files can stay in the project when you change models. Retest the same exception when you switch, since tool access and the chosen action can change. See the provider catalogs for [OpenAI](https://developers.openai.com/codex/models), [Anthropic](https://platform.claude.com/docs/en/models/overview) and [Cursor](https://cursor.com/docs/models-and-pricing).
 
 ### Processing and permissions
 
@@ -65,4 +67,4 @@ Both clients also loaded the complete build-triage skill (including its Mermaid 
 
 All six request checks used local simulated model replies to verify exactly what each client placed in context. Model judgment, team-specific permission enforcement and execution in a live business system require separate acceptance testing. The skill files grant no permission to modify an external system.
 
-The signed Mac app and restored development build each passed 30 checks with 15 screenshots, including byte-for-byte verification of the hosted-file preview. The complete test suite passed 531 tests and skipped one optional speech-model test in the isolated profile. Cursor enumerated tools from the signed app. A separate local client read the approved workflow branch and the duty-lead rule through its packaged connection.
+In that earlier rehearsal, the signed Mac app and restored development build each passed 30 checks with 15 screenshots, including byte-for-byte verification of the hosted-file preview. The complete test suite passed 531 tests and skipped one optional speech-model test in the isolated profile. Cursor enumerated tools from the signed app. A separate local client read the approved workflow branch and the duty-lead rule through its packaged connection.
