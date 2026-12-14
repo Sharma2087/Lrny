@@ -1,12 +1,17 @@
 # <img src="assets/lrny.svg" width="38" alt=""> Lrny
 
-**Teach your agents how your team works, including when to stop.**
+**Your AI. Your projects. Your knowledge.**
 
-Lrny turns screen demos, meeting recordings and timed transcripts into visual workflows, reusable agent skills and a project knowledge base. Review a decision against the original evidence, then give **Claude Code, Codex and Cursor** the same approved instructions in the workspace you already use.
+Lrny turns screen demos, meeting recordings and timed transcripts into visual workflows, reusable skills and project knowledge for **Claude Code, Codex and Cursor**. Show your agents how your team works, what to check and when to stop.
 
-MIT licensed · macOS and Windows · Plain local files · Optional on-device processing
+**No Lrny account or subscription required.** Process recordings on your computer with local models or connect your own model server. Use the skills you approve with your existing agent account.
 
-[Try the preview](#try-the-preview) · [Test a skill](#how-we-evaluate-workflows) · [Walk through a meeting](docs/MEETINGS.md) · [User guide (PDF)](docs/Lrny-User-Guide.pdf) · [Agent setup](docs/AGENT_COMPATIBILITY.md) · [Privacy](SECURITY.md)
+- **Local workspaces** — Link a project folder once. Lrny keeps approved workflows and rules in sync with your agents’ skill folders.
+- **ChatGPT and Claude Projects** — Export one reviewed Markdown file and upload it to your project. Replace it when the rules change.
+
+[MIT licensed](LICENSE) · macOS and Windows · Plain local files
+
+[Try the preview](#try-the-preview) · [Test a skill](#how-we-evaluate-workflows) · [Model options](#do-i-need-another-subscription) · [Agent setup](docs/AGENT_COMPATIBILITY.md) · [User guide (PDF)](docs/Lrny-User-Guide.pdf) · [Privacy](SECURITY.md)
 
 ![A failed build branches into a confirmed memory failure, a timeout and an unclear cause. Each path has its own access requirements.](docs/guide/images/trace.png)
 
@@ -81,7 +86,18 @@ A useful answer should point to the test results, explain why a timeout alone do
 
 **Meeting drafts stay private.** Use **Save and set aside** to pause an edited draft. Restore it when you have an answer, preview the handoff, then approve it for the destination project. To give it to an agent, use **Choose destination** on that handoff and check the exact file before copying. Linking a folder alone does not share your private review.
 
-Your existing agent account can consume the files. Generating workflows in Lrny has [separate engine settings](#privacy-and-control). A Claude.ai subscription alone does not provide background inference for Lrny.
+## Do I need another subscription?
+
+**No. Lrny is free and open source.** Use approved skills with your existing agent account or subscription. Your agent’s usage limits and workspace policies still apply. In **Settings → Engines**, choose how Lrny processes recordings. Cloud providers may charge for this step.
+
+| Processing option | Setup and billing |
+| --- | --- |
+| **On-device models** | Download a speech model if you need transcription. Point **Read screenshots** and **Write workflows** at compatible models running on your computer. Turn on **Keep everything on this computer** under **Settings → Privacy & data**. No cloud subscription is required. |
+| **Your own model server** | Choose **Custom endpoint (OpenAI-compatible)** for either role. Enter the server URL and an API key if required. You can use different models for vision and reasoning. |
+| **Codex** | Choose **Codex (your sign-in)** to use your installed Codex CLI. The CLI can use an eligible ChatGPT sign-in where your plan and workspace allow it. API usage is billed separately. |
+| **Claude** | Choose **Anthropic API** with your own key or **Claude Code (cloud provider)** with a supported cloud account. You can use an exported skill in Claude Code with your existing subscription. Lrny does not use that subscription to process recordings. |
+
+You can also review a VTT or SRT transcript manually without setting up a model. See [engine and account policies](docs/PROVIDER_POLICY.md) for provider requirements.
 
 ## Try the preview
 
@@ -123,7 +139,7 @@ Choose **Settings → Engines** before processing real material. Use **Read scre
 - **Local library.** Recordings, procedures and project facts live in plain folders. No signup is required. Lrny includes no analytics.
 - **Local processing.** Turn on **Keep everything on this computer**, select a trusted loopback model for both roles and use downloaded speech models. Verify that your model server itself runs locally. Downloads and playback links use the network.
 - **Your choice of provider.** A cloud engine can receive selected screenshots and transcripts. Check the destination before processing and inspect **Sent to engines** afterward. An agent that reads a shared file can send it to its own provider.
-- **Your own accounts.** Engines run on an API key you supply, Claude Code on your cloud provider account, the Codex CLI you signed in to, or a model on this computer. Lrny has no server of its own and never reads or stores a Claude.ai or ChatGPT sign-in. See [engine and account policies](docs/PROVIDER_POLICY.md).
+- **Your own accounts.** The official CLIs manage their own sign-ins. Lrny never reads or stores your Claude.ai or ChatGPT login. See [model and account options](#do-i-need-another-subscription).
 - **Consent and evidence.** Get permission before recording, processing or sharing meetings. Capture only material you have the right to use. A site’s terms and copyright still apply to anything you record from a link. Hide secrets on screen. Screenshots can capture visible text even with field capture disabled. Speaker estimates and model suggestions need human review.
 
 ## How we evaluate workflows
