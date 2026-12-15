@@ -187,7 +187,7 @@ export function SettingsView({ section, saveBeforeExit }: { section: SettingsSec
       <header class="page-head">
         <div>
           <h1>Settings</h1>
-          <p class="page-sub">Changes are saved as you make them.</p>
+          <p class="page-sub">{section === 'diagnostics' ? 'Reports stay on this computer unless you share them.' : 'Changes are saved as you make them.'}</p>
         </div>
         <span class="save-state" role="status">
           {saveState === 'saving' && <StateBadge tone="accent" busy>Saving…</StateBadge>}
@@ -225,7 +225,7 @@ export function SettingsView({ section, saveBeforeExit }: { section: SettingsSec
             <h2>{SECTION[section].label}</h2>
             <p class="muted">{SECTION[section].intro}{(section === 'engines' || section === 'privacy') && <> <a href={routeHash({view:'settings',section:'policy'})}>Policy notice</a></>}</p>
           </header>
-          {section === 'policy' ? <PolicyNotice /> : problem ? (
+          {section === 'diagnostics' ? <DiagnosticReport /> : section === 'policy' ? <PolicyNotice /> : problem ? (
             <Notice tone="danger" title={problem.message} fix={problem.fix} />
           ) : !settings ? (
             <Loading />
@@ -660,7 +660,7 @@ function RecordingSection({ settings, update }: SectionProps) {
       <Card title="New recordings start with">
         <p class="muted small">You can change these for each recording before you start it.</p>
         <Toggle icon={<IconMic size={16} />} label="Microphone" description="Your narration." checked={c.microphone} onChange={(v) => set('microphone', v)} />
-        <Toggle icon={<IconSpeaker size={16} />} label="System audio" description="Other people in a call. Always asks for meeting consent before recording." checked={c.systemAudio} onChange={(v) => set('systemAudio', v)} />
+        <Toggle icon={<IconSpeaker size={16} />} label="App audio" description="Include the selected app on supported Macs. Recording all computer audio always requires a separate choice." checked={c.systemAudio} onChange={(v) => set('systemAudio', v)} />
         <Toggle icon={<IconPointer size={16} />} label="Click tracking" description="Each click with its app and window." checked={c.clicks} onChange={(v) => set('clicks', v)} />
         <div class="sub-toggles">
           <Toggle label="Record the control clicked" description="The button or field name under the pointer." checked={c.controls} disabled={!c.clicks} onChange={(v) => set('controls', v)} />
@@ -871,4 +871,65 @@ function AdvancedSection({ settings, update }: SectionProps) {
       </Card>
     </div>
   );
+}
+
+function DiagnosticReport() {
+  const { api, attempt, notify } = useApp();
+  const [report, setReport] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [detailed, setDetailed] = useState(false);
+  const preview = async (includeDevice = detailed) => {
+    setBusy(true);
+    setReport('');
+    const next = await attempt(() => api.previewDiagnostics(includeDevice ? 'detailed' : 'sanitized'), 'Try again after checking disk space.');
+    setReport(next ?? '');
+    setBusy(false);
+  };
+  const save = async () => {
+    setBusy(true);
+    const saved = await attempt(() => api.saveDiagnostics(report), 'Refresh the preview and save to a new file in a writable folder.');
+    if (saved) notify({kind:'success',message:'Report saved. Share it only with someone you trust.'});
+    setBusy(false);
+  };
+  const summary = report ? JSON.parse(report) as {
+    detail: 'sanitized' | 'detailed';
+    build?: { version: string; packaged?: boolean; ramMiB?: number; arch?: string };
+    loggingIncomplete?: boolean;
+    events: { event: string; phase?: string; at?: string; reason?: string; stage?: string; audio?: string }[];
+  } : null;
+  const last = summary?.events.findLast(row => row.event === 'failure' || row.event === 'unclean-exit' ||
+    row.event === 'process-gone' || row.phase === 'failed' || row.event === 'deferred' || row.event === 'recovery');
+  const message = last?.phase === 'failed' ? 'Couldn’t finish' : last?.event === 'recovery' ? 'Recovered recording' :
+    last?.event === 'deferred' ? 'Processing on hold' : last?.event === 'unclean-exit' ? 'Unexpected shutdown' :
+    last?.event === 'process-gone' ? 'Process ended' : 'Action failed';
+  const full = summary?.detail === 'detailed';
+  return <Card title="Diagnostic report">
+    <p>Review up to 300 events from the past seven days, including audio checks, processing stages and recovery.</p>
+    <p class="small muted">Both reports exclude user and computer names, device IDs, paths, recordings and transcripts.</p>
+    <div class="diagnostic-options">
+      <Toggle checked={detailed} disabled={busy} label="Include device details and exact times"
+        description={detailed ? 'Detailed report. Adds hardware and OS details, a build hash, timestamps and exact resource readings. Share privately.'
+          : 'Sanitized report. Keeps app versions, event order and approximate resource use.'}
+        onChange={value => {
+          setDetailed(value);
+          if (report) void preview(value);
+        }} />
+    </div>
+    <div class="diagnostic-actions">
+      <Button busy={busy} variant={report ? 'secondary' : 'primary'} onClick={() => void preview()}>{report ? 'Refresh preview' : 'Preview report'}</Button>
+      {report && full === detailed && <Button disabled={busy} variant="primary" onClick={() => void save()}>Save this report…</Button>}
+    </div>
+    {report && <>
+      <div class="diagnostic-summary" role="status">
+        {summary?.build && <p><strong>{full ? 'Detailed' : 'Sanitized'}</strong> · Lrny {summary.build.version} · {summary.build.packaged ? 'Packaged app' : 'Development build'}
+          {full && summary.build.ramMiB != null && <> · {summary.build.arch} · {Math.round(summary.build.ramMiB / 1024)} GB RAM</>}</p>}
+        {summary?.loggingIncomplete && <p class="capture-signal quiet">Logging was interrupted. Some events may be missing.</p>}
+        {last && <p>{last.at ? new Date(last.at).toLocaleString() + ' · ' : ''}<strong>{message}</strong>
+          {last.stage ? ' during ' + last.stage : ''}{last.reason === 'model' ? ' · Check speech setup' : last.reason ? ' · ' + last.reason : ''}
+          {last.audio === 'signal' ? ' · Sound detected' : ''}</p>}
+      </div>
+      <p class="small muted">Review the exact JSON before saving.{full ? ' Timestamps use UTC.' : ' Events appear in order without timestamps.'}</p>
+      <pre tabIndex={0} aria-label="Diagnostic report preview" class="diagnostic-preview">{report}</pre>
+    </>}
+  </Card>;
 }

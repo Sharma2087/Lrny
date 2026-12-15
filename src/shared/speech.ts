@@ -13,3 +13,16 @@ export function speechEndpoint(server: SpeechServer): SpeechServer {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,159}$/.test(model) || model.includes('..') || model.includes('//')) throw new Error('Enter a model ID served by your local transcription server.');
   return { url: 'http://' + (match[1] === 'localhost' ? '127.0.0.1' : match[1]) + ':' + match[2] + '/v1/audio/transcriptions', model };
 }
+
+/** A custom server still needs the local speech detector. Never silently drop a spoken explanation. */
+export function speechReadiness<T extends { id: string; kind: string; installed: boolean }>(
+  settings: { speechModel: string; localOnly: boolean; speechServer: SpeechServer | null }, models: T[],
+) {
+  const custom = settings.speechModel === CUSTOM_SPEECH;
+  const selected = models.find(m => custom ? m.kind === 'vad' : m.kind === 'asr' && m.id === settings.speechModel);
+  if (custom) {
+    if (settings.localOnly || !settings.speechServer) return { ready: false, selected: undefined };
+    try { speechEndpoint(settings.speechServer); } catch { return { ready: false, selected: undefined }; }
+  }
+  return { ready: selected?.installed === true, selected };
+}

@@ -6,6 +6,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
+import { expectsAudio } from '../media/inspect.ts';
 import { probe } from '../media/ffmpeg.ts';
 import { rec } from '../paths.ts';
 import type { Session, Transcript, Settings } from '../schemas.ts';
@@ -83,6 +84,9 @@ export function transcribeCacheKey(dir: string, session: Session, opts: Pick<Tra
     transcript: transcriptPath ? fileStamp(transcriptPath) : null,
     media: fileStamp(opts.mediaFile ?? resolve(dir, session.media.file)),
     audioLayout: session.audioLayout,
+    hasAudio: session.media.hasAudio,
+    requested: expectsAudio(session),
+    channels: [session.capture?.microphone, session.capture?.systemAudio],
     participants: session.participants.map((p) => [p.name, p.channel, p.role]),
     modelId,
     installed,
@@ -124,11 +128,18 @@ export async function transcribeRecording(dir: string, session: Session, opts: T
   if (imported) return imported;
 
   const deliberatelySilent = session.capture !== null && !session.capture.microphone && !session.capture.systemAudio;
-  if (session.audioLayout === 'none' || !session.media.hasAudio) {
+  if (!expectsAudio(session)) {
     if (!deliberatelySilent) warn({ message: 'This recording has no audio, so there is no transcript.', fix: 'Record with the microphone or system audio on, or import a .vtt/.srt transcript with the video.' });
     return none();
   }
 
+  const media = opts.mediaFile ?? resolve(dir, session.media.file);
+  if (!existsSync(media)) throw new Error('The saved media file is missing. Restore the recording or import the original.');
+  const info = await probe(media, signal);
+  if (!info.hasAudio) {
+    warn({ message: 'The saved file has no readable audio track.', fix: 'Import captions if available. Permission alone cannot confirm that an app supplied sound.' });
+    return none();
+  }
   const modelId = opts.modelId ?? DEFAULT_SPEECH_MODEL;
   let server: SpeechServer | undefined;
   if (modelId === CUSTOM_SPEECH) server = checkedSpeechServer(opts.speech?.speechServer ?? null, opts.speech?.localOnly ?? true);
@@ -146,17 +157,12 @@ export async function transcribeRecording(dir: string, session: Session, opts: T
     }
   }
 
-  const media = opts.mediaFile ?? resolve(dir, session.media.file);
-  if (!existsSync(media)) throw new Error(`The recording's media file ${basename(media)} is missing. Put it back in ${dir}, or import the video again.`);
-  const info = await probe(media, signal);
-  if (!info.hasAudio) {
-    warn({ message: 'The video has no audio track, so there is no transcript.', fix: 'Import a .vtt/.srt transcript with the video, or record with the microphone or system audio on.' });
-    return none();
-  }
+
   if (session.audioLayout === 'stereo-me-them' && info.audioChannels === 1) {
     warn({ message: 'The recording has one audio channel instead of two. Microphone and meeting audio are mixed.', fix: 'Record again with Lrny so the microphone and system audio land on separate channels.' });
   }
-  const plans = planChannels(session.audioLayout, session.participants, info.audioChannels);
+  const plans = planChannels(session.audioLayout, session.participants, info.audioChannels).filter(plan =>
+    plan.channel === 'mixed' || (plan.channel === 'left' ? session.capture?.microphone !== false : session.capture?.systemAudio !== false));
   const grouping = opts.speech?.speakerSeparation;
   const separate = grouping && modelStatus(opts.modelsDir, SPEAKERS_MODEL).installed;
   if (grouping && !separate) warn({ message: 'The speaker model is missing. Transcription will keep the original audio channels.', fix: 'Download Separate speakers in Settings → Recording.' });
@@ -174,7 +180,8 @@ export async function transcribeRecording(dir: string, session: Session, opts: T
         if (w.code === 'silent-channel') silent++;
         warn(w);
       },
-      concurrency: server ? 1 : opts.concurrency,
+      // Serialize local channels by default to bound peak decoder and speaker-model memory.
+      concurrency: server ? 1 : opts.concurrency ?? 1,
       diarize: separate ? localDiarizer(opts.modelsDir, grouping.count) : undefined,
     });
     if (!segments.length && silent < plans.length) warn({ message: 'No speech was recognised in the audio.', fix: 'If people spoke, check the recording has sound; or import a .vtt/.srt transcript with the video.' });

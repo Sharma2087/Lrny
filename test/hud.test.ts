@@ -44,3 +44,11 @@ test('only the listed actions are accepted from the pill, and the clock reads li
   assert.equal(clock(75), '1:15');
   assert.equal(clock(3723.9), '1:02:03');
 });
+
+test('a silent app recording keeps its audio state while the file is checked', () => {
+  const s = hudStateFrom({ ...idle, active: true, kind: 'screen', surface: 'window', silent: true, phase: 'saving', audioSignal: 'detected' }, null);
+  assert.equal(s?.silent, true);
+  assert.equal(s?.phase, 'saving');
+  assert.equal(s?.audioSignal, 'detected');
+  assert.equal(s?.playerVisible, null);
+});

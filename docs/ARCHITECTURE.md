@@ -35,13 +35,12 @@ The browser preview and desktop use the same [default skill preview](../src/core
 ```
 
 - A recording is a **CapturePlan** (`src/main/recording.ts`): what getDisplayMedia is granted, what the recorder
-  builds, whether clicks are captured, which audio channels must not be silent, and hooks (started, every second,
+  builds, whether clicks are captured, the selected audio input and hooks (started, every second,
   stopping). `RecordingController.start` makes the plan for a screen or window; `link-recording.ts` makes it for the
   player's page. A new kind of source is a new plan; the controller doesn't change.
 - **Link recordings.** `LinkPlayer` (`src/main/link-player.ts`) owns a sandboxed window on its own partition
   (`persist:links`), with every permission, screen share, download and external-app navigation refused. The plan
-  grants `{ video: page frame, audio: page frame, enableLocalEcho: hear }`: Chromium captures the page itself (no
-  Screen Recording permission) and, without local echo, takes its sound off the speakers. Hooks play the page's main
+  grants `{ video: page frame, audio: page frame, enableLocalEcho: true }`. Chromium captures the page itself without Screen Recording permission. The player controls speaker output. Hooks play the page's main
   video once frames arrive, report its position each second, stop at its end, warn when it stalls, and mute and pause
   the page before capture ends (otherwise its sound returns to the speakers).
 - **Sound of a link recording.** The player owns one switch, `silent` (`LinkPlayer.setSilent`): it mutes the page
@@ -95,7 +94,10 @@ The browser preview and desktop use the same [default skill preview](../src/core
   stage rerun with `--fresh` (which also skips the response cache) that answers differently bumps its `rev` in
   `stages.json`, which changes the key later stages see, so they rerun too; the same answer leaves them cached.
 - **Window audio** (`src/main/app-audio.ts`): for a window recording with system audio on macOS 14.2+, a CoreAudio
-  process tap on the window's app becomes the recorder's "them" channel; loopback stays requested as the fallback.
+  process tap on the window's app feeds the right channel. Neither the main process nor the hidden recorder requests system loopback for isolated app audio. Missing or disconnected inputs stop capture.
+- **Saved media** (`src/core/media/inspect.ts`). Capture uses ordered, acknowledged writes with a 16 MiB backlog limit. Finalization and recovery decode a frame and sample the opening audio. Legacy metadata cannot suppress transcription. Reprocessing refreshes outdated stage keys.
+- **Resource limits**. New processing work waits in FIFO order during recording. One processing worker runs at a time and checks its destination again before launch. The active worker can finish while recording. Recording channel passes run sequentially by default.
+- **Local diagnostics**. The desktop process records a bounded set of validated metrics and lifecycle events. See [data scope and retention](../SECURITY.md#local-diagnostics).
 - The packaged binary dispatches `--cli <args>` before normal window, tray or single-instance setup. It calls the same command implementation as the Node CLI. Settings opens a native folder chooser and writes a small launcher which forwards argument boundaries and the exit code.
 - The packaged app doubles as the MCP server (`Lrny --mcp-stdio`); in a dev checkout it is
   `node dist/cli.cjs mcp`.

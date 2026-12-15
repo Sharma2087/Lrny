@@ -93,6 +93,8 @@ export const Session = z.object({
   display: DisplayInfo.nullable(),
   media: MediaInfo,
   audioLayout: AudioLayout,
+  // A track header alone says nothing about its samples. null = older session or still recording.
+  audioCheck: z.enum(['off', 'missing', 'unverified', 'quiet', 'signal']).nullable().default(null),
   participants: z.array(Participant),
   /** Relative path of an imported transcript (transcript.vtt / .srt), if any. */
   transcript: z.string().nullable(),

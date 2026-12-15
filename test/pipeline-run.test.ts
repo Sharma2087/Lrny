@@ -198,6 +198,25 @@ test('a full run writes a valid draft pack and marks the recording processed', a
   assert.equal(questions.length, 2);
 });
 
+test('old metadata and a stale empty transcript are corrected even with a cached prepare stage', async () => {
+  const original = await readSession(dir);
+  const work = join(dir, '.vl');
+  const stages = JSON.parse(await readFile(join(work,'stages.json'),'utf8'));
+  stages.transcribe.key = 'pre-recovery-fix';
+  await writeFile(join(work,'stages.json'),JSON.stringify(stages));
+  await writeFile(join(work,'transcribe.json'),JSON.stringify({source:'none',model:null,segments:[]}));
+  await updateSession(dir,s => { s.media.hasAudio = false; s.audioCheck = null; });
+  const fake = new FakeProvider(responder);
+  const events: ProgressEvent[] = [];
+  await runPipeline(config(), { providers: {perception:fake, reasoning:fake}, emit:event=>events.push(event) });
+  const repaired = await readSession(dir);
+  assert.equal(repaired.media.durationSec, original.media.durationSec);
+  assert.equal(repaired.media.hasAudio,true);
+  assert.ok(events.some(e => e.type === 'stage' && e.stage === 'prepare' && e.status === 'cached'));
+  assert.ok(events.some(e => e.type === 'stage' && e.stage === 'transcribe' && e.status === 'done'));
+  assert.equal(JSON.parse(await readFile(join(work,'transcribe.json'),'utf8')).source,'imported');
+});
+
 test('a rerun with the same inputs is served from the stage cache', async () => {
   const fake = new FakeProvider(responder);
   const events: ProgressEvent[] = [];

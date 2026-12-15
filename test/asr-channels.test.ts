@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MODEL_MISSING_FIX, transcribeRecording } from '../src/core/asr/index.ts';
+import { MODEL_MISSING_FIX, transcribeRecording, transcribeCacheKey } from '../src/core/asr/index.ts';
 import { planChannels, sentencesFrom, speakerForChannel, splitLongSegment, transcribeChannels, type AsrWarning, type SpeechEngine, type SpeechSegment } from '../src/core/asr/sherpa.ts';
 import { blankSession } from '../src/core/library.ts';
 import { runFfmpeg } from '../src/core/media/ffmpeg.ts';
@@ -303,4 +303,22 @@ test('cancelling mid-transcription stops and removes the temp audio', async () =
   };
   await assert.rejects(transcribeRecording(dir, session(), { modelsDir: tmp, engine: slow, signal: ac.signal }), (e) => isCancelled(e));
   assert.deepEqual(readdirSync(join(dir, '.vl')), []);
+});
+
+test('legacy crash metadata cannot suppress real audio or reuse the old empty transcript', async () => {
+  const dir = recordingDir(stereo);
+  const s = session();
+  s.media.hasAudio = false;
+  const opts = { modelsDir: join(tmp, 'no-models'), engine: fakeEngine() };
+  const before = transcribeCacheKey(dir, s, opts);
+  const t = await transcribeRecording(dir, s, opts);
+  assert.ok(t.segments.length);
+  s.media.hasAudio = true;
+  assert.notDeepEqual(before, transcribeCacheKey(dir, s, opts));
+  s.capture = { systemAudio: false, microphone: false, clicks: false, controls: false, fieldText: false };
+  assert.equal((await transcribeRecording(dir, s, opts)).source, 'none');
+  s.capture.systemAudio = true;
+  const onlyMeeting = await transcribeRecording(dir, s, opts);
+  assert.ok(onlyMeeting.segments.length);
+  assert.ok(onlyMeeting.segments.every(segment => segment.channel === 'right'));
 });

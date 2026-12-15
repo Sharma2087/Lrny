@@ -22,7 +22,7 @@ export function defaultSettings(): SettingsT {
     localOnly: false,
     maxFrames: 160,
     autoInstall: [],
-    capture: { microphone: true, systemAudio: true, clicks: true, controls: true, fieldText: false },
+    capture: { microphone: true, systemAudio: true, clicks: false, controls: true, fieldText: false },
     speakerSeparation: null,
     speechServer: null,
     speechModel: DEFAULT_SPEECH_MODEL,

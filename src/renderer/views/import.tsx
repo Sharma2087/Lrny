@@ -71,7 +71,7 @@ export function ImportView() {
     );
     setBusy(null);
     if (res) {
-      notify({ kind: 'success', message: 'Imported. Processing has started.' });
+      notify({ kind: 'success', message: 'Video saved in the library.' });
       navigate({ view: 'recording', id: res.id });
     }
   };
@@ -153,14 +153,14 @@ export function ImportView() {
           <section class="capture-start" aria-label="Before you import">
             <h2>Before you import</h2>
             <p class="muted small">{transcript ? 'If the transcript is unreadable, Lrny will transcribe the audio instead.' : 'Your selected speech model will transcribe the video.'} Lrny saves a copy of the video in your library.</p>
-            <DestinationLine />
+            <DestinationLine audio={!transcript} />
             <div class={cx('consent', video && !consent && 'is-required')}>
               <Checkbox checked={consent} disabled={!video} onChange={setConsent}>
                 Everyone in this recording agreed to be recorded and to its use here.
               </Checkbox>
             </div>
             <Button class="start-btn" variant="primary" size="lg" icon={<IconImport size={16} />} busy={busy === 'import'} disabled={!!missing} onClick={() => void run()}>
-              Import and process
+              Import video
             </Button>
             {missing && <p class="muted small" role="status">{missing}</p>}
           </section>

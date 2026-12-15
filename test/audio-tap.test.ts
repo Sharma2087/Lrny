@@ -5,7 +5,7 @@
 // layer. Nothing here touches CoreAudio.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appAudioPlan, openAppAudio } from '../src/main/app-audio.ts';
+import { appAudioPlan, openAppAudio, validateAudioScope } from '../src/main/app-audio.ts';
 import {
   aggregateDescription,
   AudioTapError,
@@ -235,16 +235,22 @@ test('sweepLeftoverTaps leaves the taps this run still has open', async () => {
   assert.deepEqual(native.destroyed.slice(2), ['device 201', 'tap 200']);
 });
 
-test('window recordings take only their app’s sound on macOS 14.2+, else system audio with a reason', async () => {
+test('window recordings take only their app’s sound on macOS 14.2+, otherwise stop without capturing other apps', async () => {
   const mac = { platform: 'darwin' as const, tapsSupported: true, access: 'granted' as const };
   assert.deepEqual(appAudioPlan('window:4711:0', mac), { kind: 'app', windowId: 4711 });
   assert.deepEqual(appAudioPlan('window:4711:0', { ...mac, access: 'not-determined' }), { kind: 'app', windowId: 4711 }, 'macOS asks at the first tap');
   assert.deepEqual(appAudioPlan('screen:1:0', mac), { kind: 'system', note: null }, 'a screen records everything');
-  assert.deepEqual(appAudioPlan('window:4711:0', { ...mac, tapsSupported: false }), { kind: 'system', note: null });
-  assert.deepEqual(appAudioPlan('window:4711:0', { ...mac, platform: 'win32' }), { kind: 'system', note: null });
+  assert.equal(appAudioPlan('window:4711:0', { ...mac, tapsSupported: false }).kind, 'blocked');
+  assert.equal(appAudioPlan('window:4711:0', { ...mac, platform: 'win32' }).kind, 'blocked');
+  const safe = { sourceId: 'window:4711:0', microphone: false, systemAudio: true, silentApp: true };
+  validateAudioScope(safe);
+  for (const option of [{ microphone: true }, { clicks: true }, { systemAudio: false }, { wholeComputerAudio: true }, { sourceId: 'screen:1:0' }])
+    assert.throws(() => validateAudioScope({ ...safe, ...option }));
+  assert.throws(() => validateAudioScope({ ...safe, silentApp: false, sourceId: 'screen:1:0' }));
+  validateAudioScope({ ...safe, silentApp: false, wholeComputerAudio: true, sourceId: 'screen:1:0' });
   const denied = appAudioPlan('window:4711:0', { ...mac, access: 'denied' });
-  assert.equal(denied.kind, 'system');
-  assert.match(denied.kind === 'system' ? (denied.note ?? '') : '', /System Audio Recording/);
+  assert.equal(denied.kind, 'blocked');
+  assert.match(denied.kind === 'blocked' ? (denied.note ?? '') : '', /System Audio Recording/);
 
   const native = new FakeNative();
   const audio = await openAppAudio(4711, { owner: async (id) => (id === 4711 ? { pid: 100, name: 'Microsoft Teams' } : null), createTap: (o) => createAppTap({ ...o, native }) });

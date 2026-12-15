@@ -173,6 +173,7 @@ export interface StageProgress {
 }
 
 export interface ProcessingState {
+  queued?: boolean;
   recordingId: string;
   running: boolean;
   stages: StageProgress[];
@@ -184,6 +185,7 @@ export interface ProcessingState {
 }
 
 export interface RecordingDetail {
+  legacyAudio?: NonNullable<Session['audioCheck']>;
   session: Session;
   projectFacts: ReturnType<typeof recordingFacts> | null;
   dir: string;
@@ -236,6 +238,8 @@ export interface CaptureSource {
 export type PermissionValue = 'granted' | 'denied' | 'not-determined' | 'restricted' | 'unknown';
 
 export interface PermissionState {
+  isolatedAudio?: boolean;
+  permissionApp?: 'Lrny' | 'Electron';
   screen: PermissionValue;
   microphone: PermissionValue;
   accessibility: PermissionValue;
@@ -261,6 +265,7 @@ export interface StartRecordingOptions {
    * recording playing in another app, never for a live call the person has to hear.
    */
   silentApp?: boolean;
+  wholeComputerAudio?: boolean;
 }
 
 /** The main video on the player's page, when it has one. */
@@ -306,6 +311,9 @@ export interface StartLinkRecordingOptions {
 }
 
 export interface RecordingState {
+  phase?: 'starting' | 'recording' | 'saving';
+  audioSignal?: 'off' | 'waiting' | 'detected' | 'quiet';
+  chunks?: number;
   active: boolean;
   /** screen = a screen or window; link = the player's page. */
   kind: 'screen' | 'link' | null;
@@ -319,7 +327,7 @@ export interface RecordingState {
   media: PageMedia | null;
   /** What is in the picture: a whole screen, one window, or the player's page. */
   surface: 'screen' | 'window' | 'page' | null;
-  /** Link recordings: whether the page's sound is kept off the speakers right now; null for a screen or window. */
+  /** Whether the selected app or page is muted on the speakers. Null for other capture modes. */
   silent: boolean | null;
 }
 
@@ -423,6 +431,9 @@ export interface VLApi extends MeetingApi {
   uninstallWorkflow(slug: string, targets: InstallTarget[]): Promise<InstallTarget[]>;
   teleprompterPlacement(mode?: ReaderPlacement): Promise<ReaderPlacement>;
   openTeleprompter(script: PrompterScript): Promise<boolean>;
+  previewDiagnostics(detail?: 'sanitized' | 'detailed'): Promise<string>;
+  /** The main process only writes its own snapshot when it matches the displayed preview. */
+  saveDiagnostics(expected: string): Promise<boolean>;
   openUserGuide(): Promise<void>;
   revealPath(path: string): Promise<void>;
   copyText(text: string): Promise<void>;
@@ -535,6 +546,7 @@ export const INVOKE_METHODS = [
   'deleteWorkflow',
   'installWorkflow',
   'uninstallWorkflow',
+  'previewDiagnostics', 'saveDiagnostics',
   'teleprompterPlacement', 'openTeleprompter', 'openUserGuide', 'revealPath',
   'copyText',
   'getCaptureSources',

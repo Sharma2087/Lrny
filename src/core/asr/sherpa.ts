@@ -342,7 +342,11 @@ async function spool(file: string, plan: ChannelPlan, fd: number, signal?: Abort
   await runFfmpeg(args, {
     signal,
     onStdout: (chunk) => {
-      writeSync(fd, chunk);
+      for (let offset = 0; offset < chunk.length;) {
+        const n = writeSync(fd, chunk, offset, chunk.length - offset);
+        if (!n) throw new Error('Audio write stalled. Check free disk space.');
+        offset += n;
+      }
       bytes += chunk.length;
       const buf = carry.length ? Buffer.concat([carry, chunk]) : chunk;
       const whole = buf.length - (buf.length % 4);

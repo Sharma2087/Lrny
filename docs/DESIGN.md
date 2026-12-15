@@ -268,8 +268,7 @@ Found while building and verifying this version; each is covered by a test or a 
   process and drops private aggregates; the CATapDescription getter is `isMuted` (calling `muteBehavior` crashes);
   public objects outlive SIGKILL, so the app sweeps leftovers at launch (sparing its own open taps). getUserMedia on
   the device needs Microphone access, and its samples are silent until the app has System Audio Recording access —
-  from a shell-started Electron the responsible app is the terminal, so the spike recorded zeros. Loopback stays
-  requested as the fallback: if the tap can't be made or opened, system audio is recorded with a note saying so.
+  from a shell-started Electron the responsible app is the terminal, so the spike recorded zeros. App capture never requests loopback. If an isolated input cannot be opened, capture stops. The recorder’s Web Audio monitor uses a silent output sink.
 
 ## 9. Measured results (2026-10-21, Apple silicon, 16 cores, heavily shared — load average ≈ 30)
 

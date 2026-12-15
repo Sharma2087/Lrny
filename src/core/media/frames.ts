@@ -5,7 +5,7 @@
 // 768×480 zoom crop; frames are labelled with the app and window in focus at that moment.
 import { existsSync, statSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { availableParallelism } from 'node:os';
+import { availableParallelism, totalmem, freemem } from 'node:os';
 import { join } from 'node:path';
 import type { ClickEvent, FocusEvent, FrameInfo, Keyframe } from '../schemas.ts';
 import { isCancelled, mapLimit, throwIfAborted } from '../util/abort.ts';
@@ -209,7 +209,8 @@ export async function renderFrames(videoPath: string, keyframes: readonly Keyfra
     return { ...kf, t: Math.round(usedT * 1000) / 1000, file, zoomFile: hasZoom ? zoomFile : null, ...frameLabels(kf, click, focus) };
   };
 
-  const concurrency = ctx.concurrency ?? clamp(Math.floor(availableParallelism() / 2), 2, 6);
+  const lowMemory = totalmem() <= 8 * 1024 ** 3 || freemem() < 1024 ** 3;
+  const concurrency = ctx.concurrency ?? (lowMemory ? 1 : clamp(Math.floor(availableParallelism() / 2), 1, 3));
   const results = await mapLimit(keyframes, concurrency, renderOne, signal);
   return { frames: results.filter((f): f is FrameInfo => f != null), warnings };
 }

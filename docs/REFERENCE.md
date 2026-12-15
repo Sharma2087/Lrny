@@ -16,7 +16,7 @@ npm run build
 npm run check            # type-check and run the unit tests (some checks use loopback or optional models)
 ```
 
-Start the app. On macOS, start it through `open` so that macOS associates capture permissions with the app:
+On macOS, use a standalone **Lrny.app** for daily recording. Launch the same copy from Applications in Finder. The development command below launches **Electron**, which macOS can list separately. A permission granted to a different copy or a previous ad hoc build may need to be granted again.
 
 ```bash
 open -a "$PWD/node_modules/electron/dist/Electron.app" --args "$PWD"
@@ -41,15 +41,18 @@ Choose a screen or window and press **Start recording**. Use **Add details** to 
 ### Permissions (macOS)
 
 - **Screen Recording** lets the source picker show your screens and windows. Grant access from Record when you want to choose a source. Follow the macOS relaunch instruction if it appears.
-- **Microphone** — for your narration, and to open a window's own sound (below).
-- **System Audio Recording** (macOS 14.2+) — recording a *window* with system audio on records only that window's
-  app (say, Teams), so music or another call in other apps stays out. macOS asks the first time. Without it, all
-  system audio is recorded and the recording says so.
+- **Microphone** allows narration. macOS can also require input permission for the virtual device carrying one app’s sound. **Record silently** excludes the physical microphone and disables click tracking.
+- **Screen & System Audio Recording** allows capturing a selected app’s audio on macOS 14.2 or later. If it is unavailable or the tap cannot open, Lrny never substitutes all computer audio. Choose **Link** for a single page. A browser app can include multiple windows or tabs.
+- **Include all computer audio** is a separate choice for a full screen or platforms without app isolation. Audio from other applications and notifications can be included.
 - **Accessibility** — for click tracking and reading the clicked control's label.
 
-Windows needs no prompts. Link recordings need none of these permissions.
+Click tracking starts off for new profiles. Use it when the procedure depends on specific controls. Existing preferences are preserved. Windows may restrict devices by policy. Link recordings need none of these capture permissions.
+
+If the app can’t open the library, check **Settings → Library & storage**. Choose a writable folder, or grant the same app access to the current folder in Privacy & Security. Changing libraries does not move old recordings. Return to the original folder to see them again.
 
 ### Recording a link in the background
+
+Keep **Record silently** on to capture only the page without hearing it. Open **Playback options** to choose whether to hide the player, rewind and stop at the end. A live stream needs a manual stop.
 
 After editing the address, choose **Open** to load it or **use the open page** to restore the current address. Check the player and confirm consent. Lrny checks that the URL still matches before capturing the page.
 
@@ -62,15 +65,33 @@ player's own switch, not a side effect of recording: it covers the page and ever
 second, and goes back on when a recording stops or a new link opens. **Listen** (in the app, the tray's pill, or the
 Link view) puts the page on your speakers and **Silent** takes it off again, also in the middle of a recording. With
 the player hidden, it keeps playing and recording out of sight; it stops when the video ends (if it has a set length)
-and processing starts. Pages get no microphone, camera
+and the saved media is checked. Pages get no microphone, camera
 or other permission; downloads and links into other apps are refused with a note. Settings → Privacy & data signs the player
 out of every site. Some sites refuse to sign in inside an embedded browser; for those, download the recording and import it.
 
 **Recording controls.** While a link or a single window is recorded, a small pill stays above your other windows:
 the time, for a link the video position and the Silent / Listen switch and Show player, Marker and Stop. It never
 takes the keyboard from the app you're in, isn't shown for a whole-screen recording (it would be in the picture), and
-Settings → Recording turns it off. A window recorded with system audio on macOS 14.2+ can also be kept **off your
-speakers** while it records (for a recording playing in another app, not for a live call you need to hear).
+Settings → Recording turns it off. A supported Mac window can use **Record silently** for playback. This mutes the selected app while recording, including other audio in that app. Leave it off for a live call you need to hear.
+
+### Recording health and recovery
+
+1. **Start recording** opens the selected source. The timer changes from starting to recording when the first chunk has been written. **Sound detected** tracks the selected source, or your microphone when it is the only input. **Quiet** means no recent signal. If someone is speaking, check playback and the selected source immediately.
+2. **Stop recording** finishes pending writes and checks a decoded frame, audio track and up to 30 seconds of opening sound. A quiet opening can still be followed by speech. A signal does not prove that words were intelligible throughout.
+3. **Process** uses the engines shown with the recording. If speech setup is missing, choose **Download** and process when it finishes. Processing without a model can omit spoken instructions. With valid imported captions, no speech model is needed. New processing jobs wait for active recording and earlier jobs. A job already underway can keep running.
+4. **After an interruption**, reopen Lrny. It checks the surviving file and keeps the original. Open the recording to see whether it has sound, then check the ending. On an older recording that incorrectly reported no audio, choose **Retry transcription** after setting up speech. Lrny rechecks the saved media, replaces obsolete cached results and processes with the displayed destination. If audio was never recorded, use matching captions or the original source.
+5. **For support**, use [the sanitized report](#sharing-a-diagnostic-report). An unexpected exit can leave evidence of the last stage without establishing the cause.
+
+### Sharing a diagnostic report
+
+1. Reopen Lrny after a crash. Go to **Settings → Diagnostics** or choose **Review diagnostics** on the affected recording.
+2. Leave **Include device details and exact times** off and choose **Preview report**. Look for **Sanitized**. Read the JSON, including events from other work. It can contain up to 300 recent events from the last seven days. A job number groups events within one launch. After a restart the same number can refer to a different job.
+3. For a recording problem, check the audio result and recovery status. For a processing problem, look for the failed stage and worker exit. A quiet opening does not rule out speech later in the file. A resource sample alone cannot establish the cause.
+4. Choose **Save this report…** to create `Lrny-sanitized.json` locally. If sharing is allowed, send only the reviewed file privately with a short description of what went wrong. Lrny uploads nothing. Keep raw system crash reports, recordings and unfiltered logs private.
+
+**What changes with the switch?** The sanitized report keeps app versions, event order, audio checks, failure categories and approximate resource usage. If support needs precise readings and policy allows, turn on **Include device details and exact times**. The detailed preview adds timestamps, hardware and OS information, a build hash, exact resource samples and recording statistics. It saves as `Lrny-detailed.json`. Turn the switch off to preview a sanitized copy again. This changes the export only. Existing files and local logs stay as they were. [See the full field list and limits](../SECURITY.md#local-diagnostics).
+
+![A sanitized report after Lrny recovered a recording with sound.](guide/images/diagnostics.png)
 
 ### Which services does a workflow need?
 
@@ -105,7 +126,7 @@ After approval, linked project skills carry a machine-readable `references/acces
 
 Use the **Appearance** menu at the bottom of the sidebar to choose **Dark** (the black default), **Night** (warm charcoal with softer text), **Light** or **System**. Lrny remembers your choice on this device. The page turn in the sidebar logo respects your system’s reduced motion setting.
 
-Open **User guide** in the sidebar for a searchable, 24-page offline PDF with screenshots and a linked contents page. See pages 4–7 for local model setup, 11–14 for tracing and approving a skill, 15–18 for meetings and project knowledge, and 19–21 for agent access. Page 24 covers common problems. In **Settings → Policy notice**, review the dated Claude Code and Codex account guidance and the official provider sources. [User guide (PDF)](Lrny-User-Guide.pdf) · [Provider policy review](PROVIDER_POLICY.md)
+Open **User guide** in the sidebar for a searchable, 25-page offline PDF with screenshots and a linked contents page. See pages 4–7 for local model setup, 11–14 for tracing and approving a skill, 15–18 for meetings and project knowledge, and 19–21 for agent access. Page 24 covers common problems. Page 25 shows how to review and share a sanitized report. In **Settings → Policy notice**, review the dated Claude Code and Codex account guidance and the official provider sources. [User guide (PDF)](Lrny-User-Guide.pdf) · [Provider policy review](PROVIDER_POLICY.md)
 
 ## Choose a speech model
 

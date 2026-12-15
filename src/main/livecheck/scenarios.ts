@@ -5,9 +5,9 @@
 // against a local page) and records what it found. To add one, write a function and list it in SCENARIOS; the runner
 // needs no change.
 import { app, powerMonitor, screen } from 'electron';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { readSession, recordingDir } from '../../core/library.ts';
+import { createRecording, readSession, recordingDir } from '../../core/library.ts';
 import { channelLevels, measureDuration, runFfmpeg, SILENCE_DB } from '../../core/media/ffmpeg.ts';
 import { rec } from '../../core/paths.ts';
 import type { TimelineEvent } from '../../core/schemas.ts';
@@ -95,6 +95,14 @@ async function stopRecording(ctx: ScenarioContext, live: Live): Promise<void> {
 
 /** Processing starts by itself when a recording stops; a capture-only check stops it before any model call. */
 async function cancelAutoProcessing(ctx: ScenarioContext, id: string): Promise<void> {
+  const saved = await readSession(recordingDir(ctx.library,id));
+  if (saved.media.hasAudio && !saved.transcript) {
+    const { speechReadiness } = await import('../../shared/speech.ts');
+    if (!speechReadiness(await ctx.api.getSettings(), await ctx.api.getSpeechModels()).ready) {
+      ctx.check('missing speech model holds processing', !(await ctx.api.getProcessing(id))?.running, {});
+      return;
+    }
+  }
   await until('processing to start', 20_000, async () => ctx.api.getProcessing(id));
   await ctx.api.cancelProcessing(id);
   await until('processing to stop', 20_000, async () => !(await ctx.api.getProcessing(id))?.running);
@@ -320,6 +328,7 @@ const link: Scenario = async (ctx) => {
 
     const session = await readSession(dir);
     ctx.check('it is saved as a link recording', session.source === 'link' && session.link?.url === site.url, { source: session.source, link: session.link });
+    ctx.check('saved video and audio verified', session.status === 'recorded' && session.media.hasAudio && session.audioCheck === 'signal', {status:session.status, audio:session.audioCheck});
     ctx.check('it took the page’s title', session.title === LINK_PAGE_TITLE, session.title);
     ctx.note('session warnings', session.warnings);
     await cancelAutoProcessing(ctx, id);
@@ -334,4 +343,41 @@ const link: Scenario = async (ctx) => {
   }
 };
 
-export const SCENARIOS: Record<string, Scenario> = { capture, meeting, link };
+/** Exercise genuine utility-process failures and the report, using synthetic data in a disposable profile only. */
+const diagnostics: Scenario = async ctx => {
+  const settings = await ctx.api.getSettings();
+  if (ctx.library !== join(ctx.jobDir, 'lib') || process.env.VL_DATA !== join(ctx.jobDir, 'data') ||
+      !settings.localOnly || Object.values(settings.engines).some(c => c.provider !== 'fake')) {
+    throw new Error('Requires an isolated job with local-only test engines.');
+  }
+  const title = 'PRIVATE_DIAGNOSTIC_TEST_MARKER';
+  const ids: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const entry = await createRecording(ctx.library, title + i, { status:'recorded', source:'live', audioLayout:'mixed' });
+    await writeFile(rec.video(entry.dir), 'broken webm');
+    ids.push(entry.id);
+    await ctx.api.processRecording(entry.id);
+  }
+  ctx.check('additional jobs wait', (await ctx.api.getProcessing(ids[1]!))?.queued === true);
+  await ctx.api.cancelProcessing(ids[2]!);
+  ctx.check('pending job can be cancelled', !(await ctx.api.getProcessing(ids[2]!))?.running);
+  for (const id of ids.slice(0,2)) {
+    const state = await until('worker failure', 25_000, async () => {
+      const current = await ctx.api.getProcessing(id);
+      return current && !current.running ? current : null;
+    });
+    ctx.check('damaged media failed at prepare', !!state.error && state.stages.some(s => s.stage === 'prepare' && s.status === 'failed'));
+  }
+  const preview = await ctx.api.previewDiagnostics();
+  const rows = JSON.parse(preview).events as {event:string; phase?:string; stage?:string}[];
+  ctx.check('report includes both worker exits', rows.filter(r => r.event === 'worker-exit').length === 2);
+  ctx.check('report identifies the failed stage', rows.filter(r => r.stage === 'prepare' && r.phase === 'failed').length === 2);
+  ctx.check('no recording titles or paths in the report', !preview.includes(title) && !preview.includes(ctx.jobDir) && !preview.includes('recording.webm'));
+  ctx.check('sanitized by default, including launch events', JSON.parse(preview).detail === 'sanitized' &&
+    !/"(fingerprint|os|arch|platform|at|cores|ramMiB|diskFreeMiB|workingSetMiB)":/.test(preview));
+  const detailed = await ctx.api.previewDiagnostics('detailed');
+  ctx.check('explicit details include system context without recording names', !!JSON.parse(detailed).build?.fingerprint &&
+    !detailed.includes(title) && !detailed.includes(ctx.jobDir));
+};
+
+export const SCENARIOS: Record<string, Scenario> = { capture, meeting, link, diagnostics };

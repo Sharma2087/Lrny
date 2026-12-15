@@ -585,6 +585,7 @@ export function session(id: string, init: Partial<Session> & Pick<Session, 'titl
     project: null,
     display: init.source === 'live' ? { id: '1', name: 'Built-in Retina Display', width: 1512, height: 982, scaleFactor: 2, x: 0, y: 0 } : null,
     media: { file: 'recording.webm', durationSec: null, width: 1280, height: 800, fps: 10, mediaStartedAt: init.source === 'live' ? Date.parse(init.createdAt) : null, hasAudio: true },
+    audioCheck: 'signal',
     audioLayout: init.source === 'live' ? 'stereo-me-them' : 'mixed',
     participants: [],
     transcript: null,
@@ -1234,4 +1235,16 @@ export function createPreviewPrompter(changed: (mode: ReaderPlacement) => void) 
     return false;
   }
   return { open, placement };
+}
+
+export function mockDiagnostics(detail: 'sanitized' | 'detailed' = 'sanitized') {
+  const full = detail === 'detailed';
+  const build = { version: '0.1.0', electron: '44', node: '24', packaged: true,
+    ...(full ? { ramMiB: 16384, platform: 'darwin', arch: 'arm64', os: '27.0', cores: 8, fingerprint: '0123456789abcdef' } : {}) };
+  return JSON.stringify({
+    format: full ? 'lrny-diagnostics-1' : 'lrny-sanitized-1', detail, build, loggingIncomplete: false,
+    events: [{ event: 'launch', build }, { event: 'capture', job: 1, audio: 'detected', phase: 'recording' },
+      { event: 'unclean-exit' }, { event: 'launch', build }, { event: 'recovery', job: 1, phase: 'done', audio: 'signal' }]
+      .map((row, i) => full ? { ...row, at: new Date(Date.UTC(2026, 10, 5, 10, i)).toISOString() } : row),
+  }, null, 2) + '\n';
 }

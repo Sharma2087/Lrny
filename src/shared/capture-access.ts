@@ -12,10 +12,11 @@ export function canListSources(platform: string, permissions: PermissionState): 
 }
 
 /** Additional access checks run only after a person starts a capture with the feature enabled. */
-export function requiredCaptureAccess(platform: string, options: Pick<CaptureOptions, 'microphone' | 'clicks'>, permissions: PermissionState): CapturePermission | null {
+export function requiredCaptureAccess(platform: string, options: Pick<CaptureOptions, 'microphone' | 'clicks'>, permissions: PermissionState, appInput = false): CapturePermission | null {
   const mic = permissions.microphone;
   const missingMic = platform === 'darwin' ? mic !== 'granted' : mic === 'denied' || mic === 'restricted';
-  if (options.microphone && missingMic) return 'microphone';
+  // CoreAudio's aggregate is an input device. macOS gates it even without physical microphone capture.
+  if ((options.microphone || (platform === 'darwin' && appInput)) && missingMic) return 'microphone';
   if (platform === 'darwin' && options.clicks && permissions.accessibility !== 'granted') return 'accessibility';
   return null;
 }

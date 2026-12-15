@@ -129,6 +129,8 @@ export async function runSelfCheck(win: BrowserWindow, opts: Options): Promise<n
     { name: 'library', nav: { view: 'library' } },
     { name: 'teleprompter', nav: { route: { view: 'teleprompter' } } },
     { name: 'record', nav: { view: 'record' } },
+    { name: 'record-link', nav: { route: { view:'record', mode:'link' } } },
+    { name: 'diagnostics', nav: { route: { view:'settings', section:'diagnostics' } } },
     { name: 'meeting-reviews', nav: { route: { view: 'meetings' } } },
     { name: 'import', nav: { view: 'import' } },
     { name: 'settings', nav: { view: 'settings' } },
@@ -168,6 +170,27 @@ export async function runSelfCheck(win: BrowserWindow, opts: Options): Promise<n
         await capture('create-skill');
         return 'Record, import and link available';
       } finally { await dismissPreview(); }
+    });
+    if (v.name === 'record-link') await check('silent playback visible before start', async () => {
+      await waitFor("document.querySelector('.capture-start')?.innerText.includes('Record silently')", 'Missing silent playback control.');
+      return 'shown at start';
+    });
+    if (v.name === 'diagnostics') await check('diagnostics preview and local export control', async () => {
+      await run("document.querySelector('.diagnostic-actions button').click()");
+      await waitFor("!!document.querySelector('.diagnostic-preview')", 'No preview.');
+      const content = await run("document.querySelector('.diagnostic-preview').textContent");
+      const report = JSON.parse(String(content));
+      if (!report.build?.electron || !report.events?.length || String(content).includes(opts.outDir)) throw new Error('Invalid diagnostic report');
+      if (report.detail !== 'sanitized' || report.build.arch || report.events.some((row: { at?: string }) => row.at)) throw new Error('Default preview exposed device details.');
+      const change = "document.querySelector('.diagnostic-options [role=switch]').click()";
+      await run(change);
+      await waitFor("document.querySelector('.diagnostic-preview')?.textContent.includes('\\\"detailed\\\"')", 'No detailed preview.');
+      const detailed = JSON.parse(String(await run("document.querySelector('.diagnostic-preview').textContent")));
+      if (!detailed.build.arch || !detailed.events[0].at) throw new Error('Detailed preview lacks system information.');
+      await run(change);
+      await waitFor("document.querySelector('.diagnostic-preview')?.textContent.includes('\\\"sanitized\\\"')", 'Default preview was not restored.');
+      if (await run("document.querySelector('.diagnostic-preview').textContent.includes('fingerprint')")) throw new Error('Stale detailed report.');
+      return 'sanitized by default, detailed by choice, switching back removes device details';
     });
     if (v.name === 'import') await check('return from engine settings keeps the import draft', async () => {
       await waitFor("!!document.querySelector('.import-review .dest-line > span > button')", 'No way to check the engine from Import.');

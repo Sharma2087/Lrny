@@ -996,7 +996,7 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
 
   let permissions: PermissionState =
     platform === 'darwin'
-      ? { screen: 'granted', microphone: 'granted', accessibility: 'denied', relaunchNeeded: false }
+      ? { isolatedAudio:true, permissionApp:'Lrny', screen: 'granted', microphone: 'granted', accessibility: 'denied', relaunchNeeded: false }
       : { screen: 'granted', microphone: 'granted', accessibility: 'granted', relaunchNeeded: false };
 
   const sources: CaptureSource[] = [
@@ -1172,6 +1172,8 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
 
     teleprompterPlacement: reader.placement,
     openTeleprompter: reader.open,
+    async previewDiagnostics(detail) { return (await import('./mock-data.ts')).mockDiagnostics(detail); },
+    async saveDiagnostics() { return false; },
     async openUserGuide() {
       window.open('./Lrny-User-Guide.pdf', '_blank', 'noopener,noreferrer');
     },
@@ -1213,7 +1215,7 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       const id = `rec-${Date.now().toString(36)}`;
       recOptions = { title: options.title, notes: options.notes, systemAudio: options.systemAudio, link: false, project: options.project };
       const warnings = options.clicks && permissions.accessibility !== 'granted' ? ['Clicks aren’t being tracked because Accessibility isn’t allowed — allow it in System Settings → Privacy & Security → Accessibility, then start a new recording.'] : [];
-      recState = { active: true, kind: 'screen', id, startedAt: Date.now(), elapsedSec: 0, clicks: 0, markers: 0, warnings, media: null, surface: options.sourceId.startsWith('window') ? 'window' : 'screen', silent: null };
+      recState = { active: true, kind: 'screen', id, startedAt: Date.now(), elapsedSec: 0, clicks: 0, markers: 0, warnings, media: null, surface: options.sourceId.startsWith('window') ? 'window' : 'screen', silent: options.silentApp ? true : null };
       emit('recording-state', recState);
       recTimer = setInterval(() => {
         recState = { ...recState, elapsedSec: Math.round((Date.now() - (recState.startedAt ?? Date.now())) / 1000), clicks: recState.clicks + (Math.random() < 0.45 && !warnings.length ? 1 : 0) };

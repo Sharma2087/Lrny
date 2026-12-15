@@ -3,6 +3,7 @@
 
 // Recording-scoped diarization. Use a single clustering pass so labels stay consistent
 // after a pause. No enrollment, roster matching, voiceprints on disk or network calls.
+import { freemem, totalmem } from 'node:os';
 import type { FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { nativeRequire } from '../util/native.ts';
@@ -18,6 +19,10 @@ export function localDiarizer(models: string, count: number | null): Diarize {
     if (samples > 2 * 3600 * RATE) throw new Error('Speaker separation supports recordings up to two hours.');
     if (samples < RATE) return [];
     const dir = modelDir(models, SPEAKERS_MODEL);
+    const bytesNeeded = samples * Float32Array.BYTES_PER_ELEMENT;
+    if (bytesNeeded > Math.min(totalmem() / 24, Math.max(64 * 1024 ** 2, freemem() / 3))) {
+      throw new Error('Low memory for speaker separation. Retry after closing other apps, or use a shorter clip.');
+    }
     const audio = new Float32Array(samples);
     const bytes = new Uint8Array(audio.buffer);
     for (let pos = 0; pos < bytes.length;) {

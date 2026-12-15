@@ -98,23 +98,26 @@ export function LinkSetup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
         <div class="record-controls">
           <section class="capture-start" aria-label="Start recording">
             <div class="capture-selection"><IconLink size={16} /><span>{page?.open ? page.title || linkHost(page.url) || 'Open page' : 'No link open'}</span></div>
+            <Toggle icon={<IconSpeaker size={16} />} label="Record silently"
+              description={(page?.open ? page.silent : !playback.hear)
+                ? 'Only this page is recorded. You won’t hear it. Your microphone and other apps stay out.'
+                : 'You’ll hear the page while it records. Your microphone and other apps stay out.'}
+              checked={page?.open ? page.silent : !playback.hear} onChange={v => {
+                set('hear', !v);
+                if (page?.open) void attempt(() => api.linkPlayer(v ? 'silent' : 'listen').then(setPage), 'Try again in a moment.');
+              }} />
             <div class={cx('consent', ready && !consent && 'is-required')}>
               <Checkbox checked={consent} disabled={!ready || starting} onChange={yes => setConsentUrl(yes && page?.open ? page.url : null)}>Everyone in this recording agreed to be recorded.</Checkbox>
             </div>
             <Button variant="primary" size="lg" class="start-btn" icon={<IconRecord size={16} />} busy={starting} disabled={!page?.open || !consent || opening} onClick={() => void start()}>Start recording</Button>
             <DestinationLine />
           </section>
-          <RecordDisclosure label="Playback options" summary={(page?.open ? page.silent : !playback.hear) ? 'Silent playback' : 'Play through speakers'}>
-            <Toggle icon={<IconSpeaker size={16} />} label="Play silently" description="Keep the page’s sound in the recording and off your speakers."
-              checked={page?.open ? page.silent : !playback.hear} onChange={v => {
-                set('hear', !v);
-                if (page?.open) void attempt(() => api.linkPlayer(v ? 'silent' : 'listen').then(setPage), 'Try again in a moment.');
-              }} />
+          <RecordDisclosure label="Playback options" summary={playback.hidePlayer ? 'In background' : 'Player visible'}>
             <Toggle icon={<IconEye size={16} />} label="Hide the player while it records" description={`Show the player again from here or ${labels.menuBar}.`}
               checked={playback.hidePlayer} onChange={v => set('hidePlayer', v)} />
             <Toggle icon={<IconUndo size={16} />} label="Start from the beginning" description={finite ? 'Rewind the video before recording.' : 'Available for videos with a set length.'}
               checked={playback.fromStart && finite} disabled={!finite} onChange={v => set('fromStart', v)} />
-            <Toggle icon={<IconStop size={14} />} label="Stop when the video ends" description={finite ? 'Processing starts when the video ends.' : 'Stop live meetings and streams manually.'}
+            <Toggle icon={<IconStop size={14} />} label="Stop when the video ends" description={finite ? 'Lrny checks the recording when playback finishes.' : 'Stop live meetings and streams manually.'}
               checked={playback.stopAtEnd && finite} disabled={!finite} onChange={v => set('stopAtEnd', v)} />
             <p class="privacy-line"><IconFilm size={14} /> Only the player’s picture and sound are recorded.</p>
           </RecordDisclosure>

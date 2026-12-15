@@ -6,10 +6,12 @@
 import type { LinkPage, RecordingState } from './api.ts';
 
 export interface HudState {
+  phase?: RecordingState['phase'];
+  audioSignal?: RecordingState['audioSignal'];
   kind: 'window' | 'link';
   elapsedSec: number;
   markers: number;
-  /** Link recordings: the page's sound is off the speakers. */
+  /** The page or app is muted on the speakers. Only a link has a live switch. */
   silent: boolean | null;
   /** Link recordings: where the page's video is. durationSec null = no known end (a live page). */
   media: { positionSec: number; durationSec: number | null; paused: boolean } | null;
@@ -31,10 +33,11 @@ export function hudStateFrom(s: RecordingState, page: LinkPage | null): HudState
   if (!s.active || s.surface === null || s.surface === 'screen') return null;
   const link = s.kind === 'link';
   return {
+    ...(s.phase ? {phase:s.phase, audioSignal:s.audioSignal} : {}),
     kind: link ? 'link' : 'window',
     elapsedSec: Math.max(0, Math.floor(s.elapsedSec)),
     markers: s.markers,
-    silent: link ? (s.silent ?? true) : null,
+    silent: link ? (s.silent ?? true) : s.silent,
     media: link && s.media ? { positionSec: s.media.positionSec, durationSec: s.media.durationSec, paused: s.media.paused && !s.media.ended } : null,
     playerVisible: link ? (page?.visible ?? false) : null,
     warning: s.warnings.at(-1) ?? null,

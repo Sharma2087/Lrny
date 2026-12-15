@@ -6,9 +6,11 @@
 // modes: --cli (terminal commands), --mcp-stdio (MCP server), --self-check and, in development builds, --live-check.
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, session, shell, Tray, desktopCapturer } from 'electron';
 
+import { startHealth, recordHealth, jobFor, trackCapture, trackProcessing, previewDiagnostics, saveDiagnostics } from './health.ts';
 import { mkdir } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
+import { speechReadiness } from '../shared/speech.ts';
 import { listSpeechModels } from '../core/asr/models.ts';
 import { ensureModel } from '../core/asr/download.ts';
 import { setupSnippets, writeLibraryIndex } from '../core/export/index-files.ts';
@@ -18,6 +20,7 @@ import { meetingApi } from './meetings.ts';
 import { importVideo } from '../core/import.ts';
 import { claudeCodeDisclosure } from '../core/llm/destination.ts';
 import { readSession, recordingDir } from '../core/library.ts';
+import { failureCategory } from '../core/diagnostics.ts';
 import { dataDir, lib, modelsDir } from '../core/paths.ts';
 import type { ProviderId, Settings } from '../core/schemas.ts';
 import { assertLocalOnly, libraryFrom, loadSettings, saveSettings } from '../core/settings.ts';
@@ -118,8 +121,15 @@ async function main(): Promise<void> {
   // request nobody asked for (SECURITY.md promises none), so spelling isn't checked there.
   if (process.platform !== 'darwin') session.defaultSession.setSpellCheckerEnabled(false);
   settings = await loadSettings();
-  await mkdir(lib.recordings(getLibrary()), { recursive: true });
-  await finishInterruptedRecordings(getLibrary()).catch((e: Error) => console.error('finishing interrupted recordings failed:', e.message));
+  startHealth(getLibrary, __filename);
+  try {
+    await mkdir(lib.recordings(getLibrary()), { recursive: true });
+    for (const recovered of await finishInterruptedRecordings(getLibrary())) {
+      const saved = await readSession(recovered.dir);
+      recordHealth({event:'recovery', job:jobFor(recovered.id), phase:recovered.status === 'failed' ? 'failed' : 'done',
+        track:saved.media.hasAudio, audio:saved.audioCheck ?? 'unverified'});
+    }
+  } catch { recordHealth({event:'failure', reason:'library'}); }
   handleFileScheme(getLibrary);
 
   const teleprompter = new Teleprompter(DIST, HEADLESS, mode => broadcast('prompter-placement', mode));
@@ -128,6 +138,7 @@ async function main(): Promise<void> {
   const processes = new ProcessManager(
     { script: join(DIST, 'cli.cjs') },
     (s) => {
+      trackProcessing(s);
       background.set(`process:${s.recordingId}`, s.running ? 'processing' : null);
       broadcast('process-progress', structuredClone(s));
     },
@@ -136,8 +147,7 @@ async function main(): Promise<void> {
       if (ok) library.syncLinked();
       void titleOf(id).then((title) => {
         const recordingRoute: Route = { view: 'recording', id };
-        const error = processes.get(id)?.error;
-        if (!ok) return background.notify('Processing stopped', `“${title}”: ${error?.message ?? 'it did not finish.'}`, recordingRoute);
+        if (!ok) return background.notify('Processing stopped', 'Open the recording to retry or review diagnostics.', recordingRoute);
         // What is ready and what waits for the person: workflows, notes, owner questions, facts to review.
         void readyCounts(getLibrary(), id, workflows).then(
           (c) => {
@@ -151,6 +161,7 @@ async function main(): Promise<void> {
       });
     },
   );
+  processes.currentSettings = () => settings;
   /** Folders the person chose in the folder dialog during this run of the app. */
   const pickedFolders = new Set<string>();
   const writes = new LibraryWrites();
@@ -163,6 +174,28 @@ async function main(): Promise<void> {
   };
   const startRecordingProcess = (id: string, dir: string, root: string) =>
     writes.run(dir, () => processes.start(id, dir, root, settings));
+
+  // Keep a recording available even on a new installation. Downloads and later processing are explicit.
+  const processAfterSave = async (id: string, dir: string, root: string, notify: boolean, chosen: Settings) => {
+    const route = { view: 'recording', id } as const;
+    try {
+      const saved = await readSession(dir);
+      const routing = (s: Settings) => JSON.stringify([s.engines, s.localOnly, s.speechModel, s.speechServer]);
+      if (root !== getLibrary() || routing(chosen) !== routing(settings)) throw new Error('Settings changed');
+      assertLocalOnly(settings, Object.values(settings.engines));
+      if (!saved.transcript && saved.media.hasAudio &&
+          !speechReadiness(settings, listSpeechModels(modelsDir(), undefined, true)).ready) {
+        recordHealth({ event:'deferred', reason:'model', job:jobFor(id) });
+        if (notify) background.notify('Recording saved', 'Open the recording to set up transcription and process it.', route);
+        return;
+      }
+      await startRecordingProcess(id, dir, root);
+      if (notify) background.notify('Recording saved', 'Open the recording to follow processing.', route);
+    } catch {
+      recordHealth({ event:'deferred', reason:'configuration', job:jobFor(id) });
+      if (notify) background.notify('Processing on hold', 'Check your engines and library, then open the recording to process it.', route);
+    }
+  };
 
   const saveDetails = (id: string, fields: Partial<RecordingDetails>, expected?: RecordingDetails) => {
     const root = getLibrary();
@@ -202,7 +235,7 @@ async function main(): Promise<void> {
       else showView('library');
     },
   });
-  const withSound = (s: RecordingState): RecordingState => ({ ...s, silent: s.kind === 'link' ? player.isSilent() : null });
+  const withSound = (s: RecordingState): RecordingState => ({ ...s, silent: s.kind === 'link' ? player.isSilent() : s.silent });
   const recordingState = () => withSound(recording.state());
   const pushRecordingState = (raw: RecordingState) => {
     const s = withSound(raw);
@@ -211,6 +244,7 @@ async function main(): Promise<void> {
     return s;
   };
   const files = recorderFiles(DIST);
+  let captureSettings: Settings | undefined;
   const recording = new RecordingController({
     getLibrary,
     startInput: startInputCapture,
@@ -218,15 +252,23 @@ async function main(): Promise<void> {
     recorderPreload: files.preload,
     onState: (raw) => {
       const s = pushRecordingState(raw);
+      if (s.active && !captureSettings) captureSettings = settings;
+      trackCapture(s);
+      processes.setCapturing(s.active);
       background.set('recording', s.active ? 'recording' : null);
       updateTray(s);
     },
     onStopped: (id, dir, reason) => {
       broadcast('library-changed', { reason: 'recorded' });
-      void startRecordingProcess(id, dir, getLibrary());
-      if (reason === 'auto') void titleOf(id).then((title) => background.notify('Recording finished', `“${title}” ended, so recording stopped. Processing has started.`, { view: 'recording', id }));
+      void processAfterSave(id, dir, getLibrary(), reason === 'auto', captureSettings ?? settings);
+      captureSettings = undefined;
     },
-    onFailed: () => broadcast('library-changed', { reason: 'recording-failed' }),
+    onFailed: (id, issue) => {
+      captureSettings = undefined;
+      broadcast('library-changed', { reason: 'recording-failed' });
+      background.notify('Check the recording', issue === 'write' ? 'Check disk space and library access.' :
+        'Capture stopped before everything could be verified. Open the recording for details.', { view:'recording', id });
+    },
   });
   recording.installDisplayMediaHandler();
 
@@ -301,7 +343,7 @@ async function main(): Promise<void> {
     },
     copyText: async (text) => clipboard.writeText(text),
     getCaptureSources: async () => {
-      const screenFix = 'Allow Screen Recording for Lrny in System Settings → Privacy & Security → Screen Recording, then quit and reopen the app.';
+      const screenFix = `Allow ${app.isPackaged ? 'Lrny' : 'Electron'} in System Settings → Privacy & Security → Screen & System Audio Recording. Reopen the app if needed.`;
       const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 480, height: 270 }, fetchWindowIcons: false }).catch(() => {
         throw Object.assign(new Error('Lrny can’t see your screens yet.'), { fix: process.platform === 'darwin' ? screenFix : 'Close other screen-capture apps and press Refresh.' });
       });
@@ -312,14 +354,23 @@ async function main(): Promise<void> {
     },
     getPermissions: async () => getPermissions(),
     fixPermission: (kind) => fixPermission(kind),
-    startRecording: (o: StartRecordingOptions) => recording.start(o),
+    startRecording: async (o: StartRecordingOptions) => {
+      try { return await recording.start(o); }
+      catch (err) {
+        recordHealth({event:'failure', reason:/isolat|app audio/i.test(String(err)) ? 'isolation' : failureCategory(String(err))});
+        throw err;
+      }
+    },
     stopRecording: () => recording.stop(),
     addMarker: async (label) => recording.addMarker(label),
     getRecordingState: async () => recordingState(),
-    openLink: (url) => player.open(url),
+    openLink: async (url) => {
+      if (recording.state().kind === 'link') throw new Error('Stop the current recording before opening another page.');
+      return player.open(url);
+    },
     getLinkPage: async () => player.page(),
     linkPlayer: async (action) => {
-      if (action === 'close' && recording.state().kind === 'link') throw new Error('The player is recording. Stop the recording first.');
+      if (['close', 'back', 'reload'].includes(action) && recording.state().kind === 'link') throw new Error('The player is recording. Stop the recording first.');
       ({
         show: () => player.show(),
         hide: () => player.hide(),
@@ -341,9 +392,11 @@ async function main(): Promise<void> {
       return r.canceled ? null : (r.filePaths[0] ?? null);
     },
     importVideo: async (o: ImportOptions) => {
-      const entry = await importVideo(getLibrary(), { video: o.video, transcript: o.transcript, title: o.title, notes: o.notes, meetingConsent: o.meetingConsent, project: o.project });
+      const root = getLibrary();
+      const chosen = settings;
+      const entry = await importVideo(root, { video: o.video, transcript: o.transcript, title: o.title, notes: o.notes, meetingConsent: o.meetingConsent, project: o.project });
       broadcast('library-changed', { reason: 'imported' });
-      void startRecordingProcess(entry.id, entry.dir, getLibrary());
+      void processAfterSave(entry.id, entry.dir, root, false, chosen);
       return { id: entry.id };
     },
     createProject: async (title, description) => {
@@ -450,9 +503,12 @@ async function main(): Promise<void> {
     processRecording: async (id) => startRecordingProcess(id, recordingDir(getLibrary(), id), getLibrary()),
     cancelProcessing: async (id) => processes.cancel(id),
     getProcessing: async (id) => processes.get(id),
+    previewDiagnostics,
+    saveDiagnostics,
     getSettings: async () => settings,
     saveSettings: async (s) => {
       const previousLibrary = getLibrary();
+      if (recording.state().active && libraryFrom(s) !== previousLibrary) throw new Error('Stop the recording before switching libraries.');
       settings = await saveSettings(s);
       if (getLibrary() !== previousLibrary) broadcast('library-changed', { reason: 'library-folder' });
       return settings;
@@ -525,6 +581,9 @@ async function main(): Promise<void> {
         }
         return { ok: true, value: await (fn as (...a: unknown[]) => unknown)(...args) };
       } catch (err) {
+        const code = (err as NodeJS.ErrnoException | null)?.code;
+        recordHealth({ event:'failure', reason:code === 'ENOSPC' ? 'no-space' : code === 'EPERM' || code === 'EACCES' ?
+          'permission' : method === 'startRecording' || method === 'startLinkRecording' ? 'start' : 'other' });
         // Anything can be thrown (desktopCapturer rejects with non-Errors): always send a real sentence plus its fix.
         const message = (err instanceof Error ? err.message : typeof err === 'string' ? err : '') || `${method} failed.`;
         const fix = (err as { fix?: string } | null)?.fix;

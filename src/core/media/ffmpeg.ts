@@ -45,7 +45,17 @@ export function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<RunRes
     let lineBuf = '';
     const onAbort = () => child.kill('SIGKILL');
     opts.signal?.addEventListener('abort', onAbort, { once: true });
-    child.stdout!.on('data', (d: Buffer) => (opts.onStdout ? opts.onStdout(d) : out.push(d)));
+    let failed = false;
+    const fail = (error: unknown) => {
+      failed = true;
+      onAbort();
+      reject(error);
+    };
+    child.stdout!.on('data', (d: Buffer) => {
+      if (failed) return;
+      try { if (opts.onStdout) opts.onStdout(d); else out.push(d); } catch (error) { fail(error); }
+    });
+    child.stdin?.on('error', fail);
     child.stderr!.on('data', (d: Buffer) => {
       const s = d.toString();
       if (err.length < 2_000_000) err += s;
@@ -53,7 +63,7 @@ export function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<RunRes
         lineBuf += s;
         const lines = lineBuf.split(/\r|\n/);
         lineBuf = lines.pop() ?? '';
-        for (const l of lines) if (l) opts.onStderrLine(l);
+        try { for (const l of lines) if (l) opts.onStderrLine(l); } catch (error) { fail(error); }
       }
     });
     if (opts.input && child.stdin) child.stdin.end(opts.input);

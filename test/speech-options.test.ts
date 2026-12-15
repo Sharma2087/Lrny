@@ -21,7 +21,7 @@ import { modelsDir } from '../src/core/paths.ts';
 import { Settings } from '../src/core/schemas.ts';
 import { defaultSettings, saveSettings } from '../src/core/settings.ts';
 import { evidenceTranscript, summarizeSpeakers, transcriptPage } from '../src/core/transcript-speakers.ts';
-import { CUSTOM_SPEECH, speechEndpoint } from '../src/shared/speech.ts';
+import { CUSTOM_SPEECH, speechEndpoint, speechReadiness } from '../src/shared/speech.ts';
 
 const scratch = () => mkdtemp(join(tmpdir(), 'lrny-speech-test-'));
 
@@ -192,3 +192,17 @@ for (const id of [COHERE_NANO, COHERE_FULL]) {
     assert.equal(transcript.segments[0]!.speaker,transcript.segments.at(-1)!.speaker);
   });
 }
+
+test('transcription preflight requires the chosen speech model or a permitted server and detector', () => {
+  const s = defaultSettings();
+  const detector = { id:'vad',kind:'vad',installed:true };
+  const models = [{id:s.speechModel,kind:'asr',installed:false},detector];
+  assert.equal(speechReadiness(s, models).ready,false);
+  models[0]!.installed = true;
+  assert.equal(speechReadiness(s,models).ready,true);
+  s.speechModel = CUSTOM_SPEECH;
+  s.speechServer = {url:'http://localhost:8080',model:'test'};
+  assert.equal(speechReadiness(s,models).selected,detector);
+  assert.equal(speechReadiness(s,models.slice(0,1)).ready,false);
+  assert.equal(speechReadiness({...s,localOnly:true},models).ready,false);
+});

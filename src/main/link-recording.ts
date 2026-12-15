@@ -39,10 +39,10 @@ export function linkCapturePlan(player: LinkPlayer, o: StartLinkRecordingOptions
     },
     recorder: { microphone: false, sourceAudio: true, layout: 'source', watchForDeadAudio: false, captureFix: 'Show the player, check that the page still shows the video, and record again.' },
     input: null,
-    audible: [{ channel: 1, role: 'page' }],
     noVideoFix: 'No video was recorded from the page. Show the player, check that it shows the video, and record again.',
     hooks: {
       started: async () => {
+        assertConfirmedPage(player.page(), url);
         player.keepOpen = true;
         player.setSilent(!o.hear);
         if (o.hidePlayer) player.hide();
@@ -50,6 +50,8 @@ export function linkCapturePlan(player: LinkPlayer, o: StartLinkRecordingOptions
         return hadVideo ? player.play({ fromStart: o.fromStart, loud: !o.hear }) : null;
       },
       tick: async () => {
+        try { assertConfirmedPage(player.page(), url); }
+        catch { return { stop: true, warning: 'The page changed. Recording stopped. Check the new page before starting again.' }; }
         const media = await player.refresh();
         if (!media) return { media };
         if (!media.paused && !media.ended) played = true;
@@ -66,6 +68,7 @@ export function linkCapturePlan(player: LinkPlayer, o: StartLinkRecordingOptions
               : null;
         return { media, warning };
       },
+      finished: () => { player.keepOpen = false; player.setSilent(true); },
       stopping: async () => {
         player.keepOpen = false;
         await player.pause();

@@ -275,6 +275,11 @@ export class LinkPlayer {
     contents.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
       if (isMainFrame && code !== ERR_ABORTED) this.report(`The page didn’t load (${description}). Check the link and your connection, then press Reload.`);
     });
+    contents.on('will-navigate', event => {
+      if (!this.keepOpen) return;
+      event.preventDefault();
+      this.report('A new page tried to open during recording. Check the page and confirm consent again.');
+    });
     contents.on('did-start-loading', () => this.changed());
     contents.on('did-stop-loading', () => void this.refresh().catch(() => null));
     win.on('show', () => this.changed());

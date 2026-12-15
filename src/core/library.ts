@@ -51,6 +51,7 @@ export function blankSession(id: string, title: string, init: Partial<SessionT> 
     display: null,
     media: { file: 'recording.webm', durationSec: null, width: null, height: null, fps: null, mediaStartedAt: null, hasAudio: false },
     audioLayout: 'none',
+    audioCheck: null,
     participants: [],
     transcript: null,
     capture: null,

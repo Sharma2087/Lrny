@@ -65,6 +65,7 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
   const [cap, setCap] = useState<CaptureOptions | null>(null);
   const [optionsFailed, setOptionsFailed] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [wholeComputer, setWholeComputer] = useState(false);
   const [silentApp, setSilentApp] = useSetupField('screen', 'silentApp', false);
   const defaults = useRef<CaptureOptions | null>(null);
   const [choices, setChoices] = useSetupField('screen', 'capture', {});
@@ -131,6 +132,13 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
     return () => { mounted.current = false; };
   }, []);
 
+  useEffect(() => {
+    if (!perms || canListSources(api.platform, perms)) return;
+    const refresh = () => { if (!lock.current) void loadSources(); };
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [perms]);
+
   const set = <K extends keyof CaptureOptions>(key: K, value: CaptureOptions[K]) => {
     setChoices(current => {
       const overrides = { ...current, [key]: value };
@@ -159,7 +167,7 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
         setNeed(null);
         return;
       }
-      const permission = requiredCaptureAccess(api.platform, options, p);
+      const permission = requiredCaptureAccess(api.platform, options, p, isolated && options.systemAudio);
       if (permission) {
         setNeed(permission);
         return;
@@ -177,7 +185,8 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
           fieldText: options.clicks && options.controls && options.fieldText,
           meetingConsent: options.systemAudio && consent,
           project,
-          silentApp: Boolean(options.systemAudio && isWindow && silentApp),
+          silentApp: Boolean(options.systemAudio && isWindow && isolated && silentApp),
+          wholeComputerAudio: !isolated && wholeComputer,
         }),
         'Check that the source is still open, then try Start recording again.',
       );
@@ -187,9 +196,9 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
     }
   };
   const skipPermission = () => {
-    if (!cap || !need || lock.current) return;
-    const next = need === 'microphone' ? { ...cap, microphone: false } : { ...cap, clicks: false };
-    setCap(next);
+    if (!capture || !need || lock.current) return;
+    const next = need === 'microphone' ? { ...capture, microphone: false } : { ...capture, clicks: false };
+    set(need === 'microphone' ? 'microphone' : 'clicks', false);
     void start(next);
   };
   const cancelPermission = () => {
@@ -203,14 +212,20 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
     if (!item) return;
     setSource({ id, name: item.name, kind: item.kind, displayId: item.displayId });
     setSilentApp(false);
+    setWholeComputer(false);
     setConsent(false);
   };
   const screenAccess = perms && !canListSources(api.platform, perms);
   const screens = sources?.filter(s => s.kind === 'screen') ?? [];
   const windows = sources?.filter(s => s.kind === 'window') ?? [];
   const selected = sources?.find(s => s.id === sourceId);
-  const audio = [cap?.microphone && 'Microphone', cap?.systemAudio && 'System audio'].filter(Boolean).join(' + ') || 'No audio';
-  const missingConsent = Boolean(cap?.systemAudio && !consent);
+  const isolated = selected?.kind === 'window' && !!perms?.isolatedAudio;
+  const silent = isolated && silentApp;
+  const capture = cap && { ...cap, systemAudio: isolated ? (cap.systemAudio || silent) : wholeComputer,
+    microphone: !silent && cap.microphone, clicks: !silent && cap.clicks };
+  const missingConsent = Boolean(capture?.systemAudio && !consent);
+  const appInputNeeded = need === 'microphone' && isolated && capture?.systemAudio;
+  const appName = perms?.permissionApp ?? 'Lrny';
   return (
     <div class="page record-page">
       <CaptureReturn />
@@ -225,8 +240,9 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
               <div class="source-access">
                 <IconMonitor size={28} />
                 <h3>Screen recording access</h3>
-                <p>Allow screen recording so you can choose which display or window to capture.</p>
-                {perms.relaunchNeeded ? <p>After enabling Lrny in System Settings, quit and reopen the app if your sources still don’t appear.</p> : null}
+                <p>Allow {appName} in Privacy &amp; Security → Screen &amp; System Audio Recording. Link recordings don’t need this permission.</p>
+                {appName === 'Electron' && <p>This development build runs as Electron. The installed app appears as Lrny.</p>}
+                {perms.relaunchNeeded ? <p>If the switch is on and sources still don’t appear, quit and reopen {appName}.</p> : null}
                 <div class="capture-perm-actions">
                   {perms.screen !== 'restricted' ? <Button variant="primary" busy={working} onClick={() => void loadSources(true)}>Allow screen recording</Button> : <p>Your device policy restricts screen recording.</p>}
                   <Button size="sm" variant="ghost" disabled={working} onClick={() => void loadSources()}>Check again</Button>
@@ -241,17 +257,31 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
         <div class="record-controls">
           <section ref={startPanel} class="capture-start" aria-label="Start recording">
             <div class="capture-selection"><IconMonitor size={16} /><span>{selected?.name ?? 'No source selected'}</span></div>
-            {cap?.systemAudio ? <div class={cx('consent', !consent && 'is-required')}>
+            {cap && selected && <>
+              {isolated && perms?.microphone !== 'granted' && capture?.systemAudio && <p class="small muted">
+                macOS may request microphone access for the app audio device. {silent ? 'Your microphone stays out of this recording.' : ''}
+              </p>}
+              {isolated && <Toggle icon={<IconSpeaker size={16} />} label="Record silently"
+                description="Mute this app while recording its sound. Other tabs in the same app may be included. Microphone and click tracking stay off."
+                checked={silent} onChange={value => { setSilentApp(value); setConsent(false); }} />}
+              {!silent && <>
+                {isolated
+                  ? <Toggle label="Include app audio" description="Includes other windows of this app. Use Link to isolate one page."
+                      checked={cap.systemAudio} onChange={v => set('systemAudio', v)} />
+                  : <Toggle label="Include all computer audio" description="Includes other apps and notifications. Use Link for silent playback of one page."
+                      checked={wholeComputer} onChange={v => { setWholeComputer(v); setConsent(false); }} />}
+                <Toggle icon={<IconMic size={16} />} label="Include my microphone" description="Record your narration."
+                  checked={cap.microphone} onChange={v => set('microphone', v)} />
+              </>}
+            </>}
+            {capture?.systemAudio ? <div class={cx('consent', !consent && 'is-required')}>
               <Checkbox checked={consent} disabled={!selected} onChange={setConsent}>Everyone in this meeting agreed to be recorded.</Checkbox>
             </div> : null}
-            <Button variant="primary" size="lg" class="start-btn" icon={<IconRecord size={16} />} disabled={!selected || !cap || working || missingConsent} onClick={() => cap && void start(cap)}>Start recording</Button>
-            <DestinationLine audio={!!(cap?.microphone || cap?.systemAudio)} />
+            <Button variant="primary" size="lg" class="start-btn" icon={<IconRecord size={16} />} disabled={!selected || !capture || working || missingConsent} onClick={() => capture && void start(capture)}>Start recording</Button>
+            <DestinationLine audio={!!(capture?.microphone || capture?.systemAudio)} />
           </section>
           {optionsFailed ? <Notice tone="danger" title="Capture options could not be loaded." actions={<Button onClick={() => void loadOptions()}>Try again</Button>} /> : null}
-          {cap ? <RecordDisclosure label="Capture options" summary={audio}>
-            <Toggle icon={<IconMic size={16} />} label="Microphone" description="Record your narration." checked={cap.microphone} onChange={v => set('microphone', v)} />
-            <Toggle icon={<IconSpeaker size={16} />} label="System audio" description="Include audio from other people in a call." checked={cap.systemAudio} onChange={v => set('systemAudio', v)} />
-            {cap.systemAudio && mac && selected?.kind === 'window' ? <Toggle label="Keep this app off my speakers" description="Capture its audio silently on macOS 14.2 or later." checked={silentApp} onChange={setSilentApp} /> : null}
+          {cap && !silent ? <RecordDisclosure label="Click tracking" summary={cap.clicks ? 'On' : 'Off'}>
             <Toggle icon={<IconPointer size={16} />} label="Click tracking" description="Capture where you click and which app you use." checked={cap.clicks} onChange={v => set('clicks', v)} />
             {cap.clicks ? <div class="sub-toggles">
               <Toggle label="Record the control clicked" description="Include the button or field name under the pointer." checked={cap.controls} onChange={v => set('controls', v)} />
@@ -262,16 +292,18 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
           <AboutCard title={title} setTitle={setTitle} notes={notes} setNotes={setNotes} titlePlaceholder="e.g. Triage a failed build" project={project} setProject={setProject} />
         </div>
       </div>
-      {need && cap && perms ? (
-        <Dialog title={need === 'microphone' ? 'Microphone access' : 'Click tracking access'} onClose={cancelPermission}
+      {need && capture && perms ? (
+        <Dialog title={appInputNeeded ? 'App audio access' : need === 'microphone' ? 'Microphone access' : 'Click tracking access'} onClose={cancelPermission}
           actions={<>
             <Button variant="ghost" disabled={working} onClick={cancelPermission}>Cancel</Button>
-            <Button disabled={working} onClick={skipPermission}>{need === 'microphone' ? 'Continue without microphone' : 'Continue without clicks'}</Button>
-            {mac && perms[need] !== 'restricted' && asked !== need ? <Button variant="primary" busy={working} onClick={() => void start(cap, need)}>{need === 'microphone' ? 'Allow microphone' : 'Allow click tracking'}</Button> : <Button variant="primary" busy={working} onClick={() => void start(cap)}>Check again</Button>}
+            {!appInputNeeded && <Button disabled={working} onClick={skipPermission}>{need === 'microphone' ? 'Continue without microphone' : 'Continue without clicks'}</Button>}
+            {mac && perms[need] !== 'restricted' && asked !== need ? <Button variant="primary" busy={working} onClick={() => void start(capture, need)}>{appInputNeeded ? 'Allow input access' : need === 'microphone' ? 'Allow microphone' : 'Allow click tracking'}</Button> : <Button variant="primary" busy={working} onClick={() => void start(capture)}>Check again</Button>}
           </>}>
-          <p>{need === 'microphone' ? 'Allow microphone access to include your narration.' : 'Allow Accessibility access to record where you click and which control you use.'}</p>
+          {appInputNeeded ? <p>macOS lists the selected app’s audio input under Microphone. {capture.microphone ? 'Your narration is also enabled.' : 'Your physical microphone stays off.'} Choose Link instead to record a playback page without this permission.</p>
+            : <p>{need === 'microphone' ? 'Allow microphone access to include your narration.' : 'Allow Accessibility access to record where you click and which control you use.'}</p>}
+          {mac && <p class="muted">Look for {appName} in Privacy &amp; Security.</p>}
           {perms[need] === 'restricted' ? <p class="muted">Your device policy restricts this permission.</p>
-            : perms.relaunchNeeded && need === 'accessibility' ? <p class="muted">After enabling Lrny in System Settings, quit and reopen it if the change hasn’t taken effect.</p>
+            : perms.relaunchNeeded && need === 'accessibility' ? <p class="muted">Quit and reopen {appName} if the change hasn’t taken effect.</p>
             : !mac ? <p class="muted">Enable microphone access in Windows Settings, then check again.</p> : null}
         </Dialog>
       ) : null}
@@ -300,7 +332,7 @@ function SourceGroup({ label, icon, list, value, onChange }: { label: string; ic
 }
 
 function Recording() {
-  const { api, recording, navigate, attempt, labels, notify } = useApp();
+  const { api, recording, navigate, attempt, labels } = useApp();
   const [now, setNow] = useState(Date.now());
   const [stopping, setStopping] = useState(false);
   const [marking, setMarking] = useState(false);
@@ -316,7 +348,6 @@ function Recording() {
     const res = await attempt(() => api.stopRecording(), 'Press Stop again. If it still won’t stop, quit the app — the recording is kept and finished at the next launch.');
     setStopping(false);
     if (res) {
-      notify({ kind: 'success', message: 'Recording saved. Processing has started.' });
       navigate({ view: 'recording', id: res.id });
     }
   };
@@ -332,11 +363,17 @@ function Recording() {
     <div class="page">
       <div class="recording-now">
         <div class="rec-live">
-          <span class="rec-dot is-big" aria-hidden="true" /> {link ? 'Recording a link' : 'Recording'}
+          <span class="rec-dot is-big" aria-hidden="true" /> {recording.phase === 'saving' ? 'Checking saved recording…' : recording.phase === 'starting' ? 'Starting capture…' :
+            link ? 'Recording a link' : recording.silent ? 'Recording silently' : 'Recording'}
         </div>
         <div class="rec-timer" role="timer" aria-live="off">
           {duration(secs)}
         </div>
+        {recording.audioSignal && recording.audioSignal !== 'off' && recording.phase !== 'saving' &&
+          <p role="status" class={cx('capture-signal', recording.audioSignal)}>
+            {recording.audioSignal === 'detected' ? 'Sound detected' : recording.audioSignal === 'quiet'
+              ? 'No recent sound. Check playback or your audio input.' : 'Listening for sound…'}
+          </p>}
         <div class="rec-counts">
           {link ? (
             <span>
@@ -351,6 +388,8 @@ function Recording() {
                 'No video on the page: recording what it shows'
               )}
             </span>
+          ) : recording.silent ? (
+            <span><IconSpeaker size={15} /> App audio only · Microphone off</span>
           ) : (
             <span>
               <IconPointer size={15} /> <strong>{recording.clicks}</strong> {recording.clicks === 1 ? 'click' : 'clicks'}
@@ -365,6 +404,7 @@ function Recording() {
             <Button
               size="lg"
               icon={<IconSpeaker size={16} />}
+              disabled={recording.phase === 'saving'}
               title={recording.silent === false ? 'You hear the page. The recording gets its sound either way.' : 'Only the recording hears the page.'}
               onClick={() => void attempt(() => api.linkPlayer(recording.silent === false ? 'silent' : 'listen'), 'Try again in a moment.')}
             >
@@ -372,14 +412,14 @@ function Recording() {
             </Button>
           ) : null}
           {link ? (
-            <Button size="lg" icon={<IconEye size={16} />} onClick={() => void attempt(() => api.linkPlayer('show'), 'Use Show the player in the menu bar.')}>
+            <Button size="lg" disabled={recording.phase === 'saving'} icon={<IconEye size={16} />} onClick={() => void attempt(() => api.linkPlayer('show'), 'Use Show the player in the menu bar.')}>
               Show player
             </Button>
           ) : null}
-          <Button size="lg" icon={<IconFlag size={16} />} busy={marking} onClick={() => void mark()}>
+          <Button size="lg" icon={<IconFlag size={16} />} busy={marking} disabled={recording.phase === 'saving'} onClick={() => void mark()}>
             Add marker
           </Button>
-          <Button size="lg" variant="danger" icon={<IconStop size={14} />} busy={stopping} onClick={() => void stop()}>
+          <Button size="lg" variant="danger" icon={<IconStop size={14} />} busy={stopping || recording.phase === 'saving'} onClick={() => void stop()}>
             Stop recording
           </Button>
         </div>
@@ -388,7 +428,7 @@ function Recording() {
         </p>
         <p class="muted small">
           {link ? `You can close this window and carry on with your work: the recording continues from ${labels.menuBar}. ` : ''}
-          When it stops, processing starts automatically and you’ll see its progress.
+          Lrny checks the saved file before processing. If setup is incomplete, you can process it later.
         </p>
         {recording.warnings.length ? (
           <div class="stack">

@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 // Raw timeline → video clock, the live append-only writer, and finishing recordings after a crash.
+import { legacyAudio, inspectSavedMedia } from '../src/core/media/inspect.ts';
+import { runFfmpeg } from '../src/core/media/ffmpeg.ts';
+import { encodeFixture } from '../scripts/fixture/encoder.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -88,11 +91,16 @@ test('RawTimelineWriter appends in order, flushes within its interval, and flush
 test('finishInterruptedRecordings rebases crashed recordings and marks them recorded', async () => {
   const library = await mkdtemp(join(tmpdir(), 'vl-library-'));
   try {
-    const crashed = await createRecording(library, 'Crashed', { status: 'recording' });
+    const crashed = await createRecording(library, 'Crashed', { status: 'recording', audioLayout: 'stereo-me-them',
+      capture: { systemAudio: true, microphone: false, clicks: true, controls: false, fieldText: false } });
     await updateSession(crashed.dir, (s) => {
       s.media.mediaStartedAt = T0;
     });
-    await writeFile(rec.video(crashed.dir), Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+    await encodeFixture(['-f', 'lavfi', '-i', 'color=size=64x64:duration=3:rate=2', '-f', 'lavfi', '-i', 'sine=duration=3',
+      '-af', 'pan=stereo|c0=0*c0|c1=c0', '-c:v', 'libvpx', '-c:a', 'libopus', rec.video(crashed.dir)]);
+    const damaged = await createRecording(library, 'Damaged', { status: 'recording' });
+    await updateSession(damaged.dir, s => { s.media.mediaStartedAt = T0; });
+    await writeFile(rec.video(damaged.dir), Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
     const lines = [focus(T0 - 50, 'Teamspace'), click(T0 + 1500, 'c1'), marker(T0 + 2000, 'Save')].map((e) => JSON.stringify(e)).join('\n');
     await writeFile(rec.rawTimeline(crashed.dir), lines + '\n{"type":"click","at":17000'); // torn last line
 
@@ -102,10 +110,19 @@ test('finishInterruptedRecordings rebases crashed recordings and marks them reco
     await appendFile(rec.rawTimeline(done.dir), JSON.stringify(click(T0, 'c1')) + '\n');
 
     const finished = await finishInterruptedRecordings(library, { exclude: [live.id] });
-    assert.deepEqual(finished.map((f) => [f.id, f.status, f.events]).sort(), [[crashed.id, 'recorded', 3], [noVideo.id, 'failed', 0]].sort());
+    assert.deepEqual(finished.map((f) => [f.id, f.status, f.events]).sort(), [[crashed.id, 'recorded', 3], [noVideo.id, 'failed', 0], [damaged.id, 'failed', 0]].sort());
 
     const s = await readSession(crashed.dir);
     assert.equal(s.status, 'recorded');
+    assert.equal(s.media.hasAudio, true);
+    assert.equal(s.audioCheck, 'signal');
+    assert.equal((await inspectSavedMedia(rec.video(crashed.dir), s)).sourceSignal, true);
+    const legacy = { ...s, status:'processed' as const, audioCheck:null, media:{...s.media, hasAudio:false} };
+    assert.equal(await legacyAudio(rec.video(crashed.dir),legacy),'signal');
+    assert.equal(legacy.media.hasAudio,false,'read-only check leaves prior approvals and metadata alone');
+    await assert.rejects(runFfmpeg(['-i', rec.video(crashed.dir), '-map','0:a:0','-f','f32le','pipe:1'],
+      {onStdout:() => {throw new Error('Synthetic disk full');}}),/Synthetic disk full/);
+    assert.ok(existsSync(rec.video(damaged.dir)));
     assert.deepEqual(s.warnings, [INTERRUPTED_WARNING]);
     assert.deepEqual((await readTimeline(crashed.dir)).map((e) => [e.type, e.t]), [['focus', 0], ['click', 1.5], ['marker', 2]]);
     assert.equal((await readRawTimeline(crashed.dir)).length, 3, 'the raw file is kept');
@@ -120,8 +137,10 @@ test('finishInterruptedRecordings rebases crashed recordings and marks them reco
     assert.deepEqual(await finishInterruptedRecordings(library, { exclude: [live.id] }), []);
     await updateSession(crashed.dir, (x) => {
       x.status = 'interrupted';
+      x.media.mediaStartedAt = null; // startup write lost, but actual video survived
     });
     await finishInterruptedRecordings(library, { exclude: [live.id] });
+    assert.equal((await readSession(crashed.dir)).status,'recorded');
     assert.deepEqual((await readSession(crashed.dir)).warnings, [INTERRUPTED_WARNING]);
   } finally {
     await rm(library, { recursive: true, force: true });

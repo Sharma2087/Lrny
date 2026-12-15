@@ -75,6 +75,10 @@ export async function prepareMedia(videoPath: string, workDir: string, opts: Pre
         }
       }
       probe = (await probeFull(out, signal)).probe;
+      if (!probe.hasVideo || (src.probe.hasAudio && !probe.hasAudio)) {
+        probe = src.probe;
+        throw new Error('The seekable copy lost a media track.');
+      }
       path = out;
       remuxed = true;
     } catch (err) {

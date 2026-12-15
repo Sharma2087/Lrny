@@ -22,6 +22,7 @@ import { readReviewChanges, refreshPack } from '../core/export/pack.ts';
 import { renderSkillPreview } from '../core/export/skill.ts';
 import { workflowOverview } from '../shared/workflow-preview.ts';
 import { nodeById, validateGraph } from '../core/graph.ts';
+import { legacyAudio } from '../core/media/inspect.ts';
 import { recordingCovers } from '../core/recording-covers.ts';
 import { listInbox } from '../core/inbox.ts';
 import { readInboxWorkflows } from '../core/ready.ts';
@@ -177,6 +178,7 @@ export class LibraryService {
     // A missing or unreadable project must not make the recording itself unavailable.
     const project = session.project ? await readProject(library, session.project).catch(() => null) : null;
     return {
+      legacyAudio: this.processes.isRunning(id) ? undefined : await legacyAudio(rec.video(dir), session),
       projectFacts: project && project.slug === session.project ? recordingFacts(project, id) : null,
       session: this.processes.isRunning(id) ? { ...session, status: 'processing' } : session,
       dir,

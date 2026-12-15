@@ -22,6 +22,9 @@ test('mic and click permissions apply only to the capture options selected at St
   assert.equal(requiredCaptureAccess('darwin', { ...both, microphone: false }, denied), 'accessibility');
   assert.equal(requiredCaptureAccess('darwin', { microphone: false, clicks: false }, denied), null);
   assert.equal(requiredCaptureAccess('darwin', both, ready), null);
+  const silent = {microphone:false,clicks:false};
+  assert.equal(requiredCaptureAccess('darwin', silent, denied, true), 'microphone');
+  assert.equal(requiredCaptureAccess('darwin', silent, ready, true), null);
 });
 
 test('Windows can enumerate sources without the macOS grants and respects an explicitly blocked microphone', () => {

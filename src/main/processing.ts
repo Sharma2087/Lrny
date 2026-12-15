@@ -5,6 +5,9 @@
 // never takes down the UI. JSON-lines progress becomes the ProcessingState the renderer shows. The child is an Electron
 // utility process running the bundled CLI, so the app binary never has to act as plain Node (the runAsNode fuse is off:
 // otherwise any program could run it as Node and inherit its Screen Recording and Microphone access).
+import { WorkQueue } from '../core/work-queue.ts';
+import { assertLocalOnly } from '../core/settings.ts';
+import { recordHealth, jobFor } from './health.ts';
 import { utilityProcess, type UtilityProcess } from 'electron';
 import { readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -26,7 +29,7 @@ import { keyEnv } from './keychain.ts';
  * Starts the CLI with `--keys-from-app`: the stored API keys go as a message, never in its environment, which other
  * programs can read. A key set in Lrny's own variable (when the keychain isn't available) goes the same way.
  */
-async function forkCli(script: string, args: string[], library: string, configs: readonly EngineConfig[]): Promise<UtilityProcess> {
+async function forkCli(script: string, args: string[], library: string, configs: readonly EngineConfig[], beforeLaunch?: () => void): Promise<UtilityProcess> {
   const keys: Record<string, string> = {};
   for (const cfg of configs) {
     if (!isKeyProvider(cfg.provider)) continue;
@@ -36,11 +39,13 @@ async function forkCli(script: string, args: string[], library: string, configs:
     if (process.env[name]) keys[name] = process.env[name];
   }
   Object.assign(keys, await keyEnv(configs));
+  beforeLaunch?.();
   const child = utilityProcess.fork(script, [...args, '--keys-from-app'], {
     env: { ...withoutStoredKeys(process.env), VL_LIBRARY: library },
     stdio: 'pipe',
     serviceName: 'Lrny processing',
   });
+  child.on('error', () => recordHealth({ event:'failure', reason:'fatal', role:'processing' }));
   child.once('spawn', () => child.postMessage(keys));
   return child;
 }
@@ -92,6 +97,11 @@ export interface CliLocation {
 }
 
 export class ProcessManager {
+  private queue = new WorkQueue();
+  private cancelled = new WeakSet<ProcessingState>();
+  private pending = new Map<string, ProcessingState>();
+  currentSettings?: () => Settings;
+  setCapturing(active: boolean) { this.queue.hold(active); }
   private runs = new Map<string, { child: UtilityProcess; state: ProcessingState; cancelled: boolean }>();
   private last = new Map<string, ProcessingState>();
   /** Workflows whose automation brief is being written. */
@@ -109,15 +119,59 @@ export class ProcessManager {
   }
 
   get(id: string): ProcessingState | null {
-    return this.runs.get(id)?.state ?? this.last.get(id) ?? null;
+    return this.runs.get(id)?.state ?? this.pending.get(id) ?? this.last.get(id) ?? null;
   }
 
   isRunning(id: string): boolean {
-    return this.runs.has(id);
+    return this.runs.has(id) || this.pending.has(id);
   }
 
   async start(id: string, dir: string, library: string, settings: Settings): Promise<void> {
-    if (this.runs.has(id)) return;
+    if (this.isRunning(id)) return;
+    const state: ProcessingState = {
+      recordingId: id, running: true, queued: true,
+      stages: STAGES.map((stage) => ({ stage, status: 'pending', done: 0, total: 0, message: null, seconds: null })),
+      warnings: [], error: null,
+      usage: { calls: 0, cachedCalls: 0, inputTokens: 0, outputTokens: 0 },
+      summary: null, workflows: [],
+    };
+    this.pending.set(id, state);
+    this.onState(state);
+    this.queue.enqueue(id, () => {
+      void this.launch(id, dir, library, settings, state).catch(() => {
+        this.finishPending(id, state, this.cancelled.has(state));
+        this.queue.finish(id);
+      });
+    });
+  }
+
+  private remember(id: string, state: ProcessingState) {
+    this.last.delete(id);
+    this.last.set(id, state);
+    if (this.last.size > 100) this.last.delete(this.last.keys().next().value!);
+  }
+
+  private finishPending(id: string, state: ProcessingState, cancelled: boolean) {
+    if (this.pending.get(id) !== state) return;
+    this.pending.delete(id);
+    state.queued = false;
+    state.running = false;
+    state.error = cancelled ? { message:'Processing was cancelled.', fix:'Choose Process when ready.' } :
+      { message:'Processing could not start. The recording is still in the library.', fix:'Check the current engines, library access and free disk space. Then try again.' };
+    this.remember(id,state);
+    this.onState(state);
+    this.onFinished(id,false,[]);
+  }
+
+  private async launch(id: string, dir: string, library: string, settings: Settings, state: ProcessingState) {
+    const check = () => {
+      if (this.cancelled.has(state)) throw new Error('Cancelled');
+      const current = this.currentSettings?.() ?? settings;
+      const route = (s: Settings) => JSON.stringify([s.library, s.engines, s.speechModel, s.speechServer, s.localOnly]);
+      if (route(settings) !== route(current)) throw new Error('Processing settings changed.');
+      assertLocalOnly(current, Object.values(settings.engines));
+    };
+    check();
     const config: RunConfig = {
       recordingDir: dir,
       library,
@@ -131,22 +185,14 @@ export class ProcessManager {
     };
     const runFile = join(rec.work(dir), 'run.json');
     await writeJson(runFile, config);
-    const state: ProcessingState = {
-      recordingId: id,
-      running: true,
-      stages: STAGES.map((stage) => ({ stage, status: 'pending', done: 0, total: 0, message: null, seconds: null })),
-      warnings: [],
-      error: null,
-      usage: { calls: 0, cachedCalls: 0, inputTokens: 0, outputTokens: 0 },
-      summary: null,
-      workflows: [],
-    };
-    const child = await forkCli(this.cli.script, ['process', '--config', runFile, '--json'], library, Object.values(config.engines));
+    if (this.pending.get(id) !== state) throw new Error('Cancelled');
+    const child = await forkCli(this.cli.script, ['process', '--config', runFile, '--json'], library, Object.values(config.engines), check);
+    this.pending.delete(id);
+    state.queued = false;
     const run = { child, state, cancelled: false };
     this.runs.set(id, run);
     this.onState(state);
     let buf = '';
-    let stderr = '';
     child.stdout?.on('data', (d: Buffer) => {
       buf += d.toString();
       const lines = buf.split('\n');
@@ -161,17 +207,16 @@ export class ProcessManager {
         }
       }
     });
-    child.stderr?.on('data', (d: Buffer) => {
-      stderr = (stderr + d.toString()).slice(-4000);
-    });
+    child.stderr?.resume();
     void ended(child).then(async (code) => {
+      recordHealth({event:'worker-exit', job:jobFor(id), exitCode:code, role:'processing'});
       // A finished run ends with its result line; exit 0 alone can also mean the app stopped it.
       const ok = code === 0 && !run.cancelled && state.summary !== null;
       if (!ok && !state.error) {
         const resume = 'Process it again to resume from the last finished stage.';
         state.error = run.cancelled || code === 130
           ? { message: 'Processing was cancelled.', fix: resume }
-          : { message: `Processing stopped unexpectedly (exit ${code}). ${stderr.trim().split('\n').slice(-3).join(' ')}`, fix: resume };
+          : { message: `Processing stopped unexpectedly (exit ${code}). Open Diagnostics for the last recorded stage.`, fix: resume };
       }
       // Stopped before it could record that itself: don't leave the recording marked as processing.
       if (!ok) {
@@ -182,10 +227,10 @@ export class ProcessManager {
       this.runs.delete(id);
       state.running = false;
       for (const s of state.stages) if (s.status === 'running') s.status = 'failed';
-      this.last.set(id, state);
+      this.remember(id, state);
       this.onState(state);
       this.onFinished(id, ok, state.workflows);
-    });
+    }).finally(() => this.queue.finish(id));
   }
 
   /** `visuallearner automate <slug>`: a new brief and dry run. Resolves when written; rejects with the CLI's error and fix. */
@@ -250,6 +295,12 @@ export class ProcessManager {
   }
 
   cancel(id: string): void {
+    const pending = this.pending.get(id);
+    if (pending) {
+      this.cancelled.add(pending);
+      if (this.queue.cancel(id)) this.finishPending(id, pending, true);
+      return;
+    }
     const run = this.runs.get(id);
     if (!run) return;
     run.cancelled = true;
@@ -270,6 +321,8 @@ export class ProcessManager {
   }
 
   cancelAll(): void {
+    this.queue.hold(true);
+    for (const id of this.pending.keys()) this.cancel(id);
     for (const id of this.runs.keys()) this.cancel(id);
     for (const child of this.asking) stop(child, 2000);
   }

@@ -55,7 +55,7 @@ function build(kind: HudState['kind']): void {
     pill.append(Object.assign(document.createElement('span'), { className: 'sep' }));
   }
   pill.append(button('icon marker', 'Add a marker', 'Add a marker at this moment', ICON.marker, null, () => 'marker'));
-  pill.append(button('stop', 'Stop recording', 'Stop recording — processing starts by itself', ICON.stop, 'Stop', () => 'stop'));
+  pill.append(button('stop', 'Stop recording', 'Stop and check the saved recording', ICON.stop, 'Stop', () => 'stop'));
   if (kind === 'link') {
     const progress = document.createElement('div');
     progress.className = 'progress';
@@ -67,8 +67,10 @@ function build(kind: HudState['kind']): void {
 function render(s: HudState): void {
   state = s;
   if (built !== s.kind) build(s.kind);
-  (document.getElementById('elapsed') as HTMLElement).textContent = clock(s.elapsedSec);
-  pill.classList.toggle('paused', Boolean(s.media?.paused));
+  (document.getElementById('elapsed') as HTMLElement).textContent = s.phase === 'saving' ? 'Saving…' : s.phase === 'starting' ? 'Starting…' :
+    s.audioSignal === 'quiet' && Math.floor(s.elapsedSec / 3) % 2 ? 'Quiet' : clock(s.elapsedSec);
+  pill.classList.toggle('paused', Boolean(s.media?.paused) || s.audioSignal === 'quiet');
+  for (const control of pill.querySelectorAll('button')) control.disabled = s.phase === 'saving';
   if (s.kind === 'link') {
     const media = document.getElementById('media') as HTMLElement;
     const m = s.media;
@@ -91,7 +93,8 @@ function render(s: HudState): void {
     b.classList.add('flash');
   }
   markers = s.markers;
-  pill.title = s.warning ?? '';
+  pill.title = s.warning ?? (s.audioSignal === 'quiet' ? 'No recent sound. Check playback or the selected input.' :
+    s.audioSignal === 'detected' ? (s.silent ? 'Sound detected · Recording silently' : 'Sound detected') : '');
 }
 
 window.vlHud.onState(render);

@@ -5,14 +5,15 @@
 // player's page) for a recording started from our UI. For a screen it builds ONE stereo audio track: left =
 // microphone ("me"), right = system audio ("them"); a page's sound is kept as it is. MediaRecorder chunks stream to
 // main, which appends them in order.
-import type { RecorderStart } from '../shared/recorder.ts';
+import { ChunkQueue, type RecorderStart } from '../shared/recorder.ts';
 
 interface RecorderBridge {
   onStart(cb: (opts: RecorderStart) => void): void;
   onStop(cb: () => void): void;
   started(mediaStartedAt: number, mimeType: string): void;
-  chunk(seq: number, data: ArrayBuffer): void;
-  stopped(lastSeq: number): void;
+  chunk(seq: number, data: ArrayBuffer): Promise<boolean>;
+  signal(value: 'detected' | 'quiet'): void;
+  stopped(lastSeq: number, issue: string | null): void;
   warning(message: string): void;
   error(message: string): void;
 }
@@ -30,8 +31,7 @@ let recorder: MediaRecorder | null = null;
 let streams: MediaStream[] = [];
 let audioCtx: AudioContext | null = null;
 let deadTimer: ReturnType<typeof setInterval> | null = null;
-let seq = 0;
-let pending = Promise.resolve();
+const queue = new ChunkQueue();
 
 function pickMime(): string {
   for (const m of ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']) if (MediaRecorder.isTypeSupported(m)) return m;
@@ -60,13 +60,14 @@ const RAW_AUDIO: MediaTrackConstraints = { echoCancellation: false, noiseSuppres
 function watchForDeadAudio(analyser: AnalyserNode): void {
   const buf = new Float32Array(analyser.fftSize);
   let zeroSeconds = 0;
-  let warned = false;
+  let signal = '';
   deadTimer = setInterval(() => {
     analyser.getFloatTimeDomainData(buf);
-    zeroSeconds = buf.every((v) => v === 0) ? zeroSeconds + 1 : 0;
-    if (zeroSeconds >= DEAD_AUDIO_SECONDS && !warned) {
-      warned = true;
-      bridge.warning('System audio has been completely silent for 12 seconds — macOS may have handed over a dead audio track. If others are speaking, stop and start the recording again.');
+    zeroSeconds = buf.some(v => Math.abs(v) > 0.0001) ? 0 : zeroSeconds + 1;
+    const next = !zeroSeconds ? 'detected' : zeroSeconds >= DEAD_AUDIO_SECONDS ? 'quiet' : null;
+    if (next && next !== signal) {
+      signal = next;
+      bridge.signal(next);
     }
   }, 1000);
 }
@@ -92,17 +93,21 @@ async function meThemAudio(opts: RecorderStart, sourceTracks: MediaStreamTrack[]
     try {
       mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false }, video: false });
       streams.push(mic);
-    } catch (e) {
-      bridge.warning(`The microphone could not be opened (${(e as Error).message}). Recording continues without it — allow the microphone in System Settings → Privacy & Security → Microphone.`);
+    } catch {
+      throw new Error('Allow the microphone or switch it off before recording.');
     }
   }
-  const ctx = new AudioContext({ sampleRate: 48000 });
+  const ctx = new AudioContext({ sampleRate: 48000, sinkId: { type:'none' } } as AudioContextOptions);
   audioCtx = ctx;
   const merger = ctx.createChannelMerger(2);
   const dest = ctx.createMediaStreamDestination();
   dest.channelCount = 2;
   merger.connect(dest);
-  if (mic) route(ctx, mic, merger, 0);
+  await ctx.resume();
+  if (mic) {
+    const analyser = route(ctx, mic, merger, 0);
+    if (!sourceTracks.length) watchForDeadAudio(analyser);
+  }
   if (sourceTracks.length) {
     const analyser = route(ctx, new MediaStream(sourceTracks), merger, 1);
     if (opts.watchForDeadAudio) watchForDeadAudio(analyser);
@@ -114,23 +119,27 @@ async function start(opts: RecorderStart): Promise<void> {
   try {
     const display = await navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: { ideal: 10, max: 10 }, width: { max: 1920 }, height: { max: 1080 } },
-      audio: opts.sourceAudio ? RAW_AUDIO : false,
+      audio: opts.sourceAudio && !opts.sourceAudioDevice ? RAW_AUDIO : false,
     });
     streams.push(display);
     let sourceTracks = display.getAudioTracks();
     if (opts.sourceAudio && opts.sourceAudioDevice) {
       try {
-        const app = await openInputByLabel(opts.sourceAudioDevice.label);
-        for (const t of sourceTracks) t.stop();
-        sourceTracks = app;
-      } catch (e) {
-        bridge.warning(`Only ${opts.sourceAudioDevice.app}’s sound could not be opened (${(e as Error).message}), so all system audio is recorded instead — other apps’ sound may get in.`);
+        sourceTracks = await openInputByLabel(opts.sourceAudioDevice.label);
+      } catch {
+        throw new Error('Couldn’t open audio for the selected app. Try Link or reselect the window.');
       }
     }
-    if (opts.sourceAudio && !sourceTracks.length) {
-      bridge.warning(opts.layout === 'source' ? 'The page’s sound could not be captured; only its picture is recorded.' : 'System audio was not available for this source; only the microphone is recorded.');
+    if (opts.sourceAudio && !sourceTracks.length) throw new Error('The selected source did not provide audio.');
+    if (opts.layout === 'source' && sourceTracks.length) {
+      // The monitor must never acquire a speaker output, including while the player is hidden.
+      audioCtx = new AudioContext({ sinkId: { type:'none' } } as AudioContextOptions);
+      await audioCtx.resume();
+      const analyser = audioCtx.createAnalyser();
+      audioCtx.createMediaStreamSource(new MediaStream(sourceTracks)).connect(analyser);
+      watchForDeadAudio(analyser);
     }
-    const audio = opts.layout === 'me-them' ? await meThemAudio(opts, sourceTracks) : sourceTracks;
+    const audio = opts.layout === 'me-them' && (opts.microphone || opts.sourceAudio) ? await meThemAudio(opts, sourceTracks) : sourceTracks;
     const videoTrack = display.getVideoTracks()[0];
     if (!videoTrack) throw new Error('The capture has no video.');
     const combined = new MediaStream([videoTrack, ...audio]);
@@ -139,22 +148,23 @@ async function start(opts: RecorderStart): Promise<void> {
     const rec = new MediaRecorder(combined, { mimeType, videoBitsPerSecond: 2_500_000, audioBitsPerSecond: 128_000, videoKeyFrameIntervalDuration: 2000 } as MediaRecorderOptions);
     recorder = rec;
     rec.addEventListener('start', () => bridge.started(Date.now(), rec.mimeType || mimeType));
-    rec.addEventListener('dataavailable', (ev) => {
-      if (!ev.data.size) return;
-      const n = seq++;
-      pending = pending.then(async () => bridge.chunk(n, await ev.data.arrayBuffer()));
-    });
-    rec.addEventListener('stop', () => {
-      void pending.then(() => {
-        cleanup();
-        bridge.stopped(seq - 1);
+    let issue: 'track' | 'encoder' | null = null;
+    const stop = () => { if (rec.state !== 'inactive') rec.stop(); };
+    for (const stream of streams) for (const track of stream.getAudioTracks()) {
+      if (track.readyState === 'ended') throw new Error('Audio input disconnected.');
+      track.addEventListener('ended', () => {
+        if (rec.state === 'inactive') return;
+        issue = 'track';
+        stop();
       });
+    }
+    rec.addEventListener('dataavailable', ev => queue.enqueue(ev.data, bridge.chunk, stop));
+    rec.addEventListener('stop', () => {
+      cleanup();
+      void queue.pending.then(() => bridge.stopped(queue.next - 1, queue.issue ?? issue));
     });
-    rec.addEventListener('error', (ev) => bridge.error(`Recording failed: ${String((ev as ErrorEvent).message ?? 'unknown error')}`));
-    // The source went away (its window closed): finish what was recorded.
-    videoTrack.addEventListener('ended', () => {
-      if (rec.state !== 'inactive') rec.stop();
-    });
+    rec.addEventListener('error', () => { issue = 'encoder'; stop(); });
+    videoTrack.addEventListener('ended', stop);
     rec.start(1000);
   } catch (e) {
     cleanup();
@@ -174,7 +184,7 @@ function cleanup(): void {
 bridge.onStart((opts) => void start(opts));
 bridge.onStop(() => {
   if (recorder && recorder.state !== 'inactive') recorder.stop();
-  else bridge.stopped(seq - 1);
+  else if (!recorder) bridge.stopped(-1, null);
 });
 
 export {};

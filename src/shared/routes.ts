@@ -7,7 +7,7 @@
 export type LibraryCollection = 'workflows' | 'projects' | 'recordings';
 export type WorkflowTab = 'steps' | 'knowledge' | 'automation' | 'files';
 export type ProjectTab = 'knowledge' | 'ask' | 'questions' | 'automation' | 'agents' | 'recordings';
-export type SettingsSection = 'engines' | 'privacy' | 'recording' | 'agents' | 'library' | 'advanced' | 'policy';
+export type SettingsSection = 'engines' | 'privacy' | 'recording' | 'agents' | 'library' | 'advanced' | 'policy' | 'diagnostics';
 export type NavItem = 'library' | 'record' | 'import' | 'meetings' | 'teleprompter' | 'settings';
 
 export type RecordMode = 'screen' | 'link';
@@ -28,7 +28,7 @@ export type Route =
 
 const TABS: readonly WorkflowTab[] = ['steps', 'knowledge', 'automation', 'files'];
 const PROJECT_TABS: readonly ProjectTab[] = ['knowledge', 'ask', 'questions', 'automation', 'agents', 'recordings'];
-export const SETTINGS_SECTIONS: readonly SettingsSection[] = ['engines', 'privacy', 'recording', 'agents', 'library', 'advanced', 'policy'];
+export const SETTINGS_SECTIONS: readonly SettingsSection[] = ['engines', 'privacy', 'recording', 'agents', 'library', 'advanced', 'policy', 'diagnostics'];
 /** Section names from earlier versions, so old links still land in the right place. */
 const SETTINGS_ALIASES: Record<string, SettingsSection> = { speech: 'recording', capture: 'recording', integrations: 'agents' };
 

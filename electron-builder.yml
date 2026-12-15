@@ -70,8 +70,9 @@ mac:
   entitlementsInherit: build/entitlements.mac.plist
   notarize: false
   extendInfo:
-    NSMicrophoneUsageDescription: Lrny records your microphone while you demonstrate a task, so your narration can explain each step.
-    NSAudioCaptureUsageDescription: Lrny records a meeting's sound (with everyone's consent) — only the recorded window's app when you record a window — so what was said becomes part of the notes and workflow.
+    NSDocumentsFolderUsageDescription: Lrny stores recordings and reviewed workflows in your library. You can choose a different folder in Settings.
+    NSMicrophoneUsageDescription: Lrny needs input access for narration or an isolated app audio device. Record silently keeps your microphone out.
+    NSAudioCaptureUsageDescription: Lrny captures audio from the selected app. All computer audio is included only when you explicitly choose it.
     LSUIElement: false
 win:
   icon: build/icon.ico

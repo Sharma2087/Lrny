@@ -1,12 +1,10 @@
 # Security and privacy
 
-Lrny is local-first. It has **no server, no account, no analytics, no crash reporting and no update
+Lrny is local-first. It has **no server, no account, no analytics, no automatic crash uploads and no update
 checks**. Your recordings, notes, workflows and knowledge are plain files on your computer. Nothing is sent to us. We
 never receive any of it, and there is nothing to receive it with.
 
-The one thing that leaves your computer is what the AI engine *you* choose needs in order to do the work. It goes
-straight to that engine, under your own account, the same as when you use that engine yourself. Lrny adds no
-third party in between.
+Processing requests go to the engines you choose. Opening an external link or downloading a model also uses the network. See the details below.
 
 ## What leaves your computer, and where it goes
 
@@ -44,7 +42,7 @@ its list of models), so an API engine you haven't chosen is never contacted.
   a damaged or tampered file is deleted and fetched again. A download reveals a normal web request (including IP address and model choice), without recording content. Downloaded speech models run locally. The Cohere ONNX conversions use fixed graph and data files, with checksums on compressed and restored weights. No downloaded model code is executed. Missing models never trigger automatic downloads or cloud fallback.
 - **Speaker separation** runs locally using pyannote segmentation and NVIDIA TitaNet Small via sherpa-onnx. The optional model download follows the same validation as transcription. The native engine groups voices within a single audio track, without matching names or saving voice embeddings. Numbered labels and timestamps persist as part of the transcript and can be included in downstream model requests. Imported captions keep their own labels. On macOS, the temporary decoded audio file is unlinked before writing. On Windows it is removed when the channel finishes.
 - **Links you open.** The link player loads only the pages you paste, signed in with whatever account you use there. It refuses Claude and ChatGPT account pages, so those sign-ins are never kept in it.
-- **That's all.** No analytics, crash reports or update checks. On Windows and Linux the spell checker is off,
+- **That's all.** No analytics, automatic crash uploads or update checks. On Windows and Linux the spell checker is off,
   because Chromium would otherwise download its dictionaries from Google (macOS uses its own).
 
 This list is enforced by a test: `test/network-surface.test.ts` fails if any code outside the reviewed files can reach
@@ -91,6 +89,20 @@ Only where you point it, and only what a person approved:
 - **Decision records** (`docs/adr` of a linked folder) and the **knowledge pack** (a file where you choose): only
   when you press the button. Decision records carry a marker; files without it are never touched.
 
+## Local diagnostics
+
+The desktop app keeps a rotating event log under `diagnostics/` in its application data folder. On macOS the existing profile lives at `~/Library/Application Support/VisualLearner`. On Windows it is under `%APPDATA%\\VisualLearner`. Two files hold up to 512 KiB each. Older entries are overwritten by size. The report includes at most the most recent 300 valid events from the past seven days, plus build details.
+
+The log uses fixed categories and numeric fields. It can include timestamps, a build fingerprint, OS and runtime versions, core count, RAM and disk availability, aggregate system CPU use, Lrny process groups, power events, recording scope, saved chunks and audio checks, stage names, worker exit codes and recovery results. A job number connects events within a run. It does not contain names of other apps, file paths, recording IDs, URLs, screenshots, audio samples, transcripts, account details, raw exception text or memory dumps. It is separate from the engine audit log.
+
+**Settings → Diagnostics → Preview report** shows exactly what the app can save. Lrny builds each report locally from validated fields. The save operation requires a matching preview and a new file. Nothing is uploaded.
+
+- **Sanitized** is the default each time you open Diagnostics. It keeps the Lrny and runtime versions, packaging status, event order, job numbers, audio checks, failure categories, stages and recovery results. CPU, free disk, free memory and Lrny process usage appear in ranges. It omits timestamps, OS and processor details, total RAM, core count, the build hash, exact resource readings, recording sizes and durations, chunk counts and write times. This also applies to earlier launches in the report.
+- **Detailed** is optional. Turn on **Include device details and exact times** to include the more precise local events. The fingerprint is a hash of the app’s main code bundle. It can distinguish software builds. Machine names, usernames, device serials, hardware IDs and network addresses are excluded from both options.
+- **Before sharing**, check the entire preview. Even a sanitized report may reveal activity patterns. Follow your workplace policy and use a private channel. A report is separate from any operating system crash dump. Lrny does not sanitize external files or rewrite its local event history when you export. Do not attach raw system reports, logs, recordings or your library.
+
+Resource samples can show when the computer was busy. They cannot identify a competing app or prove the cause of a crash.
+
 ## What stays on your computer
 
 - The library (default `~/Documents/VisualLearner`): recordings, transcripts, notes, workflow packs, project
@@ -123,8 +135,7 @@ Record checks access before showing screen or window thumbnails. With screen acc
   kept, and never from a password field.
 - **Meetings** (system audio, a link or an import) need you to confirm that everyone agreed to be recorded, every
   time.
-- **A window's sound.** On macOS 14.2+, recording a window with system audio records only that window's app, so other
-  apps' sound stays out.
+- **A window’s sound.** On macOS 14.2 and later, isolated audio covers the selected app, potentially including its other tabs. A missing tap stops capture. The app never substitutes system loopback. Whole-computer audio requires explicit selection. Silent app recording disables microphone and click tracking. Link recording captures one page.
 - **The link player** is a sandboxed window on its own browser profile. Pages get no microphone, camera, screen or
   other permission, and downloads and links into other apps are refused.
 

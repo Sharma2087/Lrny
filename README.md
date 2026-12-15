@@ -122,6 +122,10 @@ Start with macOS 14+ or Windows 10+. After installing dependencies, run `npm run
 
 **macOS**
 
+For everyday use, run `npm run dist:mac:local`, move **Lrny.app** from `release/mac-<arch>/` to Applications and launch it from Finder. Keep one copy there. A locally built app is signed ad hoc. Rebuilding it may require renewed permission. Development builds can appear as **Electron** in Privacy & Security.
+
+For development, launch Electron from the project folder.
+
 ```sh
 open -a "$PWD/node_modules/electron/dist/Electron.app" --args "$PWD"
 ```
@@ -133,6 +137,14 @@ npx electron .
 ```
 
 Choose **Settings → Engines** before processing real material. Use **Read screenshots** for a vision model and **Write workflows** for a reasoning model. Test each role separately. For caption-free recordings, choose **Settings → Recording** to download Parakeet v3, Cohere Transcribe 2 Nano or Cohere Transcribe 2. Optional speaker separation estimates voice groups within one recording.
+
+### Record in the background
+
+Choose **Record → Link**, open the playback page and leave **Record silently** on. Confirm consent and start. The player can run hidden. Only that page’s picture and sound go into the recording. Other apps stay audible. On macOS 14.2 or later you can also silence a selected window’s **app**. That can include multiple tabs of the same app. If isolation fails, Lrny stops. **All computer audio** requires an explicit choice.
+
+Look for **Sound detected** during capture. After stopping, Lrny checks the saved video and samples the opening audio. If you need a speech model, you can download it beside the recording controls or save now and process later. Reopen an interrupted recording to check the result before processing. See [recording and recovery](docs/REFERENCE.md#recording-health-and-recovery).
+
+**After a crash**, reopen Lrny and choose **Settings → Diagnostics → Preview report**. Leave **Include device details and exact times** off for the sanitized report. Review it, then choose **Save this report…**. Lrny saves a local JSON file and uploads nothing. Share only the reviewed file through a private channel if permitted. [Report guide](docs/REFERENCE.md#sharing-a-diagnostic-report) · [Privacy details](SECURITY.md#local-diagnostics)
 
 ## Privacy and control
 

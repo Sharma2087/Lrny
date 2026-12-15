@@ -5,18 +5,20 @@
 // player's page) and streams MediaRecorder chunks here (appended in order); input events go to timeline.raw.jsonl with
 // epoch times as they happen (survives a crash); at stop they are rebased onto the video clock. Processing starts
 // automatically when recording stops.
-import { BrowserWindow, desktopCapturer, ipcMain, screen, session as electronSession, webContents, type Streams } from 'electron';
+import { app, BrowserWindow, desktopCapturer, ipcMain, screen, session as electronSession, webContents, type Streams } from 'electron';
 import { createWriteStream, type WriteStream } from 'node:fs';
 import { join } from 'node:path';
 import { createRecording, readSession, updateSession } from '../core/library.ts';
-import { channelLevels } from '../core/media/ffmpeg.ts';
-import { silentChannelWarnings, type ChannelRole } from '../core/media/silence.ts';
+import { finished } from 'node:stream/promises';
+import { inspectSavedMedia } from '../core/media/inspect.ts';
+import { MAX_PENDING_BYTES } from '../shared/recorder.ts';
 import { rec } from '../core/paths.ts';
 import type { DisplayInfo, RawTimelineEvent, Session } from '../core/schemas.ts';
 import { RawTimelineWriter, writeRebasedTimeline } from '../core/timeline.ts';
 import type { PageMedia, RecordingState, StartRecordingOptions } from '../shared/api.ts';
 import type { RecorderStart } from '../shared/recorder.ts';
-import { appAudioFor } from './app-audio.ts';
+import { jobFor, recordHealth } from './health.ts';
+import { appAudioFor, validateAudioScope } from './app-audio.ts';
 
 export interface InputSession {
   stop(): Promise<void>;
@@ -36,6 +38,7 @@ export type StartInput = (opts: InputOptions & { onEvent: (e: RawTimelineEvent) 
 export interface CapturePlan {
   kind: NonNullable<RecordingState['kind']>;
   surface: NonNullable<RecordingState['surface']>;
+  silentApp?: boolean;
   title: string;
   notes: string;
   /** The session.json fields this kind of recording sets (source, display, audio layout, participants, capture…). */
@@ -45,12 +48,8 @@ export interface CapturePlan {
   recorder: RecorderStart;
   /** OS click capture, or null for none. */
   input: InputOptions | null;
-  /** Which audio channels must not come out silent. */
-  audible: { channel: number; role: ChannelRole }[];
   /** Why no video arrived, and what to do. */
   noVideoFix: string;
-  /** Notes known before capture starts (e.g. why all system audio is recorded rather than one app's). */
-  warnings?: string[];
   hooks?: CaptureHooks;
 }
 
@@ -65,7 +64,19 @@ export interface CaptureHooks {
   finished?(): void;
 }
 
-const SILENCE_CHECK_SEC = 600;
+const issues = {
+  backlog: 'The disk fell behind. Lrny stopped before the recording could use too much memory.',
+  write: 'The video could not be written. Check free space and access to your library.',
+  track: 'An audio input disconnected. Check the selected app or microphone.',
+  encoder: 'The video encoder stopped unexpectedly.',
+  timeout: 'The recorder stopped responding. The last few seconds may be missing.',
+  renderer: 'The recorder process closed unexpectedly.',
+  incomplete: 'The last video chunk could not be verified.',
+  navigation: 'The player changed. Check the saved recording and confirm the intended page before starting again.',
+  start: 'Recording could not start.',
+  verify: 'The video could not be verified. The original file is still in the recording folder.',
+} as const;
+export type CaptureIssue = keyof typeof issues;
 
 /** manual = the person stopped it; auto = the plan stopped it (the video ended) or its source went away. */
 export type StopReason = 'manual' | 'auto';
@@ -77,7 +88,12 @@ interface Active {
   window: BrowserWindow;
   file: WriteStream;
   nextSeq: number;
-  pendingChunks: Map<number, Uint8Array>;
+  writing: boolean;
+  lastWrite: number;
+  maxWriteMs: number;
+  signal: RecordingState['audioSignal'];
+  issue: CaptureIssue | null;
+  metadata: Promise<unknown>;
   mediaStartedAt: number | null;
   startedAt: number;
   writer: RawTimelineWriter;
@@ -90,8 +106,6 @@ interface Active {
   stopping: Promise<void> | null;
   stopped: Promise<number>;
   resolveStopped: (lastSeq: number) => void;
-  /** The recorder page never started; its own warning says why (not the usual no-video advice). */
-  failedToStart?: boolean;
 }
 
 export class RecordingController {
@@ -109,7 +123,7 @@ export class RecordingController {
   private recorderPreload: string;
   private onState: (s: RecordingState) => void;
   private onStopped: (id: string, dir: string, reason: StopReason) => void;
-  private onFailed: (id: string) => void;
+  private onFailed: (id: string, issue: CaptureIssue) => void;
 
   constructor(opts: {
     getLibrary: () => string;
@@ -118,7 +132,7 @@ export class RecordingController {
     recorderPreload: string;
     onState: (s: RecordingState) => void;
     onStopped: (id: string, dir: string, reason: StopReason) => void;
-    onFailed: (id: string) => void;
+    onFailed: (id: string, issue: CaptureIssue) => void;
   }) {
     this.getLibrary = opts.getLibrary;
     this.startInput = opts.startInput;
@@ -157,6 +171,9 @@ export class RecordingController {
     const a = this.active;
     return {
       active: Boolean(a),
+      phase: a?.stopping ? 'saving' : a?.mediaStartedAt && a.nextSeq > 0 ? 'recording' : 'starting',
+      audioSignal: a?.signal ?? 'off',
+      chunks: a?.nextSeq ?? 0,
       kind: a?.plan.kind ?? null,
       id: a?.id ?? null,
       startedAt: a?.mediaStartedAt ?? a?.startedAt ?? null,
@@ -166,14 +183,15 @@ export class RecordingController {
       warnings: a?.warnings ?? [],
       media: a?.media ?? null,
       surface: a?.plan.surface ?? null,
-      // The player's switch; whoever owns the player fills it in (see src/main/index.ts).
-      silent: null,
+      // The player supplies the link's live monitoring state in main/index.ts.
+      silent: a?.plan.silentApp ?? null,
     };
   }
 
   /** Records a screen or window. */
   async start(options: StartRecordingOptions): Promise<{ id: string }> {
     if (this.active || this.starting) throw new Error('A recording is already running. Stop it first (Cmd/Ctrl+Shift+R).');
+    validateAudioScope(options);
     if (options.systemAudio && !options.meetingConsent) throw new Error('Confirm that everyone in the meeting agreed to be recorded, then start again.');
     const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 1, height: 1 } });
     const source = sources.find((s) => s.id === options.sourceId);
@@ -182,13 +200,14 @@ export class RecordingController {
     const display: DisplayInfo = { id: String(disp.id), name: source.name, width: disp.bounds.width, height: disp.bounds.height, scaleFactor: disp.scaleFactor, x: disp.bounds.x, y: disp.bounds.y };
     const anyAudio = options.microphone || options.systemAudio;
     // A window with system audio on macOS 14.2+: only that window's app's sound, through a process tap.
-    const appAudio = options.systemAudio ? await appAudioFor(source.id, { silent: options.silentApp === true }) : { audio: null, note: null };
+    const appAudio = options.systemAudio && !options.wholeComputerAudio ? await appAudioFor(source.id, { silent: options.silentApp === true }) : null;
     const screenFix =
       process.platform === 'darwin'
-        ? 'Allow screen recording for Lrny in System Settings → Privacy & Security → Screen Recording, then relaunch.'
+        ? `Check ${app.isPackaged ? 'Lrny' : 'Electron'} under Privacy & Security → Screen & System Audio Recording.`
         : 'Close other screen-capture apps and try again.';
     const plan: CapturePlan = {
       kind: 'screen',
+      silentApp: appAudio ? !!options.silentApp : undefined,
       surface: source.id.startsWith('window:') ? 'window' : 'screen',
       title: options.title.trim() || 'Untitled recording',
       notes: options.notes,
@@ -208,7 +227,7 @@ export class RecordingController {
         const fresh = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 1, height: 1 } });
         const found = fresh.find((s) => s.id === source.id);
         if (!found) throw new Error('The source closed.');
-        return options.systemAudio ? { video: found, audio: 'loopback' } : { video: found };
+        return options.systemAudio && options.wholeComputerAudio ? { video: found, audio: 'loopback' } : { video: found };
       },
       recorder: {
         microphone: options.microphone,
@@ -216,13 +235,11 @@ export class RecordingController {
         layout: 'me-them',
         watchForDeadAudio: true,
         captureFix: screenFix,
-        sourceAudioDevice: appAudio.audio ? { label: appAudio.audio.label, app: appAudio.audio.app } : null,
+        sourceAudioDevice: appAudio ? { label: appAudio.label, app: appAudio.app } : null,
       },
       input: options.clicks ? { clicks: options.clicks, controls: options.controls, fieldText: options.fieldText, display } : null,
-      audible: [...(options.microphone ? [{ channel: 1, role: 'microphone' as const }] : []), ...(options.systemAudio ? [{ channel: 2, role: 'others' as const }] : [])],
       noVideoFix: `No video was recorded. ${screenFix} Then record again.`,
-      warnings: appAudio.note ? [appAudio.note] : [],
-      hooks: appAudio.audio ? { finished: () => appAudio.audio?.close() } : undefined,
+      hooks: appAudio ? { finished: () => appAudio.close() } : undefined,
     };
     let result: { id: string };
     try {
@@ -256,22 +273,29 @@ export class RecordingController {
     });
     let resolveStopped: (n: number) => void = () => {};
     const stopped = new Promise<number>((r) => (resolveStopped = r));
-    const writer = new RawTimelineWriter(rec.rawTimeline(entry.dir));
+    const writer = new RawTimelineWriter(rec.rawTimeline(entry.dir), {
+      onError: () => this.warn(a, 'Some timeline events could not be saved. Check free disk space.'),
+    });
     const a: Active = {
       id: entry.id,
       dir: entry.dir,
       plan,
       window: win,
-      file: createWriteStream(rec.video(entry.dir), { flags: 'a' }),
+      file: createWriteStream(rec.video(entry.dir), { flags: 'a', flush: true }),
       nextSeq: 0,
-      pendingChunks: new Map(),
+      writing: false,
+      maxWriteMs: 0,
+      metadata: Promise.resolve(),
+      signal: plan.recorder.microphone || plan.recorder.sourceAudio ? 'waiting' : 'off',
+      issue: null,
+      lastWrite: Date.now(),
       mediaStartedAt: null,
       startedAt: Date.now(),
       writer,
       input: null,
       clicks: 0,
       markers: 0,
-      warnings: [...(plan.warnings ?? [])],
+      warnings: [],
       media: null,
       ticking: false,
       stopping: null,
@@ -279,9 +303,23 @@ export class RecordingController {
       resolveStopped,
     };
     this.active = a;
+    recordHealth({event:'capture',job:jobFor(a.id),source:plan.surface,microphone:plan.recorder.microphone,
+      scope:plan.kind === 'link' ? 'page' : plan.recorder.sourceAudioDevice ? 'app' : plan.recorder.sourceAudio ? 'computer' :
+        plan.recorder.microphone ? 'mic' : 'none'});
+    a.file.on('error', () => {
+      a.issue = 'write';
+      if (this.active === a && !a.stopping) void this.stop('auto');
+    });
+    win.webContents.on('render-process-gone', () => {
+      if (this.active !== a) return;
+      a.issue ??= 'renderer';
+      a.resolveStopped(-2);
+      void this.stop('auto');
+    });
+    this.onState(this.state());
     if (plan.input) {
       try {
-        a.input = await this.startInput({
+        const input = await this.startInput({
           ...plan.input,
           onEvent: (e) => {
             if (e.type === 'click') a.clicks++;
@@ -289,21 +327,27 @@ export class RecordingController {
           },
           onWarning: (m) => this.warn(a, m),
         });
+        if (a.stopping) await input.stop().catch(() => {});
+        else a.input = input;
       } catch (e) {
         this.warn(a, `Click tracking is off for this recording: ${(e as Error).message}`);
       }
     }
+    if (a.stopping) throw new Error('Recording stopped before capture began.');
     this.pendingGrant = { recorder: win.webContents, streams: plan.streams };
     try {
       await win.loadFile(this.recorderHtml);
+      if (a.stopping) throw new Error('Recording cancelled.');
       win.webContents.send('rec:start', plan.recorder);
     } catch (err) {
       // End it now, kept as failed with the reason, so the next recording isn't refused as "already running".
       this.warn(a, `The recorder didn't start: ${(err as Error).message}`);
-      a.failedToStart = true;
-      await this.finish(a, 'auto');
+      a.issue ??= 'start';
+      a.resolveStopped(-1);
+      await this.stop('auto');
       throw err;
     }
+    if (a.stopping) throw new Error('Recording could not start.');
     this.timer = setInterval(() => void this.tick(a), 1000);
     this.onState(this.state());
     return { id: entry.id };
@@ -311,7 +355,7 @@ export class RecordingController {
 
   addMarker(label: string | null): void {
     const a = this.active;
-    if (!a) return;
+    if (!a || a.stopping) return;
     a.markers++;
     a.writer.append({ type: 'marker', at: Date.now(), label });
     this.onState(this.state());
@@ -320,25 +364,50 @@ export class RecordingController {
   async stop(reason: StopReason = 'manual'): Promise<{ id: string } | null> {
     const a = this.active;
     if (!a) return null;
-    a.stopping ??= (async () => {
-      await a.plan.hooks?.stopping?.().catch(() => {});
-      a.window.webContents.send('rec:stop');
-      const timeout = new Promise<number>((r) => setTimeout(() => r(-2), 10_000));
-      await Promise.race([a.stopped, timeout]);
-      await this.finish(a, reason);
-    })();
+    a.stopping ??= Promise.resolve().then(async () => {
+      this.onState(this.state());
+      try {
+        await Promise.race([a.plan.hooks?.stopping?.().catch(() => {}), new Promise(r => setTimeout(r, 2000))]);
+        if (!a.window.isDestroyed() && !a.window.webContents.isCrashed()) a.window.webContents.send('rec:stop');
+        else a.resolveStopped(-2);
+      } catch { a.resolveStopped(-2); }
+      const last = await Promise.race([a.stopped, new Promise<number>(resolve => setTimeout(() => resolve(-2), 10_000))]);
+      if (last === -2) a.issue ??= 'timeout';
+      else if (last !== a.nextSeq - 1) a.issue ??= 'incomplete';
+      try {
+        await this.finish(a);
+      } catch {
+        a.issue ??= 'write';
+      } finally {
+        this.active = null;
+        this.onState(this.state());
+      }
+      if (a.issue) {
+        recordHealth({event:'failure',job:jobFor(a.id),reason:a.issue,chunks:a.nextSeq});
+        this.onFailed(a.id, a.issue);
+      }
+      else this.onStopped(a.id, a.dir, reason);
+    });
     await a.stopping;
     return { id: a.id };
   }
 
   private async tick(a: Active): Promise<void> {
+    if (!a.stopping && Date.now() - a.lastWrite > (a.mediaStartedAt ? 30_000 : 90_000)) {
+      a.issue ??= 'timeout';
+      void this.stop('auto');
+      return;
+    }
     if (a.ticking || a.stopping || !a.plan.hooks?.tick) return this.onState(this.state());
     a.ticking = true;
     try {
       const r = await a.plan.hooks.tick();
       if (r.media !== undefined) a.media = r.media;
       if (r.warning) this.warn(a, r.warning);
-      if (r.stop && this.active === a) void this.stop('auto');
+      if (r.stop && this.active === a) {
+        if (r.warning && a.plan.kind === 'link') a.issue ??= 'navigation';
+        void this.stop('auto');
+      }
     } catch {
       // The page is between loads; ask again next second.
     } finally {
@@ -347,38 +416,40 @@ export class RecordingController {
     this.onState(this.state());
   }
 
-  private async finish(a: Active, reason: StopReason): Promise<void> {
-    if (this.active !== a) return;
-    this.active = null;
+  private async finish(a: Active): Promise<void> {
     this.pendingGrant = null;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    await a.input?.stop().catch(() => {});
-    await a.writer.close();
-    await new Promise<void>((r) => a.file.end(() => r()));
     if (!a.window.isDestroyed()) a.window.destroy();
-    try {
-      a.plan.hooks?.finished?.();
-    } catch {
-      // closing a tap never blocks finishing the recording
-    }
-    const started = a.mediaStartedAt ?? a.startedAt;
-    await writeRebasedTimeline(a.dir, started, null);
-    // No video arrived (capture was refused or failed at once): keep the folder for its warnings, don't process it.
-    const gotVideo = a.nextSeq > 0;
-    const hasAudio = a.plan.recorder.microphone || a.plan.recorder.sourceAudio;
-    // The first minutes tell a dead channel from a quiet one, and keep stopping quick after a long recording.
-    const levels = gotVideo && hasAudio ? await channelLevels(rec.video(a.dir), { limitSec: SILENCE_CHECK_SEC }).catch(() => null) : null;
-    const silent = levels ? silentChannelWarnings(levels, a.plan.audible) : [];
-    await updateSession(a.dir, (s) => {
-      s.status = gotVideo ? 'recorded' : 'failed';
-      s.media.mediaStartedAt = started;
-      s.media.hasAudio = hasAudio;
-      s.warnings = [...new Set([...s.warnings, ...a.warnings, ...silent, ...(gotVideo || a.failedToStart ? [] : [a.plan.noVideoFix])])];
+    try { a.plan.hooks?.finished?.(); } catch { /* continue finalizing */ }
+    const flushed = finished(a.file, { cleanup: true, signal: AbortSignal.timeout(12_000) }).catch(() => {
+      a.issue ??= 'write';
+      a.file.destroy();
     });
-    this.onState(this.state());
-    if (gotVideo) this.onStopped(a.id, a.dir, reason);
-    else this.onFailed(a.id);
+    a.file.end();
+    await Promise.all([flushed, a.metadata, a.input?.stop().catch(() => {})]);
+    await a.writer.close();
+    const started = a.mediaStartedAt ?? a.startedAt;
+    const verified = a.nextSeq > 0 ? await inspectSavedMedia(rec.video(a.dir), await readSession(a.dir)).catch(() => null) : null;
+    if (!verified) a.issue ??= a.nextSeq ? 'verify' : 'start';
+    if (verified?.check === 'missing') a.issue ??= 'track';
+    if (verified?.check === 'unverified') a.issue ??= 'verify';
+    recordHealth({event:'media',job:jobFor(a.id),track:verified?.hasAudio, audio:verified?.check ?? 'unverified',
+      channels:verified?.channels, micSignal:verified?.micSignal, sourceSignal:verified?.sourceSignal, maxWriteMs:a.maxWriteMs,
+      chunks:a.nextSeq, videoKiB:Math.ceil(a.file.bytesWritten/1024), seconds:Math.max(0, Math.round((a.lastWrite-started)/1000))});
+    await writeRebasedTimeline(a.dir, started, verified?.durationSec ?? null);
+    await updateSession(a.dir, (s) => {
+      s.status = a.issue ? 'failed' : 'recorded';
+      s.media.mediaStartedAt = started;
+      s.media.hasAudio = verified?.hasAudio ?? false;
+      s.media.durationSec = verified?.durationSec ?? (a.mediaStartedAt && verified ? Math.max(0, (a.lastWrite - started) / 1000) : null);
+      s.audioCheck = verified?.check ?? 'unverified';
+      const details: string[] = a.issue === 'start' ? (a.warnings.length ? [] : [a.plan.noVideoFix]) : a.issue ? [issues[a.issue]] : [];
+      if (verified?.sourceSignal === false && verified.micSignal === true) {
+        details.push('Only your microphone had sound in the opening sample. Check the meeting channel before relying on the transcript.');
+      }
+      s.warnings = [...new Set([...s.warnings, ...a.warnings, ...details])];
+    });
   }
 
   private warn(a: Active, message: string): void {
@@ -387,32 +458,51 @@ export class RecordingController {
   }
 
   private wireIpc(): void {
-    const own = (e: Electron.IpcMainEvent) => (this.active && e.sender === this.active.window.webContents ? this.active : null);
+    const own = (e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => (this.active && !this.active.window.isDestroyed() && e.sender === this.active.window.webContents ? this.active : null);
     ipcMain.on('rec:started', (e, p: { mediaStartedAt: number }) => {
       const a = own(e);
-      if (!a) return;
+      if (!a || a.stopping) return;
+      a.lastWrite = Date.now();
       a.mediaStartedAt = p.mediaStartedAt;
-      void updateSession(a.dir, (s) => {
+      a.metadata = updateSession(a.dir, (s) => {
         s.media.mediaStartedAt = p.mediaStartedAt;
-      });
+      }).catch(() => { a.issue = 'write'; void this.stop('auto'); });
       void a.plan.hooks?.started?.().then(
         (w) => w && this.warn(a, w),
-        () => undefined,
+        () => {
+          if (this.active !== a || a.stopping) return;
+          a.issue = 'navigation';
+          void this.stop('auto');
+        },
       );
     });
-    ipcMain.on('rec:chunk', (e, p: { seq: number; data: Uint8Array }) => {
+    ipcMain.on('rec:signal', (e, value) => {
       const a = own(e);
-      if (!a) return;
-      a.pendingChunks.set(p.seq, p.data);
-      while (a.pendingChunks.has(a.nextSeq)) {
-        a.file.write(Buffer.from(a.pendingChunks.get(a.nextSeq) as Uint8Array));
-        a.pendingChunks.delete(a.nextSeq);
-        a.nextSeq++;
-      }
+      if (!a || a.stopping || (value !== 'quiet' && value !== 'detected')) return;
+      a.signal = value;
+      this.onState(this.state());
     });
-    ipcMain.on('rec:stopped', (e, p: { lastSeq: number }) => {
+    ipcMain.handle('rec:chunk', async (e, p: { seq: number; data: Uint8Array }) => {
+      const a = own(e);
+      if (!a || a.writing || a.file.destroyed || a.file.writableEnded || p.seq !== a.nextSeq ||
+          !(p.data instanceof Uint8Array) || !p.data.length || p.data.length > MAX_PENDING_BYTES) return false;
+      a.writing = true;
+      const began = Date.now();
+      try {
+        await new Promise<void>((resolve, reject) => a.file.write(p.data, err => err ? reject(err) : resolve()));
+        a.nextSeq++;
+        a.lastWrite = Date.now();
+        a.maxWriteMs = Math.max(a.maxWriteMs, a.lastWrite - began);
+        return true;
+      } catch {
+        a.issue = 'write';
+        return false;
+      } finally { a.writing = false; }
+    });
+    ipcMain.on('rec:stopped', (e, p: { lastSeq: number; issue: CaptureIssue | null }) => {
       const a = own(e);
       if (!a) return;
+      if (p.issue && Object.hasOwn(issues, p.issue)) a.issue ??= p.issue;
       a.resolveStopped(p.lastSeq);
       // Nobody pressed stop: the source went away (its window closed). Keep what was recorded.
       if (!a.stopping) void this.stop('auto');
@@ -424,6 +514,7 @@ export class RecordingController {
     ipcMain.on('rec:error', (e, p: { message: string }) => {
       const a = own(e);
       if (!a) return;
+      a.issue ??= 'start';
       this.warn(a, p.message);
       a.resolveStopped(-1);
       void this.stop('auto');

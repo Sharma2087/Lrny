@@ -27,6 +27,7 @@ import { createProvider } from '../llm/index.ts';
 import { EngineError, type LLMProvider } from '../llm/types.ts';
 import { renderFrames } from '../media/frames.ts';
 import { selectKeyframes } from '../media/keyframes.ts';
+import { expectsAudio } from '../media/inspect.ts';
 import { prepareMedia } from '../media/prepare.ts';
 import { loadOrScan } from '../media/scan.ts';
 import type { Automation, ClickEvent, EngineConfig, FocusEvent, FrameInfo, FramePerception, Keyframe, NotesResult, ProgressEvent, RunConfig, RunSummary, SegmentResult, StageName, Transcript, VerifyChange, Workflow } from '../schemas.ts';
@@ -51,7 +52,7 @@ const EMPTY_NOTES: NotesResult = { summary: '', topics: [], decisions: [], actio
 /** A workflow's content without its timestamps, so a rewrite of the same workflow keeps the automate cache. */
 const workflowContent = (wf: Workflow) => hashValue({ ...wf, createdAt: null, updatedAt: null, approvedAt: null });
 
-const MEDIA_VERSION = 'media-2';
+const MEDIA_VERSION = 'media-3';
 const KEYFRAME_VERSION = 'keyframes-2';
 const ASSEMBLE_VERSION = 'assemble-5';
 
@@ -131,9 +132,14 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
       for (const w of r.warnings) ctx.warn('prepare', w);
       return { path: r.path, durationSec: r.durationSec, width: r.probe.width, height: r.probe.height, hasAudio: r.probe.hasAudio };
     });
-    if (prep.value.durationSec && session.media.durationSec !== prep.value.durationSec) {
+    const hasAudio = expectsAudio(session) && prep.value.hasAudio;
+    if (session.media.hasAudio !== hasAudio || session.media.durationSec !== prep.value.durationSec || !session.audioCheck) {
       session = await withRecordingWrite(dir, () => updateSession(dir, (s) => {
         s.media.durationSec = prep.value.durationSec;
+        s.media.hasAudio = hasAudio;
+        if (!expectsAudio(s)) s.audioCheck = 'off';
+        else if (!hasAudio) s.audioCheck = 'missing';
+        else if (!s.audioCheck || s.audioCheck === 'missing') s.audioCheck = 'unverified';
         s.media.width ??= prep.value.width;
         s.media.height ??= prep.value.height;
       }));
@@ -157,6 +163,10 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
           onWarning: (w) => ctx.warn('transcribe', w.message, w.fix),
         }),
     );
+    if (tr.value.source === 'asr' && tr.value.segments.length && session.audioCheck !== 'signal') {
+      session = await withRecordingWrite(dir, () => updateSession(dir, s => { s.audioCheck = 'signal'; }));
+      ctx.session = session;
+    }
     const transcript = evidenceTranscript(tr.value);
 
     // 3. keyframes

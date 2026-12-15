@@ -37,7 +37,14 @@ function connectTarget(): TargetApi {
 }
 
 export async function runLiveCheck(opts: { api: Omit<VLApi, 'platform' | 'on' | 'pathForFile'>; jobDir: string; library: string }): Promise<number> {
-  const job = JSON.parse(await readFile(join(opts.jobDir, 'job.json'), 'utf8')) as LiveJob;
+  let job: LiveJob;
+  try {
+    job = JSON.parse(await readFile(join(opts.jobDir, 'job.json'), 'utf8')) as LiveJob;
+    if (typeof job?.scenario !== 'string') throw new Error();
+  } catch {
+    console.error('Live check needs a readable job.json with a scenario. Check the job directory.');
+    return 1;
+  }
   const findings: Finding[] = [];
   const add = (f: Finding) => {
     findings.push(f);
@@ -59,6 +66,11 @@ export async function runLiveCheck(opts: { api: Omit<VLApi, 'platform' | 'on' | 
     add({ name: 'the scenario ran to the end', status: 'fail', detail: (e as Error).message });
   }
   const ok = findings.every((f) => f.status !== 'fail');
-  await writeFile(join(opts.jobDir, 'report.json'), `${JSON.stringify({ ok, job, findings }, null, 2)}\n`);
+  try {
+    await writeFile(join(opts.jobDir, 'report.json'), `${JSON.stringify({ ok, job, findings }, null, 2)}\n`);
+  } catch {
+    console.error('Could not save the live check report. Check the job directory and disk space.');
+    return 1;
+  }
   return ok ? 0 : 1;
 }

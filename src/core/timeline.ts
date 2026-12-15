@@ -7,10 +7,12 @@ import { existsSync, appendFileSync } from 'node:fs';
 import { appendFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { listRecordings, readSession, updateSession } from './library.ts';
+import { inspectSavedMedia } from './media/inspect.ts';
 import { rec } from './paths.ts';
 import { TimelineEvent, type RawTimelineEvent, type TimelineEvent as TimelineEventT } from './schemas.ts';
 import { ensureDir, readJsonl, writeJsonl } from './util/fs.ts';
 
+export const UNREADABLE_WARNING = 'Lrny could not verify the interrupted video. The original file is still in its folder. Try processing it again.';
 export const INTERRUPTED_WARNING = 'This recording was interrupted; Lrny finished it at the next launch.';
 export const NO_VIDEO_WARNING = 'This recording was interrupted before any video was saved.';
 
@@ -202,19 +204,31 @@ async function finishOne(id: string, dir: string): Promise<FinishedRecording> {
   const session = await updateSession(dir, (s) => {
     s.status = 'interrupted';
   });
-  const startedAt = session.media.mediaStartedAt;
-  const video = join(dir, session.media.file || 'recording.webm');
+  const startedAt = session.media.mediaStartedAt ?? Date.parse(session.createdAt);
+  const video = rec.video(dir);
   const hasVideo = existsSync(video) && (await stat(video)).size > 0;
-  if (startedAt === null || !hasVideo) {
+  if (!Number.isFinite(startedAt) || !hasVideo) {
     await updateSession(dir, (s) => {
       s.status = 'failed';
       if (!s.warnings.includes(NO_VIDEO_WARNING)) s.warnings.push(NO_VIDEO_WARNING);
     });
     return { id, dir, status: 'failed', events: 0 };
   }
-  const events = await writeRebasedTimeline(dir, startedAt, session.media.durationSec);
+  const verified = await inspectSavedMedia(video, session).catch(() => null);
+  if (!verified) {
+    await updateSession(dir, (s) => {
+      s.status = 'failed';
+      if (!s.warnings.includes(UNREADABLE_WARNING)) s.warnings.push(UNREADABLE_WARNING);
+    });
+    return { id, dir, status: 'failed', events: 0 };
+  }
+  const events = await writeRebasedTimeline(dir, startedAt, verified.durationSec ?? session.media.durationSec);
   await updateSession(dir, (s) => {
     s.status = 'recorded';
+    s.media.mediaStartedAt ??= startedAt;
+    s.media.hasAudio = verified.hasAudio;
+    s.audioCheck = verified.check;
+    s.media.durationSec ??= verified.durationSec;
     if (!s.warnings.includes(INTERRUPTED_WARNING)) s.warnings.push(INTERRUPTED_WARNING);
   });
   return { id, dir, status: 'recorded', events: events.length };

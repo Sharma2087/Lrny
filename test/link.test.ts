@@ -95,6 +95,8 @@ test('a navigation after Start but before stream acquisition never grants the ne
   page.url = 'https://meet.example/second';
   assert.throws(() => linkCapturePlan(player, options), /changed/);
   await assert.rejects(plan.streams(), /changed/);
+  await assert.rejects(plan.hooks!.started!(), /changed/);
+  assert.equal((await plan.hooks!.tick!()).stop, true, 'navigation also stops a recording already in progress');
   assert.equal(grants, 0);
   await linkCapturePlan(player, { ...options, confirmedUrl: page.url }).streams();
   assert.equal(grants, 1);

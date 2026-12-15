@@ -3,7 +3,8 @@
 
 // macOS privacy permissions for capture. Screen recording can't be requested programmatically: listing capture
 // sources registers the app, then we open the Settings pane and say that a relaunch is needed. Windows has no prompts.
-import { desktopCapturer, shell, systemPreferences } from 'electron';
+import { tapsSupported } from './capture/audio-tap-mac.ts';
+import { app, desktopCapturer, shell, systemPreferences } from 'electron';
 import { accessibilityTrusted } from './capture/control.ts';
 import type { PermissionState, PermissionValue } from '../shared/api.ts';
 
@@ -26,28 +27,35 @@ function media(kind: 'screen' | 'microphone'): PermissionValue {
 
 export function getPermissions(): PermissionState {
   return {
+    isolatedAudio: tapsSupported(),
+    permissionApp: app.isPackaged ? 'Lrny' : 'Electron',
     screen: media('screen'),
     microphone: media('microphone'),
     accessibility: process.platform === 'darwin' ? (accessibilityTrusted() ? 'granted' : 'denied') : 'granted',
-    relaunchNeeded,
+    relaunchNeeded: relaunchNeeded && media('screen') !== 'granted',
   };
 }
 
 export async function fixPermission(kind: 'screen' | 'microphone' | 'accessibility'): Promise<PermissionState> {
   if (process.platform !== 'darwin') return getPermissions();
+  if (getPermissions()[kind] === 'granted') return getPermissions();
   if (kind === 'microphone') {
-    const granted = await systemPreferences.askForMediaAccess('microphone').catch(() => false);
-    if (!granted) await shell.openExternal(PANES.microphone);
+    if (media('microphone') === 'not-determined') await systemPreferences.askForMediaAccess('microphone').catch(() => false);
+    else await shell.openExternal(PANES.microphone);
   } else if (kind === 'screen') {
     // Listing sources registers Lrny in the Screen Recording list.
-    await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => []);
+    if (media('screen') === 'not-determined') {
+      await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => []);
+      relaunchNeeded = true;
+      return getPermissions();
+    }
+    if (media('screen') === 'granted') return getPermissions();
     await shell.openExternal(PANES.screen);
     relaunchNeeded = true;
   } else {
     // Prompts once and adds the app to the Accessibility list.
     systemPreferences.isTrustedAccessibilityClient(true);
     await shell.openExternal(PANES.accessibility);
-    relaunchNeeded = true;
   }
   return getPermissions();
 }

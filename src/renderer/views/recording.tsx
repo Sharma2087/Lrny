@@ -28,6 +28,7 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState<'cancel' | 'process' | 'delete' | null>(null);
   const [editing, setEditing] = useState<RecordingDetails | null>(null);
+  const [speechReady, setSpeechReady] = useState<boolean | null>(null);
   const [meetingReview, setMeetingReview] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -74,11 +75,21 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
   const status = running ? 'processing' : s.status;
   const canProcess = !running && s.status !== 'recording';
   const doneBefore = !!proc?.stages.some((x) => x.status === 'done' || x.status === 'cached');
-  const processLabel = s.status === 'failed' ? 'Try again' : s.status === 'cancelled' || s.status === 'interrupted' || offlineRun ? 'Resume' : s.status === 'processed' ? 'Process again' : 'Process';
+  const requested = s.audioLayout !== 'none' && (!s.capture || s.capture.systemAudio || s.capture.microphone);
+  const audioCheck = detail.legacyAudio ?? s.audioCheck;
+  const recheck = requested && !s.transcript && !s.media.hasAudio && !s.audioCheck && audioCheck !== 'missing';
+  const interrupted = s.warnings.some(w => w.includes('interrupted'));
+  const speechNeeded = requested && !s.transcript && audioCheck !== 'missing';
+  const audioNote = audioCheck === 'missing' ? 'No readable audio track. Use the video for visual steps or import the original with captions.' :
+    audioCheck === 'quiet' ? 'The opening audio was quiet. Later speech may still be transcribed.' :
+    audioCheck === 'unverified' && !s.media.hasAudio ? 'Audio could not be verified. Try processing the original again.' :
+    recheck && audioCheck === 'signal' ? 'Sound found in the saved video. Process again to replace the old empty transcript.' :
+    recheck ? 'Process again to check the saved audio and refresh the transcript.' : null;
+  const processLabel = speechNeeded && speechReady === false ? 'Process now' : recheck ? 'Retry transcription' : s.status === 'failed' ? 'Try again' : s.status === 'cancelled' || s.status === 'interrupted' || offlineRun ? 'Resume' : s.status === 'processed' ? 'Process again' : 'Process';
   const produced = (proc?.workflows.length ? proc.workflows : s.workflows).filter((slug, i, arr) => arr.indexOf(slug) === i);
   const wfSummaries = library?.workflows ?? [];
   const error = proc?.error ?? (s.lastRun?.error ? { message: s.lastRun.error, fix: s.lastRun.fix } : null);
-  const warnings = proc?.warnings.length ? proc.warnings : s.warnings.map((w) => ({ message: w, fix: null }));
+  const warnings = [...(proc?.warnings ?? []), ...s.warnings.filter(w => !(s.status === 'recorded' && w.includes('interrupted')) && !proc?.warnings.some(row => row.message === w)).map(message => ({message,fix:null}))];
   const summary = proc?.summary ?? s.lastRun;
   const usage = proc?.usage ?? (summary ? { calls: summary.calls, cachedCalls: summary.cachedCalls, inputTokens: summary.inputTokens, outputTokens: summary.outputTokens } : null);
 
@@ -142,7 +153,8 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
             <RecordingStatus status={status} p={proc} />
           </div>
           <p class="page-sub">
-            {when(s.createdAt)} · {sourceLabel(s, true)} · {duration(s.media.durationSec)}
+            {when(s.createdAt)} · {sourceLabel(s, true)}{s.media.durationSec ? ' · ' + duration(s.media.durationSec) : ''}
+            {audioCheck === 'signal' && <span class="audio-verified"> · Sound detected</span>}
           </p>
         </div>
         <div class="page-actions recording-actions">
@@ -161,15 +173,21 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
               Cancel
             </Button>
           ) : canProcess ? (
-            <Button variant={s.status === 'processed' ? 'secondary' : 'primary'} icon={<IconRefresh size={15} />} busy={busy === 'process'} onClick={() => void process()}>
+            <Button variant={s.status === 'processed' ? 'secondary' : 'primary'} icon={<IconRefresh size={15} />} disabled={speechNeeded && speechReady === null} busy={busy === 'process'} onClick={() => void process()}>
               {processLabel}
             </Button>
           ) : null}
         </div>
         {offlineRun && <p class="muted small">Details unlock when processing finishes. If the run was interrupted, choose Resume.</p>}
-        {canProcess && <DestinationLine class="recording-destination" />}
+        {canProcess && <DestinationLine class="recording-destination" audio={speechNeeded} onReady={setSpeechReady} />}
       </header>
 
+      {!running && audioNote && <Notice tone="warning" title={audioNote} />}
+      {!running && interrupted && s.status === 'recorded' && <Notice tone="warning" title="Recording recovered">
+        The video is available. Check its ending before processing. The final seconds may be missing.
+      </Notice>}
+      {!running && (error || s.status === 'failed' || offlineRun || recheck || audioCheck === 'missing' || s.status === 'interrupted' || interrupted) &&
+        <p class="small muted">Troubleshooting this recording? <LinkButton onClick={() => navigate({view:'settings',section:'diagnostics'})}>Review diagnostics</LinkButton></p>}
       {s.notes ? (
         <p class="notes">
           <span class="notes-label">What is this about?</span> {s.notes}
@@ -183,9 +201,6 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
           fix={error.fix}
           actions={
             <>
-              <Button variant="primary" size="sm" busy={busy === 'process'} onClick={() => void process()}>
-                Try again
-              </Button>
               {/sign in|engine|settings/i.test(`${error.message} ${error.fix ?? ''}`) ? (
                 <Button size="sm" onClick={() => navigate({ view: 'settings', section: 'engines' })}>
                   Open Engines
@@ -207,32 +222,27 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
 
       <div class="rec-grid">
         <Card
-          title="Processing"
-          actions={proc ? <span class="muted small">{running ? `${Math.round(overallProgress(proc) * 100)}%` : proc.stages.every((x) => x.status !== 'pending' && x.status !== 'failed') ? 'Complete' : ''}</span> : null}
+          title={proc?.queued ? 'Waiting to process' : 'Processing'}
+          actions={proc ? <span class="muted small">{proc.queued ? 'Queued' : running ? `${Math.round(overallProgress(proc) * 100)}%` : proc.stages.every((x) => x.status !== 'pending' && x.status !== 'failed') ? 'Complete' : ''}</span> : null}
         >
           {proc ? (
             <>
-              {running ? <ProgressBar value={overallProgress(proc)} label="Overall progress" /> : null}
+              {proc.queued ? <p role="status">Your recording is saved. Processing starts after active capture and earlier jobs finish.</p> : running ? <ProgressBar value={overallProgress(proc)} label="Overall progress" /> : null}
               <ol class="stages">
                 {STAGES.map((name) => {
                   const st = proc.stages.find((x) => x.stage === name) ?? { stage: name, status: 'pending', done: 0, total: 0, message: null, seconds: null };
                   return <StageRow key={name} st={st as StageProgress} />;
                 })}
               </ol>
-              {running ? <p class="muted small">Processing runs in the background — you can keep working in other views.</p> : null}
+              {running && !proc.queued ? <p class="muted small">Processing runs in the background — you can keep working in other views.</p> : null}
             </>
           ) : (
             <EmptyState
-              title="Not processed yet"
-              actions={
-                canProcess ? (
-                  <Button variant="primary" busy={busy === 'process'} onClick={() => void process()}>
-                    Process now
-                  </Button>
-                ) : null
-              }
+              title={s.status === 'processed' ? 'Processing complete' : s.status === 'failed' ? 'Recording needs attention' : 'Ready to process'}
             >
-              Process this recording to turn each task into a workflow map and a draft agent skill. You review it before sharing.
+              {s.status === 'processed' ? 'Review workflows and project facts from this recording.' :
+                s.status === 'failed' ? s.warnings.at(-1) ?? 'Open diagnostics for the last recorded stage.' :
+                'Process this recording to turn each task into a workflow map and a draft agent skill. You review it before sharing.'}
             </EmptyState>
           )}
         </Card>
@@ -333,11 +343,15 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
               </div>
               <div>
                 <dt>Audio</dt>
-                <dd>{s.audioLayout === 'stereo-me-them' ? 'You and the meeting, separately' : s.source === 'link' ? 'The page’s own sound' : s.audioLayout === 'mixed' ? 'One mixed track' : 'None'}</dd>
+                <dd>{!requested ? 'Audio off' : s.source === 'link' ? 'Page audio' :
+                  s.audioLayout === 'mixed' ? 'One mixed track' : s.capture?.microphone === false ? 'Source audio' :
+                  s.capture?.systemAudio === false ? 'Microphone' : 'Microphone and source, separately'}</dd>
               </div>
               <div>
                 <dt>Transcript</dt>
-                <dd>{s.transcript ? 'Imported' : !s.media.hasAudio ? 'No audio' : detail.speakers.total ? 'Transcribed' : 'None yet'}</dd>
+                <dd>{s.transcript ? 'Imported' : detail.speakers.total ? 'Transcribed' : !requested ? 'Audio off' : recheck && audioCheck === 'signal' ? 'Retry transcription' : recheck ? 'Audio not checked' :
+                  audioCheck === 'missing' ? 'No track found' : audioCheck === 'quiet' ? 'Quiet opening' :
+                  running ? 'Processing' : s.audioCheck === 'signal' ? 'Sound detected · no transcript yet' : 'None yet'}</dd>
               </div>
             </dl>
           </Card>
@@ -351,7 +365,7 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
           </div>
           <div class="stack">
             {warnings.map((w, i) => (
-              <Notice key={i} tone="warning" title={w.message} fix={w.fix ?? 'The recording was still processed; check the affected steps when you review the workflow.'} />
+              <Notice key={i} tone="warning" title={w.message} fix={w.fix ?? 'Review the saved video before relying on its steps.'} />
             ))}
           </div>
         </section>

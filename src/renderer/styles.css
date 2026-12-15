@@ -7362,3 +7362,17 @@ body.is-resizing {
 .test-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
 .test-compare pre { max-height: 210px; overflow: auto; user-select: text; }
 @media (max-width: 730px) { .test-pair { grid-template-columns: minmax(0,1fr); } }
+
+.diagnostic-options { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 10px; }
+.diagnostic-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-block: 16px; }
+.diagnostic-preview { max-height: 42vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.6; border: 1px solid var(--border); padding: 14px; border-radius: var(--radius); }
+.model-readiness { display: block; margin-bottom: 6px; }
+.capture-signal { font-size: 13px; color: var(--text-3); margin: 0; }
+.capture-signal.detected { color: var(--success); }
+.capture-signal.quiet { color: var(--warning); }
+
+.audio-verified { color: var(--success); }
+.model-readiness button.link { display: block; text-align: left; margin: 3px 0; text-decoration: underline; text-underline-offset: 3px; }
+.diagnostic-preview { tab-size: 2; }
+
+.diagnostic-summary { border-top: 1px solid var(--border); padding-block: 10px; font-size: 13px; line-height: 1.7; }
