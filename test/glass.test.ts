@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { windowGlass } from '../src/shared/glass.ts';
+import { DEFAULT_TRANSPARENCY, glassTransparency, windowGlass } from '../src/shared/glass.ts';
 
 function setup(platform: string, release = '', fail?: string) {
   const calls: string[] = [];
@@ -35,11 +35,11 @@ test('macOS glass is opt-in, idempotent, and yields to system accessibility sett
   assert.deepEqual(calls.slice(-2), ['off', '#000000']);
 });
 
-test('only supported Windows builds request Mica and disable it when switching back', () => {
+test('only supported Windows builds request Acrylic and disable it when switching back', () => {
   const { apply, calls } = setup('win32', '10.0.22621');
   assert.equal(apply(true, false), 'native');
   assert.equal(apply(false, false), 'solid');
-  assert.deepEqual(calls, ['mica', '#00000000', 'none', '#000000']);
+  assert.deepEqual(calls, ['acrylic', '#00000000', 'none', '#000000']);
   for (const older of [setup('win32', '10.0.22000'), setup('win32'), setup('linux')]) {
     assert.equal(older.apply(true, false), 'frosted');
     assert.equal(older.apply(true, true), 'reduced');
@@ -53,5 +53,14 @@ test('failed and partially applied native effects restore an opaque backing', ()
     assert.equal(apply(true, false), 'frosted');
     assert.deepEqual(calls.slice(-2), ['off', '#000000']);
     assert.equal(apply(false, false), 'solid');
+  }
+});
+
+test('transparency restores a bounded value including the least transparent setting', () => {
+  assert.equal(glassTransparency('0'), 0);
+  assert.equal(glassTransparency('35'), 35);
+  assert.equal(glassTransparency('999'), 100);
+  for (const stored of [null, '', 'NaN', '-1', '80%', 'url(test)']) {
+    assert.equal(glassTransparency(stored), DEFAULT_TRANSPARENCY);
   }
 });

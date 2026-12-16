@@ -6,6 +6,7 @@
 import { render, type ComponentChild } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { LibrarySnapshot, ProcessingState, RecordingState, VLApi, VLEvents } from '../shared/api.ts';
+import { DEFAULT_TRANSPARENCY, glassTransparency } from '../shared/glass.ts';
 import { inboxTotal } from '../core/inbox.ts';
 import { BrandMark, IconGlass, IconFolder, IconAlert, IconCheckCircle, IconInfo, IconPrompter, IconUsers, IconSearch, IconMonitor, IconLight, IconDark, IconNight, IconChevronDown, IconImport, IconLibrary, IconRecord, IconSettings, IconX } from './components/icons.tsx';
 import { SearchPalette } from './components/search-palette.tsx';
@@ -329,8 +330,19 @@ function readGlass(): boolean {
   try { return localStorage.getItem('vl.glass') === 'on'; } catch { return false; }
 }
 
+function readTransparency(): number {
+  try { return glassTransparency(localStorage.getItem('vl.glassLevel')); } catch { return DEFAULT_TRANSPARENCY; }
+}
+
 function GlassMode({ api }: { api: VLApi }) {
   const [enabled, setEnabled] = useState(readGlass);
+  const [level, setLevel] = useState(readTransparency);
+  const adjust = (value: number) => {
+    // Keep dragging entirely in the renderer, without reconfiguring the native window.
+    document.documentElement.style.setProperty('--glass-level', value + '%');
+    setLevel(value);
+    try { localStorage.setItem('vl.glassLevel', String(value)); } catch { /* Session only. */ }
+  };
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
     const media = matchMedia(reducedGlass);
@@ -362,14 +374,23 @@ function GlassMode({ api }: { api: VLApi }) {
     setEnabled(!enabled);
   };
   return (
-    <button type="button" class="glass-mode" role="switch" aria-label="Glass mode" aria-checked={enabled}
-      aria-describedby={reduced ? 'glass-reduced' : undefined}
-      title={reduced ? 'Glass mode is paused by your system display settings' : 'Glass mode · Use a frosted sidebar with any theme'}
-      onClick={toggle}>
-      <IconGlass size={16} />
-      <span class="glass-caption">Glass mode{reduced && <small id="glass-reduced">Paused by system</small>}</span>
-      <span aria-hidden="true" class={cx('switch', enabled && 'is-on')}><span class="switch-thumb" /></span>
-    </button>
+    <>
+      <button type="button" class="glass-mode" role="switch" aria-label="Glass mode" aria-checked={enabled}
+        aria-describedby={reduced ? 'glass-reduced' : undefined}
+        title={reduced ? 'Glass mode is paused by your system display settings' : 'Glass mode · Show the backdrop through the window'}
+        onClick={toggle}>
+        <IconGlass size={16} />
+        <span class="glass-caption">Glass mode{reduced && <small id="glass-reduced">Paused by system</small>}</span>
+        <span aria-hidden="true" class={cx('switch', enabled && 'is-on')}><span class="switch-thumb" /></span>
+      </button>
+      {enabled && !reduced && (
+        <label class="glass-level" title="Move right to show more of the backdrop">
+          Transparency
+          <input type="range" min="0" max="100" step="1" value={level}
+            aria-label="Glass transparency" onInput={e => adjust(e.currentTarget.valueAsNumber)} />
+        </label>
+      )}
+    </>
   );
 }
 
@@ -545,6 +566,7 @@ function readAppearance(): keyof typeof appearances {
 
 export function mountApp(root: HTMLElement, api: VLApi = window.vl) {
   document.documentElement.dataset.appearance = readAppearance();
+  document.documentElement.style.setProperty('--glass-level', readTransparency() + '%');
   if (readGlass() && !matchMedia(reducedGlass).matches) document.documentElement.dataset.glass = 'frosted';
   render(<App api={api} />, root);
 }

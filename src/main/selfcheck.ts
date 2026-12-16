@@ -168,12 +168,40 @@ export async function runSelfCheck(win: BrowserWindow, opts: Options): Promise<n
       const original = await run("document.querySelector('.appearance select').value");
       const preference = await run("localStorage.getItem('vl.glass')");
       const theme = await run("localStorage.getItem('vl.appearance')");
+      const storedLevel = await run("localStorage.getItem('vl.glassLevel')");
+      const originalLevel = await run("parseFloat(document.documentElement.style.getPropertyValue('--glass-level'))");
+      const setLevel = (value: number) => run(`(() => {
+        const slider = document.querySelector('.glass-level input');
+        slider.value = '${value}';
+        slider.dispatchEvent(new Event('input', { bubbles:true }));
+      })()`);
       const checked = "document.querySelector('.glass-mode[role=switch]').getAttribute('aria-checked') === 'true'";
       const toggle = () => run("document.querySelector('.glass-mode').click()");
       try {
         if (!await run(checked)) await toggle();
         await waitFor("!!document.documentElement.dataset.glass || !!document.querySelector('#glass-reduced')", 'Glass did not respond.');
         const material = await run("document.documentElement.dataset.glass ?? 'reduced'");
+        if (material !== 'reduced') {
+          // Check both painted layers, rather than relying on a successful IPC reply.
+          const opacity = () => run(`(() => {
+            const ctx = document.createElement('canvas').getContext('2d');
+            return ['.app', '.sidebar', '.main'].map(selector => {
+              ctx.clearRect(0, 0, 1, 1);
+              ctx.fillStyle = getComputedStyle(document.querySelector(selector)).backgroundColor;
+              ctx.fillRect(0, 0, 1, 1);
+              return ctx.getImageData(0, 0, 1, 1).data[3];
+            });
+          })()`);
+          await setLevel(0);
+          const [, left, right] = await opacity();
+          await setLevel(100);
+          const [back, sidebar, workspace] = await opacity();
+          if (back || left !== 255 || right !== 255 || sidebar >= workspace || workspace > 205) {
+            throw Error('Transparency did not reveal the backdrop through both surfaces.');
+          }
+          if (await run("localStorage.getItem('vl.glassLevel')") !== '100') throw Error('Glass level was not saved.');
+          await setLevel(originalLevel);
+        }
         for (const name of ['light', 'dark', 'night', 'system']) {
           await chooseTheme(name);
           if (!await run(checked) || await run("localStorage.getItem('vl.glass')") !== 'on') throw Error('Theme lost the glass preference.');
@@ -185,8 +213,9 @@ export async function runSelfCheck(win: BrowserWindow, opts: Options): Promise<n
         return material + ', four themes and solid restored';
       } finally {
         await chooseTheme(original);
+        if (await run("!!document.querySelector('.glass-level input')")) await setLevel(originalLevel);
         if (await run(checked) !== (preference === 'on')) await toggle();
-        for (const [key, value] of [['vl.appearance', theme], ['vl.glass', preference]]) {
+        for (const [key, value] of [['vl.appearance', theme], ['vl.glass', preference], ['vl.glassLevel', storedLevel]]) {
           await run(value === null ? 'localStorage.removeItem(' + JSON.stringify(key) + ')' :
             'localStorage.setItem(' + JSON.stringify(key) + ',' + JSON.stringify(value) + ')');
         }

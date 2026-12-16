@@ -128,13 +128,13 @@ Use the **Appearance** menu at the bottom of the sidebar to choose **Dark** (the
 
 ### Glass mode
 
-At the bottom of the sidebar, turn on **Glass mode** below the theme menu. It works with all four themes. Switching between Light and Dark keeps Glass on. Turn it off to return to solid surfaces. Both preferences stay on this device.
+At the bottom of the sidebar, turn on **Glass mode** below the theme menu. It works with all four themes. Move **Transparency** to the right to show more of the backdrop, or left for a stronger tint. The sidebar lets through more light than the reading area. Text, controls and workflow diagrams stay sharp. Lrny remembers the setting on this device. Turn Glass off to restore the solid theme.
 
-On macOS the sidebar picks up the colors behind the window. Supported Windows 11 builds use the wallpaper tint from Mica. The browser preview and older systems use a fixed tint. Lrny uses the system compositor for this effect and needs no screen recording permission. The recording controls and teleprompter keep their own backgrounds.
+To see the effect, move the window over a colorful background. On macOS, Lrny uses the system’s blurred window material. Windows 11 version 22H2 and later use Acrylic. The browser preview and unsupported systems use a sample backdrop. A solid wallpaper, a full-screen window, or a theme that differs from the system can make the effect subtler. Lrny uses the system compositor for this effect and needs no screen recording permission. The recording controls and teleprompter keep their own backgrounds.
 
 If the switch says **Paused by system**, your display settings request less transparency or higher contrast. Lrny keeps your choice and restores Glass when the system allows it.
 
-Compare the [Light](examples/library-glass-light.png) and [Dark](examples/library-glass-dark.png) previews with the same sample workflows.
+Compare the browser’s [Light](examples/library-glass-light.png) and [Dark](examples/library-glass-dark.png) previews with the same sample workflows.
 
 ### Offline guide
 

@@ -7393,6 +7393,30 @@ body.is-resizing {
 }
 .glass-caption { white-space: nowrap; }
 .glass-caption small { display: block; font-size: 11px; }
+.glass-level {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 3px;
+  color: var(--text-2);
+  font-size: 12px;
+  -webkit-app-region: no-drag;
+}
+.glass-level input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--glass-key);
+  cursor: pointer;
+}
+@media (max-width: 1000px) {
+  .glass-level { padding-inline: 8px; gap: 6px; }
+}
+@media (max-width: 760px) {
+  .glass-level { padding-inline: 2px; font-size: 0; gap: 0; }
+}
 .glass-mode:hover { color: var(--text); background: var(--surface-3); }
 .glass-mode .switch { margin-left: auto; width: 32px; height: 19px; background: light-dark(#737373, #656565); }
 .glass-mode .switch-thumb { width: 15px; height: 15px; }
@@ -7413,9 +7437,12 @@ body.is-resizing {
   .glass-mode[aria-checked="true"] { background: var(--accent-soft); color: var(--text); }
 }
 
-/* Glass: a single OS-composited backdrop. The reading surface remains near-opaque.
-   The browser and older systems keep a solid backing under the same navigation. */
+/* The sidebar and workspace tint the same backdrop independently. A second wash
+   over a tinted parent used to make the reading area almost completely opaque. */
 :root[data-glass] {
+  --sidebar-visibility: calc(var(--glass-level) * .94);
+  --workspace-visibility: calc(var(--glass-level) * .48);
+  --surface-visibility: calc(var(--glass-level) * .21);
   --sidebar-w: clamp(216px, 18vw, 252px);
   --glass-base: light-dark(#fafbfd, #101114);
   --glass-rim: light-dark(rgb(21 33 52 / 14%), rgb(255 255 255 / 16%));
@@ -7423,40 +7450,63 @@ body.is-resizing {
   --glass-hover: light-dark(rgb(22 31 49 / 6%), rgb(255 255 255 / 8%));
   --glass-key: light-dark(#263b10, #d1f578);
   --glass-ink: light-dark(#fff, #142008);
-  --text-3: light-dark(#606168, #a7a7ab);
+  --text-3: light-dark(#505158, #bbbbbf);
 }
 :root[data-glass][data-appearance="night"] {
   --glass-base: #201e1a;
   --glass-key: #dcdfa0;
-  --text-3: #afaea7;
+  --text-3: #c0bfb8;
 }
+/* Native materials follow the OS appearance. If the app overrides it, hold
+   enough tint behind the labels to keep them readable against the opposite scheme. */
+@media (prefers-color-scheme: dark) {
+  :root[data-glass="native"][data-appearance="light"] {
+    --sidebar-visibility: calc(var(--glass-level) * .39);
+    --workspace-visibility: calc(var(--glass-level) * .24);
+  }
+}
+@media (prefers-color-scheme: light) {
+  :root[data-glass="native"]:is([data-appearance="dark"],[data-appearance="night"]) {
+    --sidebar-visibility: calc(var(--glass-level) * .39);
+    --workspace-visibility: calc(var(--glass-level) * .24);
+  }
+}
+/* A local sample backdrop for the web preview and systems without native effects.
+   The desktop app never draws this over the OS-provided window material. */
 :root[data-glass="frosted"] body {
-  background: linear-gradient(145deg, light-dark(#8da3b8, #879db4), light-dark(#ebe6db, #534c47) 41%, var(--bg));
+  background: linear-gradient(151deg,
+    light-dark(#a6cbd0, #294d50), light-dark(#eed4b8, #796047) 12%,
+    light-dark(#f2dfcd, #54423d) 16%, light-dark(#ced6e5, #343643) 21%,
+    light-dark(#b0c4d4, #182636) 28%, light-dark(#a2c8c7, #31585a) 34%,
+    light-dark(#dfebe3, #283f41) 40%, light-dark(#dfd6cc, #372f31) 48%,
+    light-dark(#e8cdb9, #624939) 58%, light-dark(#b7c9dc, #253448) 76%);
 }
 :root[data-glass="native"] body { background: transparent; }
 :root[data-glass] .app {
-  /* A narrow reflection above the controls lets more of the native tint through at the top. */
-  background: linear-gradient(164deg, color-mix(in srgb, var(--glass-base) 56%, transparent),
-    color-mix(in srgb, var(--glass-base) 73%, transparent) 145px);
+  /* Carry the sidebar tint into the two rounded cutouts without tinting the main pane twice. */
+  --rail-tint: color-mix(in srgb, transparent var(--sidebar-visibility), var(--glass-base));
+  background:
+    radial-gradient(circle 18px at right bottom, transparent 97%, var(--rail-tint)) var(--sidebar-w) top / 18px 18px no-repeat,
+    radial-gradient(circle 18px at right top, transparent 97%, var(--rail-tint)) var(--sidebar-w) bottom / 18px 18px no-repeat;
 }
 :root[data-glass] .main {
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  background: color-mix(in srgb, transparent var(--workspace-visibility), var(--bg));
   border-radius: 18px 0 0 18px;
   box-shadow: 0 0 0 1px var(--glass-rim), -3px 0 18px rgb(0 0 0 / 5%);
 }
 :root[data-glass] .sidebar {
   --text: light-dark(#16181c, #fff);
-  --text-2: light-dark(#343940, #f1f1f3);
-  --text-3: light-dark(#42474e, #dedee1);
+  --text-2: light-dark(#23262b, #f8f8fa);
+  --text-3: light-dark(#303337, #eeeeef);
   color: var(--text);
   padding-inline: 14px;
   border: 0;
-  background: transparent;
+  background: var(--rail-tint);
 }
 :root[data-glass][data-appearance="night"] .sidebar {
   --text: #faf8ed;
-  --text-2: #edeadd;
-  --text-3: #dedbcc;
+  --text-2: #f6f3e6;
+  --text-3: #eeebde;
 }
 :root[data-glass] .sidebar-brand {
   font-size: 21px;
@@ -7580,7 +7630,9 @@ body.is-resizing {
 }
 :root[data-glass] .library-page .create-skill:hover { background: color-mix(in srgb, var(--glass-key) 89%, var(--glass-ink)); }
 :root[data-glass] .library-page :is(.wf-card,.inbox-list) { border-radius: 15px; }
-:root[data-glass] .inbox-list { background: color-mix(in srgb, var(--surface) 68%, transparent); }
+:root[data-glass] :is(.inbox-list,.wf-card,.card) {
+  background-color: color-mix(in srgb, transparent var(--surface-visibility), var(--surface));
+}
 :root[data-glass] .inbox-row { min-height: 46px; }
 :root[data-glass] .inbox-row strong { letter-spacing: -.01em; font-size: 13.5px; }
 

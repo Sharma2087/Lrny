@@ -112,7 +112,7 @@ Open [the local preview](http://127.0.0.1:5180/). Try **Triage a failed build â†
 
 Compare **Cause unclear** with **OOMKilled** using **Try another branch**. A read-only diagnosis needs no permission to change a job or send a reply. See the [workflow quality checks](docs/WORKFLOW_QUALITY.md) for release and refund examples.
 
-In the Library, compare the branching map for **Triage a failed build** with the straight path for **Restart a stuck deploy**. Switch to **Compact list** to scan titles or filter by app. Choose **Dark** for true black, **Night** for warm charcoal, **Light** or **System** at the bottom of the sidebar. Turn on **Glass mode** just below the theme menu for a frosted sidebar. The browser preview uses a fixed tint. [See how Glass works on desktop](docs/REFERENCE.md#glass-mode).
+In the Library, compare the branching map for **Triage a failed build** with the straight path for **Restart a stuck deploy**. Switch to **Compact list** to scan titles or filter by app. Choose **Dark** for true black, **Night** for warm charcoal, **Light** or **System** at the bottom of the sidebar. Turn on **Glass mode** below the theme menu and move **Transparency** right to reveal more of the background. The browser preview uses a sample backdrop. [See how Glass works on desktop](docs/REFERENCE.md#glass-mode).
 
 ![Lrny Library in Dark mode. The two workflow maps show where the build investigation branches and where the deployment restart follows a straight path.](docs/guide/images/library.png)
 

@@ -664,6 +664,8 @@ function createMainWindow(hash?: string): BrowserWindow {
     title: 'Lrny',
     show: false,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    // Keep the native material visible when the user moves focus to another app.
+    ...(process.platform === 'darwin' ? { visualEffectState: 'active' as const } : {}),
     backgroundColor: '#000000',
     webPreferences: {
       preload: join(DIST, 'preload.cjs'),
