@@ -4,12 +4,13 @@
 // Electron main process: windows, IPC (the window.vl bridge), tray and global shortcuts, live recording (a screen or
 // window, or a link in the player), processing via the CLI, background work, the vl-file:// protocol, and headless
 // modes: --cli (terminal commands), --mcp-stdio (MCP server), --self-check and, in development builds, --live-check.
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, session, shell, Tray, desktopCapturer } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, session, shell, Tray, desktopCapturer } from 'electron';
 
 import { startHealth, recordHealth, jobFor, trackCapture, trackProcessing, previewDiagnostics, saveDiagnostics } from './health.ts';
 import { mkdir } from 'node:fs/promises';
-import { userInfo } from 'node:os';
+import { release, userInfo } from 'node:os';
 import { join } from 'node:path';
+import { windowGlass } from '../shared/glass.ts';
 import { speechReadiness } from '../shared/speech.ts';
 import { listSpeechModels } from '../core/asr/models.ts';
 import { ensureModel } from '../core/asr/download.ts';
@@ -105,6 +106,7 @@ if (mode.kind === 'cli') {
 
 let settings: Settings;
 let mainWindow: BrowserWindow | null = null;
+let applyGlass: ReturnType<typeof windowGlass> | undefined;
 let tray: Tray | null = null;
 let trayInbox: InboxItem[] | null = null;
 const downloads = new Map<string, { info: SpeechModelInfo; controller: AbortController }>();
@@ -503,6 +505,9 @@ async function main(): Promise<void> {
     processRecording: async (id) => startRecordingProcess(id, recordingDir(getLibrary(), id), getLibrary()),
     cancelProcessing: async (id) => processes.cancel(id),
     getProcessing: async (id) => processes.get(id),
+    async setWindowGlass(enabled) {
+      return applyGlass?.(enabled === true, nativeTheme.prefersReducedTransparency || nativeTheme.shouldUseHighContrastColors) ?? 'solid';
+    },
     previewDiagnostics,
     saveDiagnostics,
     getSettings: async () => settings,
@@ -603,6 +608,10 @@ async function main(): Promise<void> {
       broadcast,
       processingChild: () => processes.selfTest(getLibrary()),
       pill: (state) => hud.selfTest(state),
+    }).catch((error: unknown) => {
+      // A failed preflight (e.g. an unreadable meeting) must not strand a hidden app.
+      console.error('Self-check stopped.', error instanceof Error ? error.message : 'Could not complete the checks.');
+      return 1;
     });
     app.exit(code);
     return;
@@ -663,6 +672,13 @@ function createMainWindow(hash?: string): BrowserWindow {
       nodeIntegration: false,
       ...(HEADLESS ? { offscreen: true } : {}),
     },
+  });
+  applyGlass = windowGlass(win, process.platform, release());
+  const refreshAppearance = () => broadcast('system-appearance', null);
+  nativeTheme.on('updated', refreshAppearance);
+  win.once('closed', () => {
+    nativeTheme.off('updated', refreshAppearance);
+    if (win === mainWindow) applyGlass = undefined;
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) void shell.openExternal(url);

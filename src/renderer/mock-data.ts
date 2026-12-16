@@ -18,6 +18,9 @@ import { buildboard, desktop, frame, teamspace, terminal, thumbnail, zoom, TAB_X
 import { workspaceStarters, workspaceStarterPrompt } from '../shared/project-scope.ts';
 import type { ProjectDetail } from '../shared/api.ts';
 
+// The browser preview has no window compositor. Exercise the same opaque fallback as older PCs.
+export const previewGlass = (enabled: boolean) => enabled ? 'frosted' : 'solid';
+
 export function previewStarter(detail: ProjectDetail, folder: string, path: string, syncedAt: string) {
   const link = detail.agentFolders.find(l => l.path === folder && l.syncedAt === syncedAt);
   const choice = link && workspaceStarters(link, detail.project.slug, detail.workflows).flatMap(r => r.choices).find(c => (c.workflow ?? c.knowledge) === path);

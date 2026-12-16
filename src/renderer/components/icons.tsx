@@ -34,6 +34,16 @@ function svg(children: ComponentChildren, { size = 16, class: cls, title }: Icon
 
 export const IconTiles = (p: IconProps) => svg(<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" />, p);
 export const IconRows = (p: IconProps) => svg(<path d="M3 5h18M3 12h18M3 19h18" />, p);
+// Two offset panes and a clipped reflection, drawn on the same grid as the navigation icons.
+export const IconGlass = (p: IconProps) =>
+  svg(
+    <>
+      <rect x="3" y="7" width="14" height="14" rx="3" />
+      <path d="M7 7V6a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-1M7 14l3-3" />
+    </>,
+    p,
+  );
+
 export const IconLibrary = (p: IconProps) =>
   svg(
     <>

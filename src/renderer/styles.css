@@ -7376,3 +7376,242 @@ body.is-resizing {
 .diagnostic-preview { tab-size: 2; }
 
 .diagnostic-summary { border-top: 1px solid var(--border); padding-block: 10px; font-size: 13px; line-height: 1.7; }
+
+/* Appearance is independent of the colour scheme. Keep a single keyboard target for the whole row. */
+.glass-mode {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+.glass-caption { white-space: nowrap; }
+.glass-caption small { display: block; font-size: 11px; }
+.glass-mode:hover { color: var(--text); background: var(--surface-3); }
+.glass-mode .switch { margin-left: auto; width: 32px; height: 19px; background: light-dark(#737373, #656565); }
+.glass-mode .switch-thumb { width: 15px; height: 15px; }
+.glass-mode .switch.is-on { background: var(--accent); }
+.glass-mode .switch.is-on .switch-thumb { transform: translateX(13px); }
+@media (max-height: 730px) {
+  .sidebar-brand { padding-bottom: 14px; }
+  .sidebar-foot { gap: 1px; }
+  .side-projects { margin-top: 10px; }
+  .search-trigger { margin-bottom: 12px; }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .glass-mode { padding-right: 4px; gap: 6px; }
+}
+@media (max-width: 760px) {
+  .glass-mode { justify-content: center; }
+  .glass-mode .glass-caption, .glass-mode .switch { display: none; }
+  .glass-mode[aria-checked="true"] { background: var(--accent-soft); color: var(--text); }
+}
+
+/* Glass: a single OS-composited backdrop. The reading surface remains near-opaque.
+   The browser and older systems keep a solid backing under the same navigation. */
+:root[data-glass] {
+  --sidebar-w: clamp(216px, 18vw, 252px);
+  --glass-base: light-dark(#fafbfd, #101114);
+  --glass-rim: light-dark(rgb(21 33 52 / 14%), rgb(255 255 255 / 16%));
+  --glass-sheen: light-dark(rgb(255 255 255 / 90%), rgb(255 255 255 / 23%));
+  --glass-hover: light-dark(rgb(22 31 49 / 6%), rgb(255 255 255 / 8%));
+  --glass-key: light-dark(#263b10, #d1f578);
+  --glass-ink: light-dark(#fff, #142008);
+  --text-3: light-dark(#606168, #a7a7ab);
+}
+:root[data-glass][data-appearance="night"] {
+  --glass-base: #201e1a;
+  --glass-key: #dcdfa0;
+  --text-3: #afaea7;
+}
+:root[data-glass="frosted"] body {
+  background: linear-gradient(145deg, light-dark(#8da3b8, #879db4), light-dark(#ebe6db, #534c47) 41%, var(--bg));
+}
+:root[data-glass="native"] body { background: transparent; }
+:root[data-glass] .app {
+  /* A narrow reflection above the controls lets more of the native tint through at the top. */
+  background: linear-gradient(164deg, color-mix(in srgb, var(--glass-base) 56%, transparent),
+    color-mix(in srgb, var(--glass-base) 73%, transparent) 145px);
+}
+:root[data-glass] .main {
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  border-radius: 18px 0 0 18px;
+  box-shadow: 0 0 0 1px var(--glass-rim), -3px 0 18px rgb(0 0 0 / 5%);
+}
+:root[data-glass] .sidebar {
+  --text: light-dark(#16181c, #fff);
+  --text-2: light-dark(#343940, #f1f1f3);
+  --text-3: light-dark(#42474e, #dedee1);
+  color: var(--text);
+  padding-inline: 14px;
+  border: 0;
+  background: transparent;
+}
+:root[data-glass][data-appearance="night"] .sidebar {
+  --text: #faf8ed;
+  --text-2: #edeadd;
+  --text-3: #dedbcc;
+}
+:root[data-glass] .sidebar-brand {
+  font-size: 21px;
+  letter-spacing: -.045em;
+  font-weight: 660;
+  padding-inline: 12px;
+}
+:root[data-glass] .search-trigger {
+  border-radius: 18px;
+  min-height: 36px;
+  padding: 6px 11px;
+  gap: 10px;
+  color: var(--text-2);
+  background: light-dark(rgb(255 255 255 / 45%), rgb(0 0 0 / 15%));
+  border-color: var(--glass-rim);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%);
+  font-size: 13.5px;
+}
+:root[data-glass] .search-trigger kbd {
+  font: 550 11.5px/1.5 var(--font);
+  background: var(--glass-hover);
+  color: var(--text-2);
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 6px;
+}
+:root[data-glass] .search-trigger:hover { border-color: var(--text-3); }
+:root[data-glass] .nav-item,
+:root[data-glass] .sidebar-guide,
+:root[data-glass] .glass-mode,
+:root[data-glass] .appearance select {
+  min-height: 36px;
+  padding-inline: 12px;
+  border-radius: 18px;
+  font-size: 13.5px;
+  letter-spacing: -.01em;
+  font-weight: 490;
+  gap: 11px;
+  transition: background-color 160ms, box-shadow 160ms;
+}
+:root[data-glass] .nav .nav-item { font-size: 14.5px; min-height: 39px; }
+:root[data-glass] .nav-item > svg { width: 18px; height: 18px; }
+:root[data-glass] .sidebar svg.icon { stroke-width: 1.7; }
+:root[data-glass] .sidebar :is(.nav-item,.sidebar-guide,.glass-mode,.appearance select):hover { background: var(--glass-hover); }
+:root[data-glass] .sidebar .nav-item[aria-current="page"] {
+  color: var(--text);
+  font-weight: 615;
+  background: light-dark(rgb(255 255 255 / 65%), rgb(255 255 255 / 12%));
+  box-shadow: inset 0 0 0 1px var(--glass-rim), inset 0 1px 0 var(--glass-sheen), 0 2px 4px rgb(0 0 0 / 5%);
+}
+:root[data-glass] .nav-count {
+  background: light-dark(rgb(0 0 0 / 7%), rgb(0 0 0 / 22%));
+  border-radius: 10px;
+  color: var(--text);
+  padding-inline: 7px;
+  box-shadow: 0 0 0 1px var(--glass-rim);
+}
+:root[data-glass] .project-index {
+  padding-inline: 12px;
+  font-weight: 620;
+  letter-spacing: .085em;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+:root[data-glass] .project-index span { text-transform: none; font: 500 12px var(--font); letter-spacing: 0; }
+:root[data-glass] .side-projects .icon { color: light-dark(#29518b, #b9d7ff); fill: color-mix(in srgb, currentColor 13%, transparent); }
+:root[data-glass] .sidebar-foot { gap: 2px; padding-top: 10px; }
+:root[data-glass] .side-status { border-radius: 12px; margin-bottom: 6px; }
+:root[data-glass] .side-status-name {
+  display: -webkit-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+:root[data-glass] .side-status-time { flex: none; }
+:root[data-glass] .side-status:not(.is-recording) {
+  background: light-dark(rgb(255 255 255 / 45%), rgb(0 0 0 / 12%));
+  border-color: var(--glass-rim);
+}
+:root[data-glass] .side-status:not(.is-recording):hover { border-color: var(--text-3); }
+:root[data-glass] .appearance { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--glass-rim); }
+:root[data-glass] .appearance select { padding-inline: 39px 27px; }
+:root[data-glass] .appearance > svg:first-child { left: 13px; }
+:root[data-glass] .appearance > svg:last-child { right: 14px; }
+:root[data-glass] .glass-mode { gap: 11px; }
+:root[data-glass] .glass-mode .switch.is-on { background: var(--glass-key); }
+:root[data-glass] .glass-mode .switch.is-on .switch-thumb { background: var(--glass-ink); }
+:root[data-glass] .sidebar :focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+
+/* Keep reading, editing and confirmation surfaces steady. Blur only the transient search palette. */
+:root[data-glass] .wf-head { background: transparent; }
+:root[data-glass] .graph-zoom {
+  border-radius: 16px;
+  background: var(--accent-softer);
+  box-shadow: inset 0 0 0 1px var(--glass-rim);
+}
+:root[data-glass] :is(.graph-zoom, .map-bar) .btn { border-radius: 14px; }
+:root[data-glass] .dialog {
+  border-radius: 16px;
+  box-shadow: inset 0 1px var(--glass-sheen), var(--shadow-lg);
+}
+:root[data-glass] .palette {
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: blur(24px);
+  box-shadow: inset 0 1px var(--glass-sheen), var(--shadow-lg);
+}
+:root[data-glass] .page-head h1 { font-size: 29px; font-weight: 650; letter-spacing: -.04em; }
+:root[data-glass] :is(.page-actions,.wf-skill-actions) .btn { border-radius: 17px; }
+:root[data-glass] :is(.page-actions,.wf-skill-actions) .btn-secondary {
+  background: var(--glass-hover);
+  border-color: var(--glass-rim);
+  box-shadow: inset 0 1px rgb(255 255 255 / 7%);
+}
+:root[data-glass] :is(.page-actions,.wf-skill-actions) .btn-secondary:hover { border-color: var(--text-3); }
+:root[data-glass] .library-page .create-skill {
+  background: var(--glass-key);
+  color: var(--glass-ink);
+  box-shadow: inset 0 1px rgb(255 255 255 / 24%), var(--shadow-sm);
+}
+:root[data-glass] .library-page .create-skill:hover { background: color-mix(in srgb, var(--glass-key) 89%, var(--glass-ink)); }
+:root[data-glass] .library-page :is(.wf-card,.inbox-list) { border-radius: 15px; }
+:root[data-glass] .inbox-list { background: color-mix(in srgb, var(--surface) 68%, transparent); }
+:root[data-glass] .inbox-row { min-height: 46px; }
+:root[data-glass] .inbox-row strong { letter-spacing: -.01em; font-size: 13.5px; }
+
+@media (max-height: 730px) {
+  :root[data-glass] .nav .nav-item { min-height: 34px; padding-block: 5px; }
+  :root[data-glass] .sidebar-foot :is(.nav-item,.sidebar-guide,.appearance select,.glass-mode) { min-height: 32px; padding-block: 5px; }
+  :root[data-glass] .appearance { margin-top: 3px; padding-top: 4px; }
+  :root[data-glass] .sidebar-foot { padding-top: 4px; gap: 0; }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  :root[data-glass] { --sidebar-w: 182px; }
+  :root[data-glass] .sidebar { padding-inline: 9px; }
+  :root[data-glass] .glass-mode { padding-right: 8px; gap: 8px; }
+}
+@media (max-width: 760px) {
+  :root[data-glass] { --sidebar-w: 64px; }
+  :root[data-glass] .sidebar { padding-inline: 8px; }
+  :root[data-glass] .appearance select { padding-inline: 0; }
+  :root[data-glass] .sidebar-brand { padding-inline: 0; }
+  :root[data-glass] .appearance > svg:first-child { left: calc(50% - 7.5px); }
+  :root[data-glass] .sidebar-guide { font-size: 0; gap: 0; }
+  :root[data-glass] .side-status-name { display: none; }
+  :root[data-glass] .glass-mode { color: var(--glass-key); }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-glass] body, :root[data-glass] .main { background: var(--bg); }
+  :root[data-glass] .sidebar { background: var(--sidebar); }
+  :root[data-glass] .palette { backdrop-filter: none; background: var(--surface); }
+}
+
+@media (forced-colors: active) {
+  .glass-mode .switch { outline: 1px solid ButtonText; }
+  .glass-mode .switch .switch-thumb { background: ButtonText; }
+}

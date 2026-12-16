@@ -86,7 +86,7 @@ import {
 } from './mock-data.ts';
 import { workflowSourcesInProject } from '../shared/project-scope.ts';
 import { knowledgeSkillName } from '../shared/slug.ts';
-import { previewStarter, speechPreview } from './mock-data.ts';
+import { previewGlass, previewStarter, speechPreview } from './mock-data.ts';
 import { mockMeetings } from './mock-meetings.ts';
 import { plainTitle } from './format.ts';
 
@@ -1172,6 +1172,7 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
 
     teleprompterPlacement: reader.placement,
     openTeleprompter: reader.open,
+    async setWindowGlass(enabled) { return previewGlass(enabled); },
     async previewDiagnostics(detail) { return (await import('./mock-data.ts')).mockDiagnostics(detail); },
     async saveDiagnostics() { return false; },
     async openUserGuide() {

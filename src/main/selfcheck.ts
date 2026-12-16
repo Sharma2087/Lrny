@@ -101,6 +101,7 @@ export async function runSelfCheck(win: BrowserWindow, opts: Options): Promise<n
     await writeFile(file, image.toPNG());
     shots.push(file);
   };
+  const chooseTheme = (value: string) => run("(() => { const select = document.querySelector('.appearance select'); select.value = " + JSON.stringify(value) + "; select.dispatchEvent(new Event('change', {bubbles:true})); })()");
   const dismissPreview = async () => {
     await run("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
     await waitFor("!document.querySelector('.skill-preview,.skill-create,.skill-test')", 'Preview did not close.');
@@ -163,6 +164,34 @@ export async function runSelfCheck(win: BrowserWindow, opts: Options): Promise<n
   for (const v of views) {
     opts.broadcast('navigate', v.nav);
     await wait(1500);
+    if (v.name === 'library') await check('glass appearance and solid fallback', async () => {
+      const original = await run("document.querySelector('.appearance select').value");
+      const preference = await run("localStorage.getItem('vl.glass')");
+      const theme = await run("localStorage.getItem('vl.appearance')");
+      const checked = "document.querySelector('.glass-mode[role=switch]').getAttribute('aria-checked') === 'true'";
+      const toggle = () => run("document.querySelector('.glass-mode').click()");
+      try {
+        if (!await run(checked)) await toggle();
+        await waitFor("!!document.documentElement.dataset.glass || !!document.querySelector('#glass-reduced')", 'Glass did not respond.');
+        const material = await run("document.documentElement.dataset.glass ?? 'reduced'");
+        for (const name of ['light', 'dark', 'night', 'system']) {
+          await chooseTheme(name);
+          if (!await run(checked) || await run("localStorage.getItem('vl.glass')") !== 'on') throw Error('Theme lost the glass preference.');
+          if (await run("document.querySelector('.sidebar').scrollWidth > document.querySelector('.sidebar').clientWidth")) throw Error('Sidebar overflow.');
+          if (name === 'light' || name === 'dark') await capture('glass-' + name);
+        }
+        await toggle();
+        await waitFor("!document.documentElement.dataset.glass && localStorage.getItem('vl.glass') === 'off'", 'Solid theme did not return.');
+        return material + ', four themes and solid restored';
+      } finally {
+        await chooseTheme(original);
+        if (await run(checked) !== (preference === 'on')) await toggle();
+        for (const [key, value] of [['vl.appearance', theme], ['vl.glass', preference]]) {
+          await run(value === null ? 'localStorage.removeItem(' + JSON.stringify(key) + ')' :
+            'localStorage.setItem(' + JSON.stringify(key) + ',' + JSON.stringify(value) + ')');
+        }
+      }
+    });
     if (v.name === 'library') await check('skill creation sources', async () => {
       await run("document.querySelector('.create-skill').click()");
       try {
@@ -368,7 +397,6 @@ export async function runSelfCheck(win: BrowserWindow, opts: Options): Promise<n
       if (await run("!!document.querySelector('.trace-start:enabled')")) await check('non-executing path preview and branch navigation', async () => {
         const before = (await opts.api.getWorkflow(firstWorkflow!)).workflow;
         const original = await run("document.querySelector('.appearance select').value");
-        const chooseTheme = (value: string) => run("(() => { const select = document.querySelector('.appearance select'); select.value = " + JSON.stringify(value) + "; select.dispatchEvent(new Event('change', {bubbles:true})); })()");
         const size = win.getSize();
         try {
           await run("document.querySelector('.map-expand').click()");

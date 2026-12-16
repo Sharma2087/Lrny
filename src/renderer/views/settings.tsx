@@ -341,7 +341,7 @@ function RoleCard({
             value={cfg.provider === 'fake' ? 'claude-code' : cfg.provider}
             options={PROVIDERS.map((p) => ({
               value: p.id,
-              label: localOnly && p.id !== 'openai' ? `${p.label} — not local` : p.label,
+              label: localOnly && p.id !== 'openai' ? `${p.label} (not local)` : p.label,
               disabled: localOnly && p.id !== 'openai',
             }))}
             onChange={(provider) => onChange(engine(provider))}
@@ -622,7 +622,7 @@ function PrivacySection({ settings, update }: SectionProps) {
             holds the recordings, screenshots, transcripts and workflows. Delete a folder and it’s gone.
           </Fact>
           <Fact icon={<IconKey size={16} />} title={`API keys live in ${labels.keychain}`}>
-            Stored encrypted and never shown again. Lrny never reads, stores or passes on your Claude.ai or ChatGPT sign-in — Claude Code and Codex keep it themselves.
+            Stored encrypted and never shown again. Lrny never reads, stores or passes on your Claude.ai or ChatGPT sign-in. Claude Code and Codex manage it.
           </Fact>
           <Fact icon={<IconKeyboard size={16} />} title="Keystrokes are never recorded">
             Only shortcuts (like {api.platform === 'darwin' ? '⌘S' : 'Ctrl+S'}) and how many characters were typed. Field text is opt-in and never read from password fields.
@@ -667,7 +667,7 @@ function RecordingSection({ settings, update }: SectionProps) {
           <Toggle label="Field text" description="First 200 characters of the clicked field; never from password fields." checked={c.fieldText} disabled={!c.clicks || !c.controls} onChange={(v) => set('fieldText', v)} />
         </div>
         <p class="privacy-line">
-          <IconKeyboard size={14} /> Keystrokes are never recorded — only shortcuts and how many characters were typed.
+          <IconKeyboard size={14} /> Lrny can save shortcuts and character counts. It never logs individual keystrokes.
         </p>
       </Card>
       <Card title="While it records">
@@ -741,8 +741,8 @@ function AgentsSection({ settings, update }: SectionProps) {
         </p>
         {snippets ? (
           <>
-            <Snippet label="Claude Code — run in a terminal" code={snippets.claudeMcp} onCopy={() => void copy(snippets.claudeMcp, 'the Claude Code command')} />
-            <Snippet label="Codex — add to ~/.codex/config.toml" code={snippets.codexMcp} onCopy={() => void copy(snippets.codexMcp, 'the Codex config')} />
+            <Snippet label="Claude Code (run in a terminal)" code={snippets.claudeMcp} onCopy={() => void copy(snippets.claudeMcp, 'the Claude Code command')} />
+            <Snippet label="Codex (add to ~/.codex/config.toml)" code={snippets.codexMcp} onCopy={() => void copy(snippets.codexMcp, 'the Codex config')} />
             <details class="about">
               <summary>
                 <span>Other tools</span>
@@ -754,7 +754,7 @@ function AgentsSection({ settings, update }: SectionProps) {
                   code={snippets.jsonMcp}
                   onCopy={() => void copy(snippets.jsonMcp, 'the MCP entry')}
                 />
-                <Snippet label="VS Code / GitHub Copilot — .vscode/mcp.json in a workspace" code={snippets.vscodeMcp} onCopy={() => void copy(snippets.vscodeMcp, 'the VS Code entry')} />
+                <Snippet label="VS Code / GitHub Copilot (.vscode/mcp.json in your workspace)" code={snippets.vscodeMcp} onCopy={() => void copy(snippets.vscodeMcp, 'the VS Code entry')} />
                 <Snippet label="Perplexity’s Mac app (Settings → Connectors) and other tools that ask for a command" code={snippets.commandLine} onCopy={() => void copy(snippets.commandLine, 'the command')} />
                 <p class="muted small">
                   These tools start the server on this computer. An agent can send the approved material it reads to its own model provider. For a hosted chat project, export the approved Markdown from the project’s Agents tab and add it as a project file. ChatGPT Work can also use a local folder you explicitly attach when your workspace permits that access.
@@ -819,7 +819,7 @@ function LibrarySection({ settings }: SectionProps) {
         }
       >
         <p class="lib-path is-mono">{dir}</p>
-        <p class="muted small">Everything Lrny makes is plain files here — open them, back them up or delete them like any other folder.</p>
+        <p class="muted small">Lrny saves your work as ordinary files in this folder. You can open, back up or delete them.</p>
         <ul class="lib-folders">
           {folders.map((f) => (
             <li key={f.name}>

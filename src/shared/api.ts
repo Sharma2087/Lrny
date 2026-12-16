@@ -390,6 +390,7 @@ export interface IntegrationSnippets {
 }
 
 export interface VLEvents {
+  'system-appearance': null;
   'prompter-placement': ReaderPlacement;
   'recording-state': RecordingState;
   'process-progress': ProcessingState;
@@ -431,6 +432,7 @@ export interface VLApi extends MeetingApi {
   uninstallWorkflow(slug: string, targets: InstallTarget[]): Promise<InstallTarget[]>;
   teleprompterPlacement(mode?: ReaderPlacement): Promise<ReaderPlacement>;
   openTeleprompter(script: PrompterScript): Promise<boolean>;
+  setWindowGlass(enabled: boolean): Promise<import('./glass.ts').WindowMaterial>;
   previewDiagnostics(detail?: 'sanitized' | 'detailed'): Promise<string>;
   /** The main process only writes its own snapshot when it matches the displayed preview. */
   saveDiagnostics(expected: string): Promise<boolean>;
@@ -546,7 +548,7 @@ export const INVOKE_METHODS = [
   'deleteWorkflow',
   'installWorkflow',
   'uninstallWorkflow',
-  'previewDiagnostics', 'saveDiagnostics',
+  'setWindowGlass', 'previewDiagnostics', 'saveDiagnostics',
   'teleprompterPlacement', 'openTeleprompter', 'openUserGuide', 'revealPath',
   'copyText',
   'getCaptureSources',

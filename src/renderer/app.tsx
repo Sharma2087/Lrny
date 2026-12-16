@@ -7,7 +7,7 @@ import { render, type ComponentChild } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { LibrarySnapshot, ProcessingState, RecordingState, VLApi, VLEvents } from '../shared/api.ts';
 import { inboxTotal } from '../core/inbox.ts';
-import { BrandMark, IconFolder, IconAlert, IconCheckCircle, IconInfo, IconPrompter, IconUsers, IconSearch, IconMonitor, IconLight, IconDark, IconNight, IconChevronDown, IconImport, IconLibrary, IconRecord, IconSettings, IconX } from './components/icons.tsx';
+import { BrandMark, IconGlass, IconFolder, IconAlert, IconCheckCircle, IconInfo, IconPrompter, IconUsers, IconSearch, IconMonitor, IconLight, IconDark, IconNight, IconChevronDown, IconImport, IconLibrary, IconRecord, IconSettings, IconX } from './components/icons.tsx';
 import { SearchPalette } from './components/search-palette.tsx';
 import { Button, cx, Kbd, Spinner } from './components/ui.tsx';
 import { duration } from './format.ts';
@@ -323,6 +323,56 @@ function App({ api }: { api: VLApi }) {
   );
 }
 
+const reducedGlass = '(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)';
+
+function readGlass(): boolean {
+  try { return localStorage.getItem('vl.glass') === 'on'; } catch { return false; }
+}
+
+function GlassMode({ api }: { api: VLApi }) {
+  const [enabled, setEnabled] = useState(readGlass);
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const media = matchMedia(reducedGlass);
+    const root = document.documentElement;
+    // A late response must never restore transparency after a rapid toggle or an OS change.
+    let revision = 0;
+    const update = async () => {
+      const request = ++revision;
+      const blocked = media.matches;
+      if (!enabled || blocked) root.removeAttribute('data-glass');
+      const material = await api.setWindowGlass(enabled && !blocked).catch(() => 'frosted' as const);
+      if (request !== revision) return;
+      setReduced(enabled && (blocked || material === 'reduced'));
+      if (enabled && !blocked && (material === 'native' || material === 'frosted')) root.dataset.glass = material;
+      else root.removeAttribute('data-glass');
+    };
+    void update();
+    const unsubscribe = api.on('system-appearance', update);
+    media.addEventListener('change', update);
+    return () => {
+      revision++;
+      unsubscribe();
+      media.removeEventListener('change', update);
+    };
+  }, [api, enabled]);
+
+  const toggle = () => {
+    try { localStorage.setItem('vl.glass', enabled ? 'off' : 'on'); } catch { /* Session only. */ }
+    setEnabled(!enabled);
+  };
+  return (
+    <button type="button" class="glass-mode" role="switch" aria-label="Glass mode" aria-checked={enabled}
+      aria-describedby={reduced ? 'glass-reduced' : undefined}
+      title={reduced ? 'Glass mode is paused by your system display settings' : 'Glass mode · Use a frosted sidebar with any theme'}
+      onClick={toggle}>
+      <IconGlass size={16} />
+      <span class="glass-caption">Glass mode{reduced && <small id="glass-reduced">Paused by system</small>}</span>
+      <span aria-hidden="true" class={cx('switch', enabled && 'is-on')}><span class="switch-thumb" /></span>
+    </button>
+  );
+}
+
 function Sidebar({ onSearch }: { onSearch: () => void }) {
   const { api, route, navigate, recording, processing, labels, library } = useApp();
   const projects = useMemo(() => library?.projects.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 4) ?? [], [library?.projects]);
@@ -335,6 +385,11 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
     if (!isAppearance(choice)) return;
     const value = choice;
     document.documentElement.dataset.appearance = value;
+    // Theme changes repaint text and backgrounds together. A crossfade can briefly put
+    // light labels on a light surface, especially in a throttled background window.
+    for (const animation of document.getAnimations()) {
+      if (animation instanceof CSSTransition && animation.transitionProperty.endsWith('color')) animation.finish();
+    }
     setAppearance(value);
     try { localStorage.setItem('vl.appearance', value); } catch { /* Applies to this session. */ }
   };
@@ -434,6 +489,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
           </select>
           <IconChevronDown size={12} />
         </label>
+        <GlassMode api={api} />
       </div>
     </nav>
   );
@@ -489,5 +545,6 @@ function readAppearance(): keyof typeof appearances {
 
 export function mountApp(root: HTMLElement, api: VLApi = window.vl) {
   document.documentElement.dataset.appearance = readAppearance();
+  if (readGlass() && !matchMedia(reducedGlass).matches) document.documentElement.dataset.glass = 'frosted';
   render(<App api={api} />, root);
 }

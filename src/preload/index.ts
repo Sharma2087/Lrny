@@ -16,6 +16,7 @@ const api: Record<string, unknown> = {
     return () => ipcRenderer.removeListener(channel, handler);
   },
 };
+// Includes setWindowGlass. The renderer never gets access to BrowserWindow or the desktop.
 for (const method of INVOKE_METHODS) {
   api[method] = async (...args: unknown[]) => {
     const r = (await ipcRenderer.invoke(`vl:${method}`, ...args)) as { ok: true; value: unknown } | { ok: false; message: string };

@@ -178,7 +178,7 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
             </Button>
           ) : null}
         </div>
-        {offlineRun && <p class="muted small">Details unlock when processing finishes. If the run was interrupted, choose Resume.</p>}
+        {offlineRun && <p class="muted small">You can edit details after processing finishes. If the run was interrupted, choose Resume.</p>}
         {canProcess && <DestinationLine class="recording-destination" audio={speechNeeded} onReady={setSpeechReady} />}
       </header>
 

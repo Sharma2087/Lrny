@@ -126,6 +126,18 @@ After approval, linked project skills carry a machine-readable `references/acces
 
 Use the **Appearance** menu at the bottom of the sidebar to choose **Dark** (the black default), **Night** (warm charcoal with softer text), **Light** or **System**. Lrny remembers your choice on this device. The page turn in the sidebar logo respects your system’s reduced motion setting.
 
+### Glass mode
+
+At the bottom of the sidebar, turn on **Glass mode** below the theme menu. It works with all four themes. Switching between Light and Dark keeps Glass on. Turn it off to return to solid surfaces. Both preferences stay on this device.
+
+On macOS the sidebar picks up the colors behind the window. Supported Windows 11 builds use the wallpaper tint from Mica. The browser preview and older systems use a fixed tint. Lrny uses the system compositor for this effect and needs no screen recording permission. The recording controls and teleprompter keep their own backgrounds.
+
+If the switch says **Paused by system**, your display settings request less transparency or higher contrast. Lrny keeps your choice and restores Glass when the system allows it.
+
+Compare the [Light](examples/library-glass-light.png) and [Dark](examples/library-glass-dark.png) previews with the same sample workflows.
+
+### Offline guide
+
 Open **User guide** in the sidebar for a searchable, 25-page offline PDF with screenshots and a linked contents page. See pages 4–7 for local model setup, 11–14 for tracing and approving a skill, 15–18 for meetings and project knowledge, and 19–21 for agent access. Page 24 covers common problems. Page 25 shows how to review and share a sanitized report. In **Settings → Policy notice**, review the dated Claude Code and Codex account guidance and the official provider sources. [User guide (PDF)](Lrny-User-Guide.pdf) · [Provider policy review](PROVIDER_POLICY.md)
 
 ## Choose a speech model
