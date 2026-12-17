@@ -101,3 +101,20 @@ test('a navigation after Start but before stream acquisition never grants the ne
   await linkCapturePlan(player, { ...options, confirmedUrl: page.url }).streams();
   assert.equal(grants, 1);
 });
+
+test('live pages can opt in to the local idle check, known playback keeps its own end signal', async () => {
+  const page = { open: true, loading: false, problem: null, url: 'https://meet.example/live', title: 'Demo',
+    media: { paused: false, ended: false, positionSec: 0, durationSec: null as number | null } };
+  const player = { page: () => page, refresh: async () => page.media } as unknown as LinkPlayer;
+  const opts = { title: '', notes: '', meetingConsent: true, confirmedUrl: page.url, project: null,
+    hear: false, hidePlayer: true, fromStart: true, stopAtEnd: true };
+  assert.equal(linkCapturePlan(player, opts).stopWhenIdle, false);
+  const live = linkCapturePlan(player, { ...opts, stopWhenIdle: true });
+  assert.ok(live.stopWhenIdle && live.recorder.watchActivity);
+  page.media.durationSec = 60;
+  const known = linkCapturePlan(player, { ...opts, stopWhenIdle:true });
+  assert.ok(!known.stopWhenIdle && !known.recorder.watchActivity);
+  assert.ok(!(await known.hooks!.tick!()).stop);
+  page.media.ended = true;
+  assert.ok((await known.hooks!.tick!()).stop);
+});

@@ -180,15 +180,15 @@ function StepCard({ node: n, number, ctx }: { node: WorkflowNode; number: string
   return (
     <div ref={ref} id={`step-${n.id}`} class={cx('step', `is-${n.type}`, open && 'is-open', low && 'is-low', problems.some((p) => p.severity === 'error') && 'is-problem')}>
       <button type="button" class="step-head" id={'step-head-' + n.id} aria-expanded={open} onClick={() => ctx.onSelect(open ? null : n.id)}>
-        <span class="step-num">{number}</span>
+        <span class="step-num" title={number}>{number.length > 12 ? '…' + number.slice(-6) : number}</span>
         <span class="step-head-main">
-          <span class="step-title">
+          <span class="step-title" title={plainTitle(n.title)}>
             {kind ? <span class="step-kind">{kind}</span> : null}
             <Markup text={n.title} />
           </span>
           {where || n.target?.label ? (
             <span class="step-sub">
-              {where ? <span>{where}</span> : null}
+              {where ? <span class="step-where" title={where}>{where}</span> : null}
               {n.target?.label ? (
                 <span class="target-chip" title="The control, exactly as labelled on screen">
                   {n.target.label}

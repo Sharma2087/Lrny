@@ -156,6 +156,8 @@ export interface SettleAssumption {
 }
 
 export interface LibrarySnapshot {
+  /** Resume the live indicators when a window reopens during a long model call. */
+  activeJobs?: ProcessingState[];
   inbox: import('../core/inbox.ts').InboxItem[];
   library: string;
   recordings: RecordingSummary[];
@@ -164,6 +166,7 @@ export interface LibrarySnapshot {
 }
 
 export interface StageProgress {
+  startedAt?: number;
   stage: StageName;
   status: 'pending' | 'running' | 'done' | 'cached' | 'skipped' | 'failed';
   done: number;
@@ -173,6 +176,9 @@ export interface StageProgress {
 }
 
 export interface ProcessingState {
+  /** Prior cumulative totals while waiting for the worker and during a resume. */
+  previous?: RunSummary | null;
+  startedAt?: number;
   queued?: boolean;
   recordingId: string;
   running: boolean;
@@ -190,6 +196,8 @@ export interface RecordingDetail {
   projectFacts: ReturnType<typeof recordingFacts> | null;
   dir: string;
   videoUrl: string | null;
+  /** The validated seekable copy of a MediaRecorder file, when available. */
+  seekableVideoUrl?: string | null;
   processing: ProcessingState | null;
   speakers: SpeakerSummary;
   clicks: number;
@@ -248,6 +256,7 @@ export interface PermissionState {
 }
 
 export interface StartRecordingOptions {
+  stopWhenIdle?: boolean;
   sourceId: string;
   title: string;
   notes: string;
@@ -293,6 +302,7 @@ export interface LinkPage {
 }
 
 export interface StartLinkRecordingOptions {
+  stopWhenIdle?: boolean;
   /** Page shown when the user confirmed consent. Reject changes before capture. */
   confirmedUrl: string;
   title: string;
@@ -311,6 +321,8 @@ export interface StartLinkRecordingOptions {
 }
 
 export interface RecordingState {
+  idleGuard?: import('./capture-idle.ts').IdleGuard | null;
+  idle?: import('./capture-idle.ts').IdleNotice | null;
   phase?: 'starting' | 'recording' | 'saving';
   audioSignal?: 'off' | 'waiting' | 'detected' | 'quiet';
   chunks?: number;
@@ -422,6 +434,11 @@ export interface VLApi extends MeetingApi {
   getRecording(id: string): Promise<RecordingDetail>;
   getRecordingPassages(id: string, group: string | null, offset: number): Promise<PassagePage>;
   deleteRecording(id: string): Promise<void>;
+  proposeProjectAnswer(project: string, slug: string, version: number, id: string): Promise<void>;
+  previewQuestion(request: import('../core/question-review.ts').CheckRequest): Promise<import('../core/question-review.ts').CheckPreview>;
+  cancelQuestionCheck(token: string): Promise<void>;
+  recheckQuestion(request: import('../core/question-review.ts').CheckRequest, token: string): Promise<import('../core/question-review.ts').CheckReply>;
+  exportQuestions(request: import('../core/question-review.ts').QuestionExport): Promise<string | null>;
   getWorkflow(slug: string): Promise<WorkflowDetail>;
   /** Validates, saves, and refreshes installed copies. */
   saveWorkflow(workflow: Workflow, expectedVersion?: number): Promise<WorkflowDetail>;
@@ -445,6 +462,7 @@ export interface VLApi extends MeetingApi {
   fixPermission(kind: 'screen' | 'microphone' | 'accessibility'): Promise<PermissionState>;
   startRecording(options: StartRecordingOptions): Promise<{ id: string }>;
   stopRecording(): Promise<{ id: string } | null>;
+  keepRecording(id: string): Promise<void>;
   addMarker(label: string | null): Promise<void>;
   getRecordingState(): Promise<RecordingState>;
 
@@ -466,7 +484,7 @@ export interface VLApi extends MeetingApi {
   /** Deletes the project and its knowledge; its recordings and workflows stay, unfiled. */
   deleteProject(slug: string): Promise<void>;
   /** Files a recording under a project (or none). A processed recording's notes merge into the project right away. */
-  setRecordingProject(id: string, project: string | null): Promise<void>;
+  setRecordingProject(id: string, project: string | null, mode?: 'link-only'): Promise<void>;
   updateRecordingDetails(id: string, fields: RecordingDetails, expected?: RecordingDetails): Promise<RecordingDetail>;
   reviewFact(project: string, factId: string, review: FactReview): Promise<ProjectDetail>;
   /** Approves every draft fact that has no open flag. */
@@ -499,7 +517,7 @@ export interface VLApi extends MeetingApi {
   writeDecisionRecords(project: string, folder: string): Promise<{ dir: string; written: string[]; kept: string[] }>;
 
   /** Answers a question for the owner: the answer becomes Q&A knowledge on the workflow (and its step). */
-  answerQuestion(slug: string, questionId: string, answer: string): Promise<WorkflowDetail>;
+  answerQuestion(slug: string, questionId: string, answer: string, expectedVersion?: number): Promise<WorkflowDetail>;
   dismissQuestion(slug: string, questionId: string): Promise<WorkflowDetail>;
   /**
    * Confirms or corrects an assumption that has no question of its own yet: it is put on file as a question with the
@@ -509,7 +527,7 @@ export interface VLApi extends MeetingApi {
   /** Writes a new automation brief and dry run with the reasoning engine (about a minute). */
   refreshAutomation(slug: string): Promise<WorkflowDetail>;
 
-  processRecording(id: string): Promise<void>;
+  processRecording(id: string, mode?: 'rebuild'): Promise<void>;
   cancelProcessing(id: string): Promise<void>;
   getProcessing(id: string): Promise<ProcessingState | null>;
 
@@ -542,6 +560,7 @@ export const INVOKE_METHODS = [
   'getMeetingEngine', 'analyzeMeeting', 'cancelMeetingAnalysis', 'previewMeetingHandoff', 'approveMeetingHandoff', 'getProjectHandoff', 'listProjectHandoffs', 'copyProjectHandoff',
   'getRecording', 'getRecordingPassages',
   'deleteRecording',
+  'proposeProjectAnswer', 'previewQuestion', 'cancelQuestionCheck', 'recheckQuestion', 'exportQuestions',
   'getWorkflow',
   'saveWorkflow',
   'approveWorkflow',
@@ -556,6 +575,7 @@ export const INVOKE_METHODS = [
   'fixPermission',
   'startRecording',
   'stopRecording',
+  'keepRecording',
   'addMarker',
   'getRecordingState',
   'openLink',

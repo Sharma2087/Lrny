@@ -5,6 +5,8 @@
 // player's page) for a recording started from our UI. For a screen it builds ONE stereo audio track: left =
 // microphone ("me"), right = system audio ("them"); a page's sound is kept as it is. MediaRecorder chunks stream to
 // main, which appends them in order.
+import { watchActivity } from './activity.ts';
+import type { ActivitySample } from '../shared/capture-idle.ts';
 import { ChunkQueue, type RecorderStart } from '../shared/recorder.ts';
 
 interface RecorderBridge {
@@ -12,6 +14,7 @@ interface RecorderBridge {
   onStop(cb: () => void): void;
   started(mediaStartedAt: number, mimeType: string): void;
   chunk(seq: number, data: ArrayBuffer): Promise<boolean>;
+  activity(value: ActivitySample): void;
   signal(value: 'detected' | 'quiet'): void;
   stopped(lastSeq: number, issue: string | null): void;
   warning(message: string): void;
@@ -30,6 +33,7 @@ const DEAD_AUDIO_SECONDS = 12;
 let recorder: MediaRecorder | null = null;
 let streams: MediaStream[] = [];
 let audioCtx: AudioContext | null = null;
+let stopWatching: (() => void) | null = null;
 let deadTimer: ReturnType<typeof setInterval> | null = null;
 const queue = new ChunkQueue();
 
@@ -166,6 +170,10 @@ async function start(opts: RecorderStart): Promise<void> {
     rec.addEventListener('error', () => { issue = 'encoder'; stop(); });
     videoTrack.addEventListener('ended', stop);
     rec.start(1000);
+    if (opts.watchActivity && audioCtx && audio.length) {
+      try { stopWatching = watchActivity(audioCtx, videoTrack, audio, streams, bridge.activity); }
+      catch { bridge.activity('unknown'); } // Optional monitoring must never stop the actual recording.
+    }
   } catch (e) {
     cleanup();
     bridge.error(`Capture could not start (${(e as Error).message}). ${opts.captureFix}`);
@@ -173,6 +181,8 @@ async function start(opts: RecorderStart): Promise<void> {
 }
 
 function cleanup(): void {
+  stopWatching?.();
+  stopWatching = null;
   if (deadTimer) clearInterval(deadTimer);
   deadTimer = null;
   for (const s of streams) for (const t of s.getTracks()) t.stop();

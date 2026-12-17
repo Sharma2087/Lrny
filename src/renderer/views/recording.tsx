@@ -6,6 +6,7 @@
 import { ReturnLink } from '../components/return-link.tsx';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { sameRecordingDetails, type RecordingDetails } from '../../core/recording-details.ts';
+import { IDLE_MINUTES } from '../../shared/capture-idle.ts';
 import { STAGES } from '../../core/constants.ts';
 import type { ProcessingState, RecordingDetail, StageProgress } from '../../shared/api.ts';
 import { Dialog } from '../components/dialog.tsx';
@@ -20,7 +21,7 @@ import { TranscriptSpeakers } from './transcript-speakers.tsx';
 import { MeetingNotesCard } from './recording-notes.tsx';
 import { DestinationLine } from './destination-line.tsx';
 import { SentPanel } from './recording-sent.tsx';
-import { STAGE_HINT, STAGE_LABEL, overallProgress } from './stages.ts';
+import { STAGE_HINT, STAGE_LABEL, stageWork, overallProgress, runFigures, resumeHint } from './stages.ts';
 
 export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
   const { api, navigate, library, processing, attempt, labels, notify } = useApp();
@@ -74,7 +75,9 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
   const offlineRun = !running && s.status === 'processing';
   const status = running ? 'processing' : s.status;
   const canProcess = !running && s.status !== 'recording';
-  const doneBefore = !!proc?.stages.some((x) => x.status === 'done' || x.status === 'cached');
+  const summary = proc?.summary ?? s.lastRun;
+  const blocked = summary?.resume?.blocked;
+  const { usage, calls, attempts, added } = runFigures(proc, summary);
   const requested = s.audioLayout !== 'none' && (!s.capture || s.capture.systemAudio || s.capture.microphone);
   const audioCheck = detail.legacyAudio ?? s.audioCheck;
   const recheck = requested && !s.transcript && !s.media.hasAudio && !s.audioCheck && audioCheck !== 'missing';
@@ -85,24 +88,24 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
     audioCheck === 'unverified' && !s.media.hasAudio ? 'Audio could not be verified. Try processing the original again.' :
     recheck && audioCheck === 'signal' ? 'Sound found in the saved video. Process again to replace the old empty transcript.' :
     recheck ? 'Process again to check the saved audio and refresh the transcript.' : null;
-  const processLabel = speechNeeded && speechReady === false ? 'Process now' : recheck ? 'Retry transcription' : s.status === 'failed' ? 'Try again' : s.status === 'cancelled' || s.status === 'interrupted' || offlineRun ? 'Resume' : s.status === 'processed' ? 'Process again' : 'Process';
+  const processLabel = recheck ? 'Retry transcription' :
+    s.status === 'failed' || s.status === 'cancelled' || s.status === 'interrupted' || offlineRun ? 'Resume' :
+    s.status === 'processed' ? 'Process again' : 'Process';
   const produced = (proc?.workflows.length ? proc.workflows : s.workflows).filter((slug, i, arr) => arr.indexOf(slug) === i);
   const wfSummaries = library?.workflows ?? [];
   const error = proc?.error ?? (s.lastRun?.error ? { message: s.lastRun.error, fix: s.lastRun.fix } : null);
+  const hardTimeout = error?.message === 'Codex did not answer within 1200 s.';
   const warnings = [...(proc?.warnings ?? []), ...s.warnings.filter(w => !(s.status === 'recorded' && w.includes('interrupted')) && !proc?.warnings.some(row => row.message === w)).map(message => ({message,fix:null}))];
-  const summary = proc?.summary ?? s.lastRun;
-  const usage = proc?.usage ?? (summary ? { calls: summary.calls, cachedCalls: summary.cachedCalls, inputTokens: summary.inputTokens, outputTokens: summary.outputTokens } : null);
-
-  const process = async () => {
+  const process = async (mode?: 'rebuild') => {
     setBusy('process');
-    await attempt(() => api.processRecording(id), 'Check Settings → Engines, then press Try again.');
+    await attempt(() => api.processRecording(id, mode), 'Check Settings → Engines, then press Resume.');
     setBusy(null);
   };
   const cancel = async () => {
     setBusy('cancel');
     const ok = await attempt(() => api.cancelProcessing(id).then(() => true), 'Wait a moment and press Cancel again; quitting the app also stops processing.');
     setBusy(null);
-    if (ok) notify({ kind: 'info', message: 'Processing cancelled. Finished stages are kept — Resume continues from there.' });
+    if (ok) notify({ kind: 'info', message: 'Processing cancelled. Resume reuses matching work.' });
   };
   const facts = detail.projectFacts;
   const pending = facts?.filter(f => f.status !== 'approved').length ?? 0;
@@ -182,6 +185,29 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
         {canProcess && <DestinationLine class="recording-destination" audio={speechNeeded} onReady={setSpeechReady} />}
       </header>
 
+      {error && !running ? (
+        <Notice
+          tone={blocked ? 'warning' : 'danger'}
+          title={hardTimeout ? 'Codex timed out after 20 minutes.' : error.message}
+          fix={hardTimeout ? 'Choose Resume to continue. If it times out again, check the connection and model in Settings → Engines.' : error.fix}
+          actions={
+            <>
+              {blocked && <Button size="sm" disabled={busy !== null || (speechNeeded && speechReady === null)}
+                onClick={() => void process('rebuild')}>Reprocess changes</Button>}
+              {blocked === 'keyframes' ? <Button size="sm" onClick={() => navigate({view:'settings',section:'advanced'})}>Check frame limit</Button> :
+                (!blocked || ['segment','perceive','notes','verify'].includes(blocked)) && /sign in|engine|settings/i.test(`${error.message} ${error.fix ?? ''}`) ? (
+                <Button size="sm" onClick={() => navigate({ view: 'settings', section: 'engines' })}>
+                  Open Engines
+                </Button>
+              ) : null}
+            </>
+          }
+        >
+          {resumeHint(summary)}
+        </Notice>
+      ) : null}
+
+      {s.status !== 'recording' && <EndingCheck key={id} detail={detail} />}
       {!running && audioNote && <Notice tone="warning" title={audioNote} />}
       {!running && interrupted && s.status === 'recorded' && <Notice tone="warning" title="Recording recovered">
         The video is available. Check its ending before processing. The final seconds may be missing.
@@ -194,25 +220,6 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
         </p>
       ) : null}
 
-      {error && !running ? (
-        <Notice
-          tone="danger"
-          title={error.message}
-          fix={error.fix}
-          actions={
-            <>
-              {/sign in|engine|settings/i.test(`${error.message} ${error.fix ?? ''}`) ? (
-                <Button size="sm" onClick={() => navigate({ view: 'settings', section: 'engines' })}>
-                  Open Engines
-                </Button>
-              ) : null}
-            </>
-          }
-        >
-          {doneBefore ? 'Finished stages are kept, so trying again picks up where it stopped.' : null}
-        </Notice>
-      ) : null}
-
       <TranscriptSpeakers summary={detail.speakers} readPage={readPage} />
       {detail.notes ? (
         <MeetingNotesCard notes={detail.notes} noteId={noteId} />
@@ -223,7 +230,7 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
       <div class="rec-grid">
         <Card
           title={proc?.queued ? 'Waiting to process' : 'Processing'}
-          actions={proc ? <span class="muted small">{proc.queued ? 'Queued' : running ? `${Math.round(overallProgress(proc) * 100)}%` : proc.stages.every((x) => x.status !== 'pending' && x.status !== 'failed') ? 'Complete' : ''}</span> : null}
+          actions={proc ? <span class="muted small">{proc.queued ? 'Queued' : running ? `${Math.round(overallProgress(proc) * 100)}% overall` : proc.stages.every((x) => x.status !== 'pending' && x.status !== 'failed') ? 'Complete' : ''}</span> : null}
         >
           {proc ? (
             <>
@@ -300,15 +307,13 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
             ) : null}
           </Card>
 
-          <Card title="Run summary">
+          <Card title="Run summary" actions={attempts > 1 ? <Badge>Attempt {attempts}</Badge> : null}>
             {usage || summary ? (
+              <>
               <dl class="stats">
                 <div>
-                  <dt>Model calls</dt>
-                  <dd>
-                    {usage?.calls ?? 0}
-                    {usage?.cachedCalls ? <span class="muted small"> · {usage.cachedCalls} cached</span> : null}
-                  </dd>
+                  <dt>Model responses</dt>
+                  <dd>{calls}</dd>
                 </div>
                 <div>
                   <dt>Tokens in</dt>
@@ -319,10 +324,13 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
                   <dd>{tokens(usage?.outputTokens ?? 0)}</dd>
                 </div>
                 <div>
-                  <dt>Time</dt>
-                  <dd>{running ? <RunClock stages={proc?.stages ?? []} /> : elapsed(summary?.seconds ?? null)}</dd>
+                  <dt>Processing time</dt>
+                  <dd>{running && !proc?.queued ? <RunClock startedAt={proc?.startedAt} previous={proc?.previous?.seconds} /> :
+                    elapsed(proc?.queued ? proc.previous?.seconds ?? 0 : summary?.seconds)}</dd>
                 </div>
               </dl>
+              {attempts > 1 && <p class="hint">Totals across attempts · {added} new {added === 1 ? 'response' : 'responses'} this attempt</p>}
+              </>
             ) : (
               <p class="muted">Calls, tokens and time appear once processing starts.</p>
             )}
@@ -353,6 +361,10 @@ export function RecordingView({ id, noteId }: { id: string; noteId?: string }) {
                   audioCheck === 'missing' ? 'No track found' : audioCheck === 'quiet' ? 'Quiet opening' :
                   running ? 'Processing' : s.audioCheck === 'signal' ? 'Sound detected · no transcript yet' : 'None yet'}</dd>
               </div>
+              {detail.speakers.lastEnd !== undefined && <div>
+                <dt>Last transcript line ends</dt>
+                <dd>{duration(detail.speakers.lastEnd)}</dd>
+              </div>}
             </dl>
           </Card>
         </div>
@@ -438,6 +450,43 @@ function EditRecording({ original, mergesNotes, onClose, onSave }: {
 }
 
 
+/** An earlier transcript ending is a reason to check playback, never proof of silence. */
+function EndingCheck({ detail }: { detail: RecordingDetail }) {
+  const { api, labels, attempt } = useApp();
+  const [open, setOpen] = useState(false);
+  const [fallback, setFallback] = useState(false);
+  const [error, setError] = useState(false);
+  const { session: s, speakers, videoUrl, seekableVideoUrl } = detail;
+  const seconds = s.media.durationSec;
+  const gap = seconds && speakers.lastEnd ? seconds - speakers.lastEnd : 0;
+  const idle = s.idleEnding;
+  if (!idle && gap < IDLE_MINUTES * 60) return null;
+  const anchor = gap >= IDLE_MINUTES * 60 ? speakers.lastEnd! : (seconds ?? 0) - (idle?.seconds ?? 0);
+  const start = Math.max(0, anchor - 5);
+  const url = (!fallback && seekableVideoUrl) || videoUrl;
+  const reveal = () => void attempt(() => api.revealPath(detail.dir), labels.reveal);
+  return <>
+    <Notice tone="info" title={idle?.autoStopped ? 'Recording stopped automatically' : idle ? 'Quiet ending detected' : 'Check the end of this recording'}
+      actions={url ? <Button size="sm" onClick={() => { setFallback(false); setError(false); setOpen(true); }}>Check ending</Button> :
+        <Button size="sm" onClick={reveal}>{labels.reveal}</Button>}>
+      {idle && <>No sound or picture changes detected for the last {Math.floor(idle.seconds / 60)} minutes. </>}
+      {gap >= IDLE_MINUTES * 60 && <>The last transcript line ends at {duration(speakers.lastEnd)}, with {duration(gap)} left in the recording. </>}
+      {idle ? 'No footage was trimmed.' : 'Check playback for speech the transcript may have missed.'}
+      {!url && ' Open the recording folder to check the original file.'}
+    </Notice>
+    {open && url && <Dialog title="Check ending" wide onClose={() => setOpen(false)} actions={<>
+      <Button variant="ghost" onClick={reveal}>{labels.reveal}</Button>
+      <Button onClick={() => setOpen(false)}>Done</Button>
+    </>}>
+      <p>Review from {duration(start)}. The full recording is unchanged.</p>
+      {error ? <p role="status">This point couldn’t be opened. Use {labels.reveal} to check the original file.</p> :
+        <video key={url} class="ending-video" controls playsInline preload="metadata" aria-label="Recording ending" src={url}
+          onLoadedMetadata={e => { if (start > 0) e.currentTarget.currentTime = start; }}
+          onError={() => { if (url !== videoUrl && videoUrl) setFallback(true); else setError(true); }} />}
+    </Dialog>}
+  </>;
+}
+
 function StageRow({ st }: { st: StageProgress }) {
   const icon =
     st.status === 'running' ? (
@@ -464,9 +513,10 @@ function StageRow({ st }: { st: StageProgress }) {
           <span class="stage-meta">
             {st.status === 'cached' ? <Badge>cached</Badge> : null}
             {st.status === 'skipped' ? <span class="muted small">skipped</span> : null}
-            {st.status === 'running' && st.total > 1 ? (
+            {st.status === 'running' && st.stage === 'extract' && <span class="muted small"><RunClock startedAt={st.startedAt} /></span>}
+            {st.status === 'running' && st.total > 0 ? (
               <span class="small">
-                {st.done} / {st.total}
+                {stageWork(st)}
               </span>
             ) : null}
             {(st.status === 'done' || st.status === 'failed') && st.seconds !== null ? <span class="muted small">{elapsed(st.seconds)}</span> : null}
@@ -488,13 +538,13 @@ function StageRow({ st }: { st: StageProgress }) {
 }
 
 /** Elapsed time of a running job, ticking locally. */
-function RunClock({ stages }: { stages: StageProgress[] }) {
-  const [start] = useState(() => Date.now() - stages.reduce((a, s) => a + (s.seconds ?? 0), 0) * 1000);
+function RunClock({ startedAt, previous = 0 }: { startedAt?: number; previous?: number }) {
+  const [start] = useState(Date.now());
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  return <>{elapsed((now - start) / 1000)}</>;
+  return <>{elapsed(previous + Math.max(0, now - (startedAt ?? start)) / 1000)}</>;
 }
 

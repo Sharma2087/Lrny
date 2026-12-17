@@ -58,6 +58,8 @@ A demo teaches the agent **how to investigate a failed build**. A later engineer
 
 - **See what a recording contributed.** Processing a recording filed in the project can propose new facts, add a source to a repeated rule or flag a conflicting account. Open the recording’s **Project** card to jump to each fact it cites. New and revised wording waits for review.
 - **Ask a question.** In **Project → Ask**, try “Why did we change the memory limit?” Inspect the cited facts and steps, any assumptions and what the project still can't answer.
+- **Start with what the project already knows.** Open a workflow’s question count to see exact matches from approved project Q&A. Search a Markdown runbook locally or recheck one question against nearby speech and relevant facts. Review the excerpts and model destination first. You choose which answers become part of the skill.
+- **Take remaining questions to your agent.** On an approved workflow, choose **Ask project agent**. Save selected questions and, optionally, individual screenshots in a private folder. Ask your agent to read `QUESTIONS.md` in its project, then paste its cited suggestions back for review. [See the walkthrough](docs/REFERENCE.md#check-questions-against-a-project).
 - **Review a change.** If a later recording contradicts a rule, compare sources before deciding which version to keep. Review changed facts before sharing them.
 - **Give the agent context.** When the workflow and project knowledge sync to the same agent folder, the workflow points to the project's knowledge skill. It asks the agent to check relevant rules and risks, cite fact IDs and pause on conflicts.
 
@@ -142,6 +144,12 @@ Choose **Settings → Engines** before processing real material. Use **Read scre
 
 Choose **Record → Link**, open the playback page and leave **Record silently** on. Confirm consent and start. The player can run hidden. Only that page’s picture and sound go into the recording. Other apps stay audible. On macOS 14.2 or later you can also silence a selected window’s **app**. That can include multiple tabs of the same app. If isolation fails, Lrny stops. **All computer audio** requires an explicit choice.
 
+For live links or screen and window recordings with meeting audio, Lrny checks for 20 minutes of silence and a still picture on this device. It reminds you by default. Turn on **Auto-stop when idle** before recording to save after a one-minute countdown. **Keep recording** cancels automatic stopping for this session. [Check a long ending](docs/REFERENCE.md#when-a-meeting-goes-quiet) without trimming the original.
+
+In **Library → Recordings**, follow the current task count, time in the stage, completed stages and overall estimate. A long reasoning call can take time between updates.
+
+If processing stops, choose **Resume**. For example, if three of four tasks were drafted before a timeout, Lrny checks those drafts locally and requests only the missing one when the inputs still match. **Run summary** keeps the totals across retries. If a saved stage is missing or has changed, review the reason before choosing **Reprocess changes**. [What gets reused and when to reprocess](docs/REFERENCE.md#resuming-after-a-timeout).
+
 Look for **Sound detected** during capture. After stopping, Lrny checks the saved video and samples the opening audio. If you need a speech model, you can download it beside the recording controls or save now and process later. Reopen an interrupted recording to check the result before processing. See [recording and recovery](docs/REFERENCE.md#recording-health-and-recovery).
 
 **After a crash**, reopen Lrny and choose **Settings → Diagnostics → Preview report**. Leave **Include device details and exact times** off for the sanitized report. Review it, then choose **Save this report…**. Lrny saves a local JSON file and uploads nothing. Share only the reviewed file through a private channel if permitted. [Report guide](docs/REFERENCE.md#sharing-a-diagnostic-report) · [Privacy details](SECURITY.md#local-diagnostics)
@@ -166,7 +174,7 @@ After installing dependencies, run `npm run eval:skills` to reproduce the checks
 
 ## Documentation
 
-[Meeting walkthrough](docs/MEETINGS.md) · [Illustrated guide](docs/Lrny-User-Guide.pdf) · [Technical reference and CLI](docs/REFERENCE.md) · [Engine and account policies](docs/PROVIDER_POLICY.md) · [Security model](SECURITY.md) · [Architecture](docs/ARCHITECTURE.md)
+[Meeting walkthrough](docs/MEETINGS.md) · [Illustrated guide](docs/Lrny-User-Guide.pdf) (pages 26–27 cover project questions and recovery) · [Technical reference and CLI](docs/REFERENCE.md) · [Engine and account policies](docs/PROVIDER_POLICY.md) · [Security model](SECURITY.md) · [Architecture](docs/ARCHITECTURE.md)
 
 ## License
 

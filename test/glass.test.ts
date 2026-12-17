@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_TRANSPARENCY, glassTransparency, windowGlass } from '../src/shared/glass.ts';
+import { DEFAULT_TRANSPARENCY, glassCaption, glassTransparency, windowGlass } from '../src/shared/glass.ts';
 
 function setup(platform: string, release = '', fail?: string) {
   const calls: string[] = [];
@@ -63,4 +63,13 @@ test('transparency restores a bounded value including the least transparent sett
   for (const stored of [null, '', 'NaN', '-1', '80%', 'url(test)']) {
     assert.equal(glassTransparency(stored), DEFAULT_TRANSPARENCY);
   }
+});
+
+test('the Glass switch explains tint-only fallback, system constraints and zero intensity', () => {
+  assert.equal(glassCaption('native', 80, false), 'System blur');
+  assert.equal(glassCaption('native', 80, true), 'Extra tint for contrast');
+  assert.equal(glassCaption('native', 0, false), 'Opaque at 0%');
+  assert.equal(glassCaption('frosted', 80, false), 'Tint only');
+  assert.equal(glassCaption('reduced', 80, true), 'Paused by system');
+  assert.equal(glassCaption('solid', 80, false), '');
 });

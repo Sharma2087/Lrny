@@ -6,7 +6,7 @@
 import { render, type ComponentChild } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { LibrarySnapshot, ProcessingState, RecordingState, VLApi, VLEvents } from '../shared/api.ts';
-import { DEFAULT_TRANSPARENCY, glassTransparency } from '../shared/glass.ts';
+import { DEFAULT_TRANSPARENCY, glassCaption, glassTransparency, type WindowMaterial } from '../shared/glass.ts';
 import { inboxTotal } from '../core/inbox.ts';
 import { BrandMark, IconGlass, IconFolder, IconAlert, IconCheckCircle, IconInfo, IconPrompter, IconUsers, IconSearch, IconMonitor, IconLight, IconDark, IconNight, IconChevronDown, IconImport, IconLibrary, IconRecord, IconSettings, IconX } from './components/icons.tsx';
 import { SearchPalette } from './components/search-palette.tsx';
@@ -27,7 +27,7 @@ import { UserGuideButton } from './views/policy-notice.tsx';
 import { RecordingView } from './views/recording.tsx';
 import { SettingsView } from './views/settings.tsx';
 import { WorkflowView } from './views/workflow.tsx';
-import { overallProgress } from './views/stages.ts';
+import { jobProgress } from './views/stages.ts';
 
 /** Maps main's 'navigate' event onto a route: id "workflow:<slug>" opens a workflow, "project:<slug>" a project, any other id a recording. */
 export function routeFromNavigate(e: VLEvents['navigate']): Route {
@@ -122,6 +122,12 @@ function App({ api }: { api: VLApi }) {
       const result = await api.listLibrary();
       if (request !== libraryRequest.current) return;
       setLibrary(result);
+      // Live events may have advanced or finished the job during the snapshot.
+      if (result.activeJobs?.length) setProcessing(current => {
+        const next = { ...current };
+        for (const p of result.activeJobs ?? []) next[p.recordingId] ??= p;
+        return next;
+      });
       setLibraryProblem(null);
     } catch (err) {
       if (request !== libraryRequest.current) return;
@@ -334,7 +340,7 @@ function readTransparency(): number {
   try { return glassTransparency(localStorage.getItem('vl.glassLevel')); } catch { return DEFAULT_TRANSPARENCY; }
 }
 
-function GlassMode({ api }: { api: VLApi }) {
+function GlassMode({ api, appearance }: { api: VLApi; appearance: keyof typeof appearances }) {
   const [enabled, setEnabled] = useState(readGlass);
   const [level, setLevel] = useState(readTransparency);
   const adjust = (value: number) => {
@@ -343,7 +349,23 @@ function GlassMode({ api }: { api: VLApi }) {
     setLevel(value);
     try { localStorage.setItem('vl.glassLevel', String(value)); } catch { /* Session only. */ }
   };
-  const [reduced, setReduced] = useState(false);
+  const [effect, setEffect] = useState<WindowMaterial>('solid');
+  const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  const mismatch = appearance !== 'system' && (appearance !== 'light') !== dark;
+  const caption = enabled ? glassCaption(effect, level, mismatch) : '';
+  const reduced = effect === 'reduced';
+  const hint = reduced ? (api.platform === 'darwin'
+    ? 'Check Reduce transparency and Increase contrast in System Settings → Accessibility → Display.'
+    : 'Glass is paused by your display accessibility settings.')
+    : effect === 'frosted' ? 'This window uses a sample tint. The desktop is unavailable.'
+    : mismatch && enabled ? 'Choose System theme to reveal more of the desktop while keeping text readable.'
+    : 'Glass mode · Move Lrny over a colorful window to see the system blur.';
+  useEffect(() => {
+    const scheme = matchMedia('(prefers-color-scheme: dark)');
+    const changed = () => setDark(scheme.matches);
+    scheme.addEventListener('change', changed);
+    return () => scheme.removeEventListener('change', changed);
+  }, []);
   useEffect(() => {
     const media = matchMedia(reducedGlass);
     const root = document.documentElement;
@@ -355,7 +377,7 @@ function GlassMode({ api }: { api: VLApi }) {
       if (!enabled || blocked) root.removeAttribute('data-glass');
       const material = await api.setWindowGlass(enabled && !blocked).catch(() => 'frosted' as const);
       if (request !== revision) return;
-      setReduced(enabled && (blocked || material === 'reduced'));
+      setEffect(!enabled ? 'solid' : blocked ? 'reduced' : material);
       if (enabled && !blocked && (material === 'native' || material === 'frosted')) root.dataset.glass = material;
       else root.removeAttribute('data-glass');
     };
@@ -376,18 +398,19 @@ function GlassMode({ api }: { api: VLApi }) {
   return (
     <>
       <button type="button" class="glass-mode" role="switch" aria-label="Glass mode" aria-checked={enabled}
-        aria-describedby={reduced ? 'glass-reduced' : undefined}
-        title={reduced ? 'Glass mode is paused by your system display settings' : 'Glass mode · Show the backdrop through the window'}
+        aria-describedby={caption ? 'glass-status' : undefined}
+        title={hint}
         onClick={toggle}>
         <IconGlass size={16} />
-        <span class="glass-caption">Glass mode{reduced && <small id="glass-reduced">Paused by system</small>}</span>
+        <span class="glass-caption">Glass mode{caption && <small id="glass-status">{caption}</small>}</span>
         <span aria-hidden="true" class={cx('switch', enabled && 'is-on')}><span class="switch-thumb" /></span>
       </button>
       {enabled && !reduced && (
         <label class="glass-level" title="Move right to show more of the backdrop">
-          Transparency
+          <span>Transparency</span>
           <input type="range" min="0" max="100" step="1" value={level}
             aria-label="Glass transparency" onInput={e => adjust(e.currentTarget.valueAsNumber)} />
+          <output>{level}%</output>
         </label>
       )}
     </>
@@ -478,22 +501,28 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         {recording?.active ? (
           <button type="button" class="side-status is-recording" onClick={() => navigate({ view: 'record' })} title={`Stop with ${labels.shortcut('R')}`}>
             <span class="rec-dot" aria-hidden="true" />
-            <span>Recording</span>
-            <span class="side-status-time">{duration(elapsed)}</span>
+            <span>{recording.idle ? recording.idle.stopIn === null ? 'Still recording' : 'Stopping in' : 'Recording'}</span>
+            <span class="side-status-time">{duration(recording.idle?.stopIn ?? elapsed)}</span>
           </button>
         ) : null}
         {running.map((p) => {
+          const job = jobProgress(p);
+          const title = library?.recordings.find(r => r.id === p.recordingId)?.title ?? 'Processing';
+          const description = [title, job.label, job.work, job.summary].filter(Boolean).join(' · ');
           return (
             <button
               type="button"
               key={p.recordingId}
               class="side-status"
-              title={`Processing “${library?.recordings.find((r) => r.id === p.recordingId)?.title ?? p.recordingId}”`}
+              title={description}
+              aria-label={description}
               onClick={() => navigate({ view: 'recording', id: p.recordingId })}
             >
               <Spinner size={12} />
-              <span class="side-status-name">{library?.recordings.find((r) => r.id === p.recordingId)?.title ?? 'Processing'}</span>
-              <span class="side-status-time">{`${Math.round(overallProgress(p) * 100)}%`}</span>
+              <span class="side-job">
+                <span class="side-status-name">{p.queued || running.length > 1 ? title : job.label}</span>
+                <span class="side-job-meta">{p.queued ? 'Queued' : job.count}</span>
+              </span>
             </button>
           );
         })}
@@ -510,7 +539,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
           </select>
           <IconChevronDown size={12} />
         </label>
-        <GlassMode api={api} />
+        <GlassMode api={api} appearance={appearance} />
       </div>
     </nav>
   );

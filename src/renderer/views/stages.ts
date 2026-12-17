@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // Friendly names for the pipeline stages, and overall progress of a run.
-import type { StageName } from '../../core/schemas.ts';
-import type { ProcessingState } from '../../shared/api.ts';
+import type { RunSummary, StageName } from '../../core/schemas.ts';
+import type { ProcessingState, StageProgress } from '../../shared/api.ts';
 
 export const STAGE_LABEL: Record<StageName, string> = {
   prepare: 'Prepare video',
@@ -39,13 +39,62 @@ export const STAGE_HINT: Record<StageName, string> = {
   knowledge: 'Merges decisions and facts into the project; repeats, changes and contradictions are flagged for review.',
 };
 
-/** 0..1 across all stages; a running stage counts by its own progress. */
+/** Only count measured work. Each stage has the same weight, regardless of duration. */
 export function overallProgress(p: ProcessingState): number {
-  if (!p.stages.length) return 0;
+  if (!p.stages.length || p.queued) return 0;
   let sum = 0;
   for (const s of p.stages) {
-    if (s.status === 'done' || s.status === 'cached' || s.status === 'skipped') sum += 1;
-    else if (s.status === 'running') sum += s.total > 0 ? Math.min(0.95, s.done / s.total) : 0.3;
+    if (s.status === 'done' || s.status === 'cached' || s.status === 'skipped') sum++;
+    else if (s.status === 'running' && s.total > 0) sum += Math.min(1, Math.max(0, s.done / s.total));
   }
-  return sum / p.stages.length;
+  return Math.min(p.running ? 0.99 : 1, sum / p.stages.length);
+}
+
+const units: Partial<Record<StageName, string>> = {
+  extract: 'task', verify: 'task', automate: 'workflow', segment: 'section', notes: 'section',
+  frames: 'frame', perceive: 'batch',
+};
+
+export function stageWork(s: StageProgress): string {
+  if (s.total <= 0 || s.status !== 'running') return '';
+  const label = units[s.stage];
+  if (!label) return Math.min(100, Math.floor(s.done * 100 / s.total)) + '% of stage';
+  return s.done + '/' + s.total + ' ' + label + (s.total === 1 ? '' : label === 'batch' ? 'es' : 's');
+}
+
+export function jobProgress(p: ProcessingState) {
+  const active = p.queued ? undefined : p.stages.find(s => s.status === 'running');
+  const complete = p.stages.filter(s => s.status === 'done' || s.status === 'cached').length;
+  const skipped = p.stages.filter(s => s.status === 'skipped').length;
+  const total = p.stages.length - skipped;
+  const count = total ? complete + '/' + total + ' stages done' : '';
+  const percent = Math.round(overallProgress(p) * 100) + '%';
+  const label = p.queued ? 'Queued' : active ? STAGE_LABEL[active.stage] :
+    p.stages.some(s => s.status === 'pending') ? 'Preparing' : 'Finishing';
+  const work = active ? stageWork(active) : '';
+  const summary = p.queued ? 'Waiting to process' : [count, skipped ? skipped + ' skipped' : '', total ? percent + ' overall' : ''].filter(Boolean).join(' · ');
+  return { active, label, work, count, percent, summary };
+}
+
+/** The summary counts completed responses. Retrieving a saved response never increases the model count. */
+export function runFigures(proc: ProcessingState | null, summary: RunSummary | null) {
+  const previous = proc?.previous;
+  const usage = proc?.summary ?? proc?.usage ?? summary;
+  const calls = usage ? Math.max(0, usage.calls - usage.cachedCalls) : 0;
+  const attempts = previous ? (previous.resume?.attempts ?? 1) + 1 : proc?.running ? 1 : summary?.resume?.attempts ?? 1;
+  const added = previous ? Math.max(0, calls - (previous.calls - previous.cachedCalls)) : summary?.resume?.newCalls ?? calls;
+  return { usage, calls, attempts, added };
+}
+
+export function resumeHint(summary: RunSummary | null) {
+  const point = summary?.resume;
+  if (point?.blocked === 'keyframes') return 'The saved frame selection cannot be reused. Check the frame limit in Settings → Advanced.';
+  if (point?.blocked === 'frames') return 'The screenshots are missing or the recording timeline changed.';
+  if (point?.blocked === 'extract') return 'Some saved drafts are missing or no longer match the current task inputs.';
+  if (point?.blocked) return '“' + STAGE_LABEL[point.blocked] + '” needs to run again. Its inputs changed or its saved result is missing.';
+  if (!point?.stage) return 'Resume checks for saved work before sending any new requests.';
+  if (point.stage === 'extract' && point.total) {
+    return 'Write the steps · ' + point.done + ' of ' + point.total + ' tasks saved. Resume checks and reuses matching drafts.';
+  }
+  return 'Stopped at “' + STAGE_LABEL[point.stage] + '”. Resume reuses matching work.';
 }

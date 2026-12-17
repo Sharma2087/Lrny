@@ -4,6 +4,7 @@
 // Library reads and review edits for the renderer. Frames and videos are served through the vl-file:// protocol,
 // which only serves files inside the library.
 import { net, protocol } from 'electron';
+import { REMUX_NAME } from '../core/media/prepare.ts';
 import { localVideoResponse, videoContentType } from './local-video.ts';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
@@ -32,7 +33,8 @@ import { deleteRecording, deleteWorkflow, listRecordings, listWorkflows, readSes
 import { readSent } from '../core/llm/audit.ts';
 import { lib, rec } from '../core/paths.ts';
 import { createProject, deleteProject, listProjects, projectDir, projectRecordings, projectWorkflows, readProject, updateProject, workflowProject } from '../core/projects.ts';
-import { askQuestion, dismissQuestion, readQuestions, recordAnswer, withAnswer } from '../core/questions.ts';
+import { askQuestion, dismissQuestion, readQuestions, recordAnswer } from '../core/questions.ts';
+import { saveOwnerAnswer } from './question-review.ts';
 import { understand, understandProject, workflowReadiness } from '../core/understanding.ts';
 import { approveReviewedWorkflow, reviewAfterEdit, reviewSpeakers } from '../core/workflow-review.ts';
 import { summarizeSpeakers, transcriptPage, evidenceTranscript } from '../core/transcript-speakers.ts';
@@ -175,6 +177,17 @@ export class LibraryService {
     const transcript = await this.transcript(id, library);
     const notes = MeetingNotes.safeParse(await readJsonIfExists(rec.notes(dir)));
     const video = join(dir, session.media.file);
+    let seekableVideoUrl: string | null = null;
+    // Do not trust a file path from cached JSON. Only the known local remux can be offered for seeking.
+    const copy = rec.workFile(dir, REMUX_NAME);
+    if (existsSync(video) && existsSync(copy)) {
+      try {
+        const prepared = await readJsonIfExists<{ path: string }>(rec.workFile(dir, 'prepare.json'));
+        if (prepared?.path === copy && statSync(copy).mtimeMs >= statSync(video).mtimeMs) {
+          seekableVideoUrl = fileUrl(library, copy);
+        }
+      } catch { /* Cache was removed, keep the original available. */ }
+    }
     // A missing or unreadable project must not make the recording itself unavailable.
     const project = session.project ? await readProject(library, session.project).catch(() => null) : null;
     return {
@@ -182,6 +195,7 @@ export class LibraryService {
       projectFacts: project && project.slug === session.project ? recordingFacts(project, id) : null,
       session: this.processes.isRunning(id) ? { ...session, status: 'processing' } : session,
       dir,
+      seekableVideoUrl,
       videoUrl: existsSync(video) ? fileUrl(library, video) : null,
       processing: this.processes.get(id),
       speakers: summarizeSpeakers(transcript),
@@ -380,14 +394,12 @@ export class LibraryService {
   // Questions for the owner
   // -------------------------------------------------------------------------
 
-  async answerQuestion(slug: string, questionId: string, answer: string): Promise<WorkflowDetail> {
+  async answerQuestion(slug: string, questionId: string, answer: string, expectedVersion?: number): Promise<WorkflowDetail> {
     const library = this.getLibrary();
     // Who answered is part of the evidence: the answer becomes knowledge agents rely on.
     const by = this.getOwner();
-    const q = await recordAnswer(library, slug, questionId, answer, by);
     const before = await readWorkflow(library, slug);
-    const wf = withAnswer(before, q, answer, by);
-    await writeWorkflowJson(library, wf);
+    const wf = await saveOwnerAnswer(library, before, questionId, answer, by, expectedVersion);
     await refreshPack(library, wf);
     // An answer adds knowledge and changes no step, so a brief that matched the workflow still does: it moves on with
     // the version instead of being marked out of date.

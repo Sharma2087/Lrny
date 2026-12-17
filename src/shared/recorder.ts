@@ -4,6 +4,8 @@
 // What main tells the hidden recorder window to build (src/recorder/recorder.ts).
 
 export interface RecorderStart {
+  /** Only for meeting audio and live pages. */
+  watchActivity?: boolean;
   /** The microphone, on the left channel ("me"). Only with layout me-them. */
   microphone: boolean;
   /** The captured source's own sound: system audio for a screen or window, the page for a link. */

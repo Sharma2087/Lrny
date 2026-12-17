@@ -65,6 +65,12 @@ Required access records service requirements separately from runtime permissions
 
 The read-only `check_workflow_access` MCP tool compares an approved workflow revision with metadata supplied by the calling agent. It neither contacts the services nor reads credentials or persists the inventory. Its result depends on the accuracy and completeness of the host's inventory and scope confirmation. A receiving client must enforce its own permissions. An available write tool still requires approval for the intended target and change. Changes to an approved workflow's access requirements return it to draft before the new requirements can be published.
 
+## Workflow question review
+
+Project matching and searching a user-selected Markdown or text file run locally. The file is held in the current review. **Review evidence** prepares a local preview. **Check this question** sends the previewed text through the selected reasoning engine and the existing masking, local-only and audit controls. It can include a user-selected excerpt, step titles, cited text, nearby transcript cues and relevant current approved project facts. A changed destination or changed evidence requires a fresh preview. No image is included in this request. The request is recorded in the source recording’s `sent.jsonl`. Lrny accepts only a whole sentence or the complete displayed passage as a suggested quote. Check the original context for exceptions or later corrections.
+
+**Ask project agent** writes a one-time folder after workflow approval and explicit folder selection. It includes selected questions, related titles, any assumptions and only individually selected screenshots. Images are unmasked. Pick a private destination and check indexing, version control and sync settings. This export is independent of automatic project folder sync. Lrny does not start an agent session or grant service access. User-pasted replies are suggestions, checked against the workflow version and open question IDs. Source claims need human verification. A saved answer can update an approved skill. A separately proposed project fact stays in draft until reviewed.
+
 ## Private meeting reviews
 
 Opening a transcript review is a local operation. The app keeps its canonical transcript and private drafts in `.meeting-reviews/<id>/` inside the selected library. The meeting list can reopen them. Reading the passages around a citation stays on this computer and leaves the saved handoff unchanged. When a reviewer opens a project fact’s recording, the viewer checks that the recording still belongs to that project. The media file protocol and the agent file reader exclude that directory, including resolved links into it. These are local files under the operating system account. A person or process with filesystem access may still read them. Existing recordings, their processing settings and any previous exports retain their own permissions.
@@ -136,6 +142,7 @@ Record checks access before showing screen or window thumbnails. With screen acc
 - **Meetings** (system audio, a link or an import) need you to confirm that everyone agreed to be recorded, every
   time.
 - **A window’s sound.** On macOS 14.2 and later, isolated audio covers the selected app, potentially including its other tabs. A missing tap stops capture. The app never substitutes system loopback. Whole-computer audio requires explicit selection. Silent app recording disables microphone and click tracking. Link recording captures one page.
+- **Meeting inactivity** uses only tracks granted for the recording. The hidden recorder compares a 64 × 36 picture in memory and checks sound levels. It sends activity categories to the local app. The check saves no extra images or audio clips and calls no model. A long quiet ending can add its duration and whether Lrny stopped automatically to the local session metadata. The original recording includes the quiet time. The normal processing and engine settings still apply.
 - **The link player** is a sandboxed window on its own browser profile. Pages get no microphone, camera, screen or
   other permission, and downloads and links into other apps are refused.
 
@@ -167,7 +174,7 @@ What people say and what screens show ends up in skills that agents read, so:
   recording you started. Nothing else gets any permission.
 - Navigation away from the app's pages is blocked, and `https://` links open in your browser.
 - The recording pill (the small always-on-top controls) is its own sandboxed page with its own bridge: it receives
-  the recording's state and can send one of seven fixed actions (stop, marker, silent, listen, show or hide the
+  the recording's state and can send one of eight fixed actions (stop, keep recording, marker, silent, listen, show or hide the
   player, open the app). It gets no access to the library or the app's API, and is never the focused window.
 - The link player is silent by its own switch (the page and its pop-ups are muted), not by the capture: nothing a
   page does, and no recording that ends early, puts it on your speakers. The development live check (the `link`

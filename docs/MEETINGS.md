@@ -18,6 +18,8 @@ This walkthrough takes one answer from the meeting, checks it against the transc
 
 Use a recording when the location of a button or the sequence of screens matters. A transcript can preserve what people said about a screen, but it supplies no screenshot evidence. Lrny does not join live calls. Confirm permission to record, process and share before using real material.
 
+**If the meeting window stays open**, [check the ending](REFERENCE.md#when-a-meeting-goes-quiet) before relying on the transcript. An early last line can also mean missing audio. For an interrupted run, [resume the recording’s processing](REFERENCE.md#resuming-after-a-timeout).
+
 ## 1. Find the exception
 
 Import the sample and keep speaker labels for this exercise. Under **Speakers**, select **Alex**. There are two passages.

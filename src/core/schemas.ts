@@ -4,7 +4,7 @@
 // Every file format Lrny reads or writes, plus the shapes the models must return.
 // Model-facing schemas use a portable subset: closed objects, every key present, null instead of optional.
 import { z } from 'zod';
-import { AUTOMATION_SCHEMA, NOTES_SCHEMA, PROJECT_SCHEMA, SESSION_SCHEMA, WORKFLOW_SCHEMA, type StageName } from './constants.ts';
+import { AUTOMATION_SCHEMA, NOTES_SCHEMA, PROJECT_SCHEMA, SESSION_SCHEMA, STAGES, WORKFLOW_SCHEMA, type StageName } from './constants.ts';
 
 export { AUTOMATION_SCHEMA, EVIDENCE_WEIGHT, GRADE_VALUE, NOTES_SCHEMA, PROJECT_SCHEMA, SESSION_SCHEMA, STAGES, WORKFLOW_SCHEMA, type StageName } from './constants.ts';
 
@@ -65,6 +65,16 @@ export type RecordingStatus = z.infer<typeof RecordingStatus>;
 export const RunSummary = z.object({
   startedAt: z.string(),
   finishedAt: z.string().nullable(),
+  /** One logical job across retries. Older summaries describe a single attempt. */
+  resume: z.object({
+    attempts: z.number().int().positive(),
+    newCalls: z.number().int().nonnegative(),
+    stage: z.enum(STAGES).nullable(),
+    done: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
+    blocked: z.enum(STAGES).nullable(),
+    frameLimit: z.number(),
+  }).nullable().default(null),
   calls: z.number(),
   inputTokens: z.number(),
   outputTokens: z.number(),
@@ -93,6 +103,8 @@ export const Session = z.object({
   display: DisplayInfo.nullable(),
   media: MediaInfo,
   audioLayout: AudioLayout,
+  /** Long, quiet and unchanged ending observed locally. Never a destructive trim point. */
+  idleEnding: z.object({ seconds: z.number().int().nonnegative(), autoStopped: z.boolean() }).nullable().default(null),
   // A track header alone says nothing about its samples. null = older session or still recording.
   audioCheck: z.enum(['off', 'missing', 'unverified', 'quiet', 'signal']).nullable().default(null),
   participants: z.array(Participant),
@@ -840,6 +852,6 @@ export type ProgressEvent =
   | { type: 'warning'; stage?: StageName; message: string; fix?: string }
   | { type: 'usage'; calls: number; cachedCalls: number; inputTokens: number; outputTokens: number }
   | { type: 'result'; workflows: string[]; summary: RunSummary }
-  | { type: 'error'; stage?: StageName; message: string; fix: string | null }
+  | { type: 'error'; stage?: StageName; message: string; fix: string | null; summary?: RunSummary }
   | { type: 'log'; message: string };
 

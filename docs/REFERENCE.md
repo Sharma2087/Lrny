@@ -52,7 +52,7 @@ If the app can’t open the library, check **Settings → Library & storage**. C
 
 ### Recording a link in the background
 
-Keep **Record silently** on to capture only the page without hearing it. Open **Playback options** to choose whether to hide the player, rewind and stop at the end. A live stream needs a manual stop.
+Keep **Record silently** on to capture only the page without hearing it. Open **Playback options** to choose whether to hide the player, rewind and stop at the end. For live streams, you can [enable an idle stop](#when-a-meeting-goes-quiet).
 
 After editing the address, choose **Open** to load it or **use the open page** to restore the current address. Check the player and confirm consent. Lrny checks that the URL still matches before capturing the page.
 
@@ -73,6 +73,32 @@ out of every site. Some sites refuse to sign in inside an embedded browser; for 
 the time, for a link the video position and the Silent / Listen switch and Show player, Marker and Stop. It never
 takes the keyboard from the app you're in, isn't shown for a whole-screen recording (it would be in the picture), and
 Settings → Recording turns it off. A supported Mac window can use **Record silently** for playback. This mutes the selected app while recording, including other audio in that app. Leave it off for a live call you need to hear.
+
+### When a meeting goes quiet
+
+A window can stay open after everyone leaves. On a live link or a screen or window with app or computer audio, Lrny checks the recorded audio channels and a small local copy of the picture. A still slide with someone talking, a silent demonstration with changing screens and short breaks can all continue. The check uses the captured sound even when **Record silently** is on.
+
+- By default, after 20 minutes with no detected sound and no significant picture changes, Lrny asks **Is the meeting over?** and continues recording. Choose **Stop recording** to finish.
+- To leave a recording unattended, turn on **Auto-stop when idle** before starting. Once sound has been detected, the same 20-minute check starts a one-minute countdown. New sound, visible changes or a marker cancel the countdown. **Keep recording** in Record or the menu bar, or **Keep** in the floating controls, disables automatic stopping for the rest of that recording.
+- A missing signal from the beginning, gaps in monitoring or an explicit playback pause can prevent an automatic stop. Background sound, microphone noise and moving tiles can keep the recording active. If the app says **Auto-stop paused**, check the source and stop manually when finished. For a video of known length use **Stop when the video ends**.
+- The entire captured file stays in the library, including quiet time. Local speech detection selects clips for recognition. A full scan still takes time. Lrny can skip repeated screenshots of a long, stationary ending after checking the video, transcript and tracked activity. A later screen change or click still counts.
+- If a transcript ends at least 20 minutes before the video, open the recording and choose **Check ending**. This also works on older recordings with a saved timed transcript. Playback opens paused about five seconds before the last transcript line ends. Listen for missed words and check for visual steps. If playback is unavailable, open the original file from the recording folder. A transcript gap alone cannot establish whether the meeting ended or an audio input failed.
+
+### Following processing in the Library
+
+The clock beside the stage measures elapsed time in that stage. **Write the steps · 4/5 tasks** means four identified tasks have been drafted. **8/14 stages done · 63% overall** includes work within the current stage. This estimate gives each stage equal weight. It can hold steady while an engine works on a single task. Open the row for individual stages, warnings and retry options. A queued job is waiting for active recording or an earlier job to finish.
+
+### Resuming after a timeout
+
+1. Open the recording in **Library → Recordings**. The message shows the last stage and how many tasks were saved. **Write the steps** drafts instructions from recorded evidence. A timeout here means the model request did not finish in time. It does not establish a permission problem in the app shown in the recording.
+2. Choose **Resume**. A **cached** stage used a saved result. **3 reused · Writing “Report release”** means that three drafts were recovered and one remains. Later stages, including **Check against the evidence**, may still need model calls.
+3. If an input changed or a saved result is missing or damaged, Lrny can pause before repeating work. Restore the earlier settings and choose **Resume**, or select **Reprocess changes** to allow affected stages to run again. Check the destination first. Reprocessing can send screenshots or transcripts to the selected engine and consume more tokens.
+
+If you cancel while Lrny is still checking earlier stages, the previous checkpoint remains available. New stage results include a content checksum. Older recordings without a checksum still use input and stage checks.
+
+**Run summary** adds the processing time and reported tokens across attempts. **Model responses** counts completed, uncached results. **Sent to engines** counts requests, including retries and failures. A timed-out request can still incur provider charges even when no usage was returned. Waiting between attempts adds no processing time. Choosing **Process again** after success begins a separate run.
+
+Codex workflow drafting stops after five minutes without CLI output, or after twenty minutes overall per request. A slow model can be silent while working. Lrny waits for you to resume that task. It keeps completed results in the recording’s local `.vl` folder. Keep the folder with the recording. A higher frame budget applies to new jobs. Lowering it may require a new frame selection. Older runs may lack partial counts, but Lrny checks for matching responses when available.
 
 ### Recording health and recovery
 
@@ -111,7 +137,7 @@ After approval, linked project skills carry a machine-readable `references/acces
   <kbd>Y</kbd> confirms an assumption as it stands, <kbd>N</kbd> lets you type what's right, <kbd>S</kbd> skips. Every
   answer is saved as you go. A project's **Automation** tab adds its workflows up and answers across all of them.
 - **Automation:** below that, the brief and the dry run's verdict (ready / needs answers / not ready); after edits,
-  **Write again** rebuilds it. A skipped step appears under **Not rehearsed**. Confirming the instruction during review does not fill that gap. Resolve disputed targets and repeat the dry run to check coverage. An answer alone leaves the workflow version unchanged. Each
+  **Write again** rebuilds it. A skipped step appears under **Not rehearsed**. Confirming the instruction during review does not fill that gap. Resolve disputed targets and repeat the dry run to check coverage. Saving an answer advances the workflow version. Recheck any affected draft steps. Each
   pack's `AUTOMATION.md` is linked from its `SKILL.md` and lists what is still assumed.
 - **Ask:** a project's Ask tab answers a question from the project's own knowledge and workflows, with the sources
   it stands on (who said it, in which recording, when), how sure it is, and what it had to assume. What the project
@@ -119,6 +145,18 @@ After approval, linked project skills carry a machine-readable `references/acces
   reasoning engine receives the question, project title and description, and matching sources. These can include labelled drafts and quoted evidence. Lrny keeps each completed exchange in the project's `asks.jsonl`.
 - **Use approved knowledge in a code project.** Open the Lrny project’s **Agents** tab and link the existing workspace once. Choose the skill roots your agent reads. Check the sync result for drafts and skipped items. Open the workflow from that list to review it. Subsequent syncs write reviewed steps, decisions, the workflow graph and project knowledge into that folder. In your agent, open the same workspace, start a chat and paste the starter prompt. Personal skill installs use `~/.claude/skills` or `~/.agents/skills`. The old Codex-specific install target still points to its legacy directory.
 - **Use a hosted project.** Export the project file from the Agents tab, inspect the exact Markdown, save it locally and add it to **Sources** in ChatGPT Projects or **Project knowledge** in Claude Projects. Assigned task owners and source attribution have separate switches, both off initially. Replace the saved source after an approved revision. ChatGPT Work can also use a local folder explicitly attached to the project where workspace policy allows. Lrny does not connect your accounts or upload the file.
+
+### Check questions against a project
+
+The **Step review** counter tracks cards in the current pass. A long recording can have 51 steps and only one open question. Open the **questions** button on the workflow or **open questions** in step review. In the one-at-a-time answer flow, use **Check project knowledge**. Standalone dry-run assumptions keep their own confirmation flow.
+
+1. **Choose a project.** If a single recording is unassigned, use **Link recording** to file it under an existing or new Lrny project. This checks the existing knowledge without reprocessing the recording or merging its notes. Approved skills from that recording can sync to linked folders. Use **Project folders** to set up a Claude Code, Codex or other agent workspace. For multiple recordings, file every source under the same project first.
+2. **Check the short list.** Start with **Needs review**. For lists longer than eight questions, type in **Find a question**. With the question list focused, use ↑ and ↓ to move through it. **Project matches** shows exact questions with current, uncontested, approved Q&A. Check the scope and any assumptions. You can select several matching recorded questions together. Save any answer you edit individually. Lrny keeps unsaved edits as you switch questions and warns you before you close the review. Owner requests stay individually reviewable. Saving writes workflow knowledge. On a draft, **Done** returns you to the step you were reviewing. An answer that changes a previously checked step puts it back in the review queue. An approved workflow can update installed skills and linked folders. To reuse a new answer across workflows, select **Also propose as draft knowledge** on an approved project workflow. Review the draft under **Project → Knowledge**.
+3. **Look for missed evidence.** Choose **Use project notes** to search a UTF-8 Markdown or text file up to 1 MB during this review. Matching passages are keyword suggestions. Choose one or paste an excerpt. **Review evidence** previews the question, step titles, selected excerpt, citations, nearby speech and relevant project facts locally. Check the destination. Only **Check this question** asks the reasoning engine. **Stop check** cancels the request, though a provider may already have received the text. A suggestion must reproduce a whole sentence or the entire displayed passage. If a project is no longer available, you can still review the recording without its facts. Reopen the preview if the sources change. Verify its meaning and applicability before saving. If evidence is missing, leave the question open.
+4. **Ask your own agent.** After workflow approval, choose **Ask project agent** and select up to 200 questions. Expand **Include screenshots** to inspect and select up to 12 full images cited by these questions. All images start off. A selected image stays selected only while a selected question still cites it. Check for sensitive content, then save into a private folder accessible to your agent. Each export creates a new folder and remains there until you remove it. It does not update automatically.
+5. In the agent’s project chat, ask “Read QUESTIONS.md in the folder I selected. Check current documentation first. Ask before using any read-only connections. Return the requested JSON and ask me only about unresolved gaps.” Lrny cannot inspect a private chat, authenticate to those tools or enforce the agent’s permissions. Inspect the reply, then choose **Paste agent reply → Review suggestions** on the same workflow version. Verify each citation in the original system. A suggested next check can stay unanswered. Save any answers you want to keep before closing. Re-export after edits or approval changes.
+
+For example, a deployment runbook might locate the pipeline manifest while the recording shows where to find the failed job. Neither establishes that the agent may rerun a production build. Verify the service, environment and authorization separately.
 
 ## User guide and policy notice
 
@@ -132,13 +170,18 @@ At the bottom of the sidebar, turn on **Glass mode** below the theme menu. It wo
 
 To see the effect, move the window over a colorful background. On macOS, Lrny uses the system’s blurred window material. Windows 11 version 22H2 and later use Acrylic. The browser preview and unsupported systems use a sample backdrop. A solid wallpaper, a full-screen window, or a theme that differs from the system can make the effect subtler. Lrny uses the system compositor for this effect and needs no screen recording permission. The recording controls and teleprompter keep their own backgrounds.
 
-If the switch says **Paused by system**, your display settings request less transparency or higher contrast. Lrny keeps your choice and restores Glass when the system allows it.
+For the clearest test, choose **System theme**, set **Transparency** to **100%** and move the window over a colorful background. The percentage controls how much tint Lrny adds over the system blur. The system still controls how much detail comes through.
+
+- **System blur** means the app requested the native window material successfully.
+- **Extra tint for contrast** means the app and system use opposite light and dark appearances. Switch to **System theme** for less tint.
+- **Tint only** means the desktop cannot show through in this window. This includes the browser preview.
+- **Paused by system** means your display settings request less transparency or higher contrast. On Mac, review **System Settings → Accessibility → Display**. Keep the accessibility options you need. Lrny remembers the switch and restores Glass when the system allows it.
 
 Compare the browser’s [Light](examples/library-glass-light.png) and [Dark](examples/library-glass-dark.png) previews with the same sample workflows.
 
 ### Offline guide
 
-Open **User guide** in the sidebar for a searchable, 25-page offline PDF with screenshots and a linked contents page. See pages 4–7 for local model setup, 11–14 for tracing and approving a skill, 15–18 for meetings and project knowledge, and 19–21 for agent access. Page 24 covers common problems. Page 25 shows how to review and share a sanitized report. In **Settings → Policy notice**, review the dated Claude Code and Codex account guidance and the official provider sources. [User guide (PDF)](Lrny-User-Guide.pdf) · [Provider policy review](PROVIDER_POLICY.md)
+Open **User guide** in the sidebar for a searchable, 27-page offline PDF with screenshots and a linked contents page. See pages 4–7 for local model setup, 11–14 for tracing and approving a skill, 15–18 for meetings and project knowledge, and 19–21 for agent access. Page 24 covers common problems. Page 25 shows how to review and share a sanitized report. Page 26 covers questions, project evidence and agent replies. Page 27 covers quiet endings and interrupted processing. In **Settings → Policy notice**, review the dated Claude Code and Codex account guidance and the official provider sources. [User guide (PDF)](Lrny-User-Guide.pdf) · [Provider policy review](PROVIDER_POLICY.md)
 
 ## Choose a speech model
 
@@ -198,6 +241,8 @@ In **Library → Create skill**, you can also open an existing recording or impo
 
 Open a draft workflow and choose **Review workflow**. Each card shows the proposed instruction and its available evidence. Review the flagged steps first, edit the wording if needed, and check each step. Skip leaves an item for later. Editing a checked draft instruction reopens it for review. Approve the whole workflow at the finish before installing it. If another recording changed an approved workflow, the review includes its earlier wording when available.
 
+When several simple read steps have strong screenshot evidence and clear service scope, **Group read steps** lets you inspect and select them together. Changes, runs, sends, decisions and unclear targets stay in individual review. Grouping never approves the workflow.
+
 To see just the facts citing a recording, expand the list under **Project** on that recording. Choose a fact to open it in **Knowledge**. Repeated rules can cite multiple recordings. Flagged entries appear first.
 
 On a project with facts waiting, choose **Review facts**. The bulk approval button on **Draft facts** checks that the eligible drafts still match the ones displayed. If processing changed the list, review the refreshed drafts before approving. A contradiction shows the two accounts and their sources. Resolve it, then approve the wording you want agents to use. The finish shows how many facts still need attention and links to the project's agent folders. A letter shown on the card or a click commits an approval. Escape closes the review.
@@ -248,7 +293,7 @@ The terminal command reads your selected library and settings. For a key-based e
 visuallearner import <video> [--transcript f.vtt] [--title t] [--notes n] [--project slug] --consent [--process]
 visuallearner process <recording-dir|id> [--provider codex|claude-code|anthropic|openai|handoff] [--model m]
                       [--perception p[:model]] [--reasoning p[:model]] [--max-frames 160]
-                      [--install claude,codex,agents] [--merge slug] [--fresh stage,…] [--json]
+                      [--install claude,codex,agents] [--merge slug] [--fresh stage,…] [--allow-rebuild] [--json]
 visuallearner merge <recording> <workflow-slug>
 visuallearner list | show <slug> [--format skill|json|steps|mermaid] | approve <slug>
 visuallearner automate <slug> [--reasoning p[:model]]   (rebuild the automation brief and dry run)
@@ -263,8 +308,7 @@ visuallearner models list | models download
 visuallearner mcp | doctor
 ```
 
-In a dev checkout run it as `node dist/cli.cjs …` (or `npm run cli -- …`). Processing caches every stage; after a
-cancel or failure, run the same command again to resume.
+In a dev checkout run it as `node dist/cli.cjs …` (or `npm run cli -- …`). After a cancellation or failure, run the same command again to resume. If previously completed work cannot be reused, `--allow-rebuild` permits reprocessing the affected stages. Use `--fresh` only when you intend to bypass the cache.
 
 ## Library and MCP
 

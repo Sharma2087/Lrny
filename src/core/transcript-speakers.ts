@@ -9,7 +9,7 @@ export interface SpeechGroup {
   kind: 'speaker' | 'estimate' | 'channel' | 'unlabelled';
   passages: number;
 }
-export interface SpeakerSummary { total: number; groups: SpeechGroup[] }
+export interface SpeakerSummary { lastEnd?: number; total: number; groups: SpeechGroup[] }
 export interface PassagePage {
   offset: number;
   total: number;
@@ -34,13 +34,17 @@ function sourceLabel(segment: TranscriptSegment, transcript: Transcript): Omit<S
 /** Counts only source labels on actual passages. The attendee roster can include silent participants. */
 export function summarizeSpeakers(transcript: Transcript | null): SpeakerSummary {
   const groups = new Map<string, SpeechGroup>();
+  let lastEnd = 0;
   if (transcript) for (const segment of transcript.segments) {
+    if (typeof segment.text === 'string' && segment.text.trim() && Number.isFinite(segment.end)) {
+      lastEnd = Math.max(lastEnd, segment.end);
+    }
     const source = sourceLabel(segment, transcript);
     const group = groups.get(source.key);
     if (group) group.passages++;
     else groups.set(source.key, { ...source, passages: 1 });
   }
-  return { total: transcript?.segments.length ?? 0, groups: [...groups.values()] };
+  return { ...(lastEnd ? { lastEnd } : {}), total: transcript?.segments.length ?? 0, groups: [...groups.values()] };
 }
 
 /** Offset is within the selected source. Preserve original cue indexes for citations in private review. */

@@ -24,6 +24,25 @@ export interface ReviewChanges {
   workflow: FieldChange[];
 }
 
+export interface ReviewPosition { queue: string[]; index: number; outcomes: Record<string, string>; version: number }
+
+/** Return to the same step after an answer. Revisit invalidated checks, including steps previously approved together. */
+export function afterQuestionReview(position: ReviewPosition | undefined, before: Workflow, after: Workflow): ReviewPosition | undefined {
+  if (!position || position.version !== before.version || before.slug !== after.slug) return;
+  const steps = reviewableSteps(after);
+  const ids = new Set(steps.map(s => s.id));
+  const prior = reviewableSteps(before);
+  if (ids.size !== prior.length || prior.some(s => !ids.has(s.id))) return;
+  const confirmed = new Set(prior.filter(s => s.confirmed).map(s => s.id));
+  const reopened = new Set(steps.filter(s => !s.confirmed && confirmed.has(s.id)).map(s => s.id));
+  const outcomes = { ...position.outcomes };
+  for (const id of reopened) delete outcomes[id];
+  const past = position.queue.slice(0, position.index).filter(id => !reopened.has(id));
+  const rest = position.queue.slice(position.index);
+  const revisit = [...reopened].filter(id => !rest.includes(id));
+  return { version: after.version, index: past.length, queue: [...past, ...rest, ...revisit], outcomes };
+}
+
 export const reviewableSteps = (wf: Workflow) => wf.nodes.filter((n) => n.type !== 'start' && n.type !== 'end');
 
 function destination(wf: Workflow, id: string): string {

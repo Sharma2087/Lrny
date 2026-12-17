@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { createRecording, readSession, updateSession } from '../core/library.ts';
 import { finished } from 'node:stream/promises';
 import { inspectSavedMedia } from '../core/media/inspect.ts';
+import { CaptureIdle } from '../shared/capture-idle.ts';
 import { MAX_PENDING_BYTES } from '../shared/recorder.ts';
 import { rec } from '../core/paths.ts';
 import type { DisplayInfo, RawTimelineEvent, Session } from '../core/schemas.ts';
@@ -39,6 +40,7 @@ export interface CapturePlan {
   kind: NonNullable<RecordingState['kind']>;
   surface: NonNullable<RecordingState['surface']>;
   silentApp?: boolean;
+  stopWhenIdle?: boolean;
   title: string;
   notes: string;
   /** The session.json fields this kind of recording sets (source, display, audio layout, participants, capture…). */
@@ -93,6 +95,8 @@ interface Active {
   maxWriteMs: number;
   signal: RecordingState['audioSignal'];
   issue: CaptureIssue | null;
+  idle: CaptureIdle | null;
+  ending: Session['idleEnding'];
   metadata: Promise<unknown>;
   mediaStartedAt: number | null;
   startedAt: number;
@@ -172,6 +176,8 @@ export class RecordingController {
     return {
       active: Boolean(a),
       phase: a?.stopping ? 'saving' : a?.mediaStartedAt && a.nextSeq > 0 ? 'recording' : 'starting',
+      idleGuard: a && !a.stopping && a.mediaStartedAt && Date.now() - a.mediaStartedAt > 8000 ? a.idle?.guard(Date.now()) : null,
+      idle: a && !a.stopping ? a.idle?.notice(Date.now()) ?? null : null,
       audioSignal: a?.signal ?? 'off',
       chunks: a?.nextSeq ?? 0,
       kind: a?.plan.kind ?? null,
@@ -207,6 +213,7 @@ export class RecordingController {
         : 'Close other screen-capture apps and try again.';
     const plan: CapturePlan = {
       kind: 'screen',
+      stopWhenIdle: options.stopWhenIdle === true && options.systemAudio,
       silentApp: appAudio ? !!options.silentApp : undefined,
       surface: source.id.startsWith('window:') ? 'window' : 'screen',
       title: options.title.trim() || 'Untitled recording',
@@ -234,6 +241,7 @@ export class RecordingController {
         sourceAudio: options.systemAudio,
         layout: 'me-them',
         watchForDeadAudio: true,
+        watchActivity: options.systemAudio,
         captureFix: screenFix,
         sourceAudioDevice: appAudio ? { label: appAudio.label, app: appAudio.app } : null,
       },
@@ -288,6 +296,8 @@ export class RecordingController {
       metadata: Promise.resolve(),
       signal: plan.recorder.microphone || plan.recorder.sourceAudio ? 'waiting' : 'off',
       issue: null,
+      idle: plan.recorder.watchActivity ? new CaptureIdle(plan.stopWhenIdle === true) : null,
+      ending: null,
       lastWrite: Date.now(),
       mediaStartedAt: null,
       startedAt: Date.now(),
@@ -323,6 +333,7 @@ export class RecordingController {
           ...plan.input,
           onEvent: (e) => {
             if (e.type === 'click') a.clicks++;
+            if (e.type !== 'focus') a.idle?.sample(Date.now(), 'motion');
             writer.append(e);
           },
           onWarning: (m) => this.warn(a, m),
@@ -353,9 +364,17 @@ export class RecordingController {
     return { id: entry.id };
   }
 
+  keepRecording(id: string | null): void {
+    const a = this.active;
+    if (!a || a.id !== id || a.stopping || !a.idle) return;
+    a.idle.keep();
+    this.onState(this.state());
+  }
+
   addMarker(label: string | null): void {
     const a = this.active;
     if (!a || a.stopping) return;
+    a.idle?.sample(Date.now(), 'motion');
     a.markers++;
     a.writer.append({ type: 'marker', at: Date.now(), label });
     this.onState(this.state());
@@ -364,6 +383,9 @@ export class RecordingController {
   async stop(reason: StopReason = 'manual'): Promise<{ id: string } | null> {
     const a = this.active;
     if (!a) return null;
+    // Snapshot at stop, before encoder flush and verification. Never shorten the saved file.
+    const seconds = a.idle?.tailSeconds(Date.now());
+    if (!a.stopping && seconds && !a.ending) a.ending = { seconds, autoStopped: false };
     a.stopping ??= Promise.resolve().then(async () => {
       this.onState(this.state());
       try {
@@ -443,6 +465,7 @@ export class RecordingController {
       s.media.mediaStartedAt = started;
       s.media.hasAudio = verified?.hasAudio ?? false;
       s.media.durationSec = verified?.durationSec ?? (a.mediaStartedAt && verified ? Math.max(0, (a.lastWrite - started) / 1000) : null);
+      s.idleEnding = a.ending;
       s.audioCheck = verified?.check ?? 'unverified';
       const details: string[] = a.issue === 'start' ? (a.warnings.length ? [] : [a.plan.noVideoFix]) : a.issue ? [issues[a.issue]] : [];
       if (verified?.sourceSignal === false && verified.micSignal === true) {
@@ -475,6 +498,22 @@ export class RecordingController {
           void this.stop('auto');
         },
       );
+    });
+    ipcMain.on('rec:activity', (e, value: unknown) => {
+      const a = own(e);
+      if (!a?.idle || a.stopping || !a.mediaStartedAt) return;
+      const now = Date.now();
+      const ready = a.nextSeq > 0 && now - a.lastWrite < 5000 && !a.issue;
+      // A page may acquire a video after capture starts. Respect explicit pause and finite playback.
+      const playback = a.media && (a.media.durationSec !== null || (a.media.paused && !a.media.ended));
+      const sample = ready && !playback && (value === 'sound' || value === 'motion' || value === 'still') ? value : 'unknown';
+      const before = a.idle.notice(now);
+      const stop = a.idle.sample(now, sample);
+      const after = a.idle.notice(now);
+      if (stop && after) {
+        a.ending = { seconds: after.seconds, autoStopped: true };
+        void this.stop('auto');
+      } else if (!!before !== !!after) this.onState(this.state());
     });
     ipcMain.on('rec:signal', (e, value) => {
       const a = own(e);

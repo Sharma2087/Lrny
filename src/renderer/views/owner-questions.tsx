@@ -35,16 +35,16 @@ export function OwnerQuestionCard({
   const [busy, setBusy] = useState<'answer' | 'dismiss' | null>(null);
   const src = QUESTION_SOURCE[q.source];
   const send = async () => {
-    if (!answer.trim()) return;
+    if (busy || !answer.trim()) return;
     setBusy('answer');
-    const ok = await onAnswer(answer.trim());
-    setBusy(null);
-    if (ok) setAnswer('');
+    try {
+      if (await onAnswer(answer.trim())) setAnswer('');
+    } finally { setBusy(null); }
   };
   const dismiss = async () => {
+    if (busy || answer.trim()) return;
     setBusy('dismiss');
-    await onDismiss();
-    setBusy(null);
+    try { await onDismiss(); } finally { setBusy(null); }
   };
   return (
     <article id={anchorId} tabIndex={-1} class="oq-card">
@@ -60,9 +60,9 @@ export function OwnerQuestionCard({
       {q.why ? <p class="k-note">{q.why}</p> : null}
       {q.status === 'open' ? (
         <div class="oq-answer">
-          <TextArea value={answer} onInput={setAnswer} placeholder="Your answer — agents will follow it" rows={2} />
+          <TextArea label="Your answer" disabled={!!busy} value={answer} onInput={setAnswer} placeholder="Your answer — agents will follow it" rows={2} />
           <div class="oq-actions">
-            <Button variant="ghost" size="sm" busy={busy === 'dismiss'} disabled={busy === 'answer'} onClick={() => void dismiss()} title="Not a real gap: drop it">
+            <Button variant="ghost" size="sm" busy={busy === 'dismiss'} disabled={busy === 'answer' || !!answer.trim()} onClick={() => void dismiss()} title={answer.trim() ? 'Clear your answer before dismissing this question.' : 'Dismiss this question'}>
               Dismiss
             </Button>
             <Button variant="primary" size="sm" busy={busy === 'answer'} disabled={!answer.trim() || busy === 'dismiss'} onClick={() => void send()}>

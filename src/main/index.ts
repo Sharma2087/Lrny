@@ -17,6 +17,8 @@ import { ensureModel } from '../core/asr/download.ts';
 import { setupSnippets, writeLibraryIndex } from '../core/export/index-files.ts';
 import { writeFileAtomic } from '../core/util/fs.ts';
 import { assertKnowledgeFileCurrent } from '../core/project-knowledge-file.ts';
+import { questionChecks, proposeProjectAnswer } from './question-review.ts';
+import { exportQuestions } from '../core/export/question-pack.ts';
 import { meetingApi } from './meetings.ts';
 import { importVideo } from '../core/import.ts';
 import { claudeCodeDisclosure } from '../core/llm/destination.ts';
@@ -38,7 +40,7 @@ import { hudStateFrom } from '../shared/hud.ts';
 import { Background } from './background.ts';
 import { startInputCapture } from './input-session.ts';
 import { engineStatuses, signIn, testEngine } from './engines.ts';
-import { setApiKey } from './keychain.ts';
+import { keyEnv, setApiKey } from './keychain.ts';
 import { launchMode } from './launch-mode.ts';
 import { withWorkflowWrite } from '../core/workflow-write.ts';
 import { LibraryWrites } from './library-writes.ts';
@@ -174,8 +176,8 @@ async function main(): Promise<void> {
       return withWorkflowWrite(root, slug, edit);
     });
   };
-  const startRecordingProcess = (id: string, dir: string, root: string) =>
-    writes.run(dir, () => processes.start(id, dir, root, settings));
+  const startRecordingProcess = (id: string, dir: string, root: string, rebuild = false) =>
+    writes.run(dir, () => processes.start(id, dir, root, settings, rebuild));
 
   // Keep a recording available even on a new installation. Downloads and later processing are explicit.
   const processAfterSave = async (id: string, dir: string, root: string, notify: boolean, chosen: Settings) => {
@@ -199,12 +201,12 @@ async function main(): Promise<void> {
     }
   };
 
-  const saveDetails = (id: string, fields: Partial<RecordingDetails>, expected?: RecordingDetails) => {
+  const saveDetails = (id: string, fields: Partial<RecordingDetails>, expected?: RecordingDetails, linkOnly = false) => {
     const root = getLibrary();
     const dir = recordingDir(root, id);
     return writes.run(dir, async () => {
       if (getLibrary() !== root) throw new Error('The library folder changed. Open the recording in the current library.');
-      const result = await saveRecordingDetails(root, id, fields, expected, () => processes.isRunning(id));
+      const result = await saveRecordingDetails(root, id, fields, expected, () => processes.isRunning(id), linkOnly);
       if (result.projectChanged) library.syncLinked(root);
       if (result.changed) broadcast('library-changed', { reason: 'recording-details' });
       if (result.merge) {
@@ -230,6 +232,7 @@ async function main(): Promise<void> {
     headless: HEADLESS,
     onAction: (action) => {
       if (action === 'stop') void recording.stop();
+      else if (action === 'keep') recording.keepRecording(recording.state().id);
       else if (action === 'marker') recording.addMarker(null);
       else if (action === 'silent' || action === 'listen') player.setSilent(action === 'silent');
       else if (action === 'show-player') player.show();
@@ -246,6 +249,7 @@ async function main(): Promise<void> {
     return s;
   };
   const files = recorderFiles(DIST);
+  let showingIdle = false;
   let captureSettings: Settings | undefined;
   const recording = new RecordingController({
     getLibrary,
@@ -255,6 +259,12 @@ async function main(): Promise<void> {
     onState: (raw) => {
       const s = pushRecordingState(raw);
       if (s.active && !captureSettings) captureSettings = settings;
+      if (s.idle && !showingIdle) {
+        background.notify('Is the meeting over?', s.idle.stopIn !== null
+          ? 'No sound or picture changes for 20 minutes. Saving in one minute. Open Lrny to keep recording.'
+          : 'No sound or picture changes for 20 minutes. Recording continues until you stop it.', { view: 'record' });
+      }
+      showingIdle = !!s.idle;
       trackCapture(s);
       processes.setCapturing(s.active);
       background.set('recording', s.active ? 'recording' : null);
@@ -283,7 +293,11 @@ async function main(): Promise<void> {
         trayInbox = result.inbox;
         updateTray(recording.state());
       }
-      return result;
+      const activeJobs = result.recordings.flatMap(r => {
+        const p = r.status === 'processing' ? processes.get(r.id) : null;
+        return p?.running ? [p] : [];
+      });
+      return { ...result, activeJobs };
     } catch (error) {
       if (tray && request === latestSnapshot) {
         trayInbox = null;
@@ -307,6 +321,18 @@ async function main(): Promise<void> {
       await writes.run(recordingDir(root, id), () => library.removeRecording(id, root));
       library.syncLinked(root);
       broadcast('library-changed', { reason: 'deleted' });
+    },
+    ...questionChecks(getLibrary, () => settings, cfg => keyEnv([cfg])),
+    proposeProjectAnswer: async (project, slug, version, id) => {
+      await proposeProjectAnswer(getLibrary(), project, slug, version, id);
+      broadcast('library-changed', { reason: 'fact-added' });
+    },
+    exportQuestions: async request => {
+      const root = getLibrary();
+      const pick = await dialog.showOpenDialog({ title: 'Save a new question folder for your agent', buttonLabel: 'Save questions here', properties: ['openDirectory', 'createDirectory'] });
+      if (pick.canceled || !pick.filePaths[0]) return null;
+      if (getLibrary() !== root) throw new Error('Your library changed. Review your selection again.');
+      return editWorkflow(request.slug, () => exportQuestions(root, request, pick.filePaths[0]!));
     },
     getWorkflow: (slug) => library.workflow(slug),
     saveWorkflow: async (wf, expectedVersion) => {
@@ -364,6 +390,7 @@ async function main(): Promise<void> {
       }
     },
     stopRecording: () => recording.stop(),
+    keepRecording: async id => recording.keepRecording(id),
     addMarker: async (label) => recording.addMarker(label),
     getRecordingState: async () => recordingState(),
     openLink: async (url) => {
@@ -417,7 +444,7 @@ async function main(): Promise<void> {
       await library.removeProject(slug);
       broadcast('library-changed', { reason: 'project-deleted' });
     },
-    setRecordingProject: async (id, project) => { await saveDetails(id, { project }); },
+    setRecordingProject: async (id, project, mode) => { await saveDetails(id, { project }, undefined, mode === 'link-only'); },
     updateRecordingDetails: async (id, fields, expected) => {
       const root = await saveDetails(id, fields, expected);
       return library.recording(id, root);
@@ -434,8 +461,8 @@ async function main(): Promise<void> {
       library.syncLinked();
       return d;
     },
-    answerQuestion: async (slug, id, answer) => {
-      const d = await editWorkflow(slug, () => library.answerQuestion(slug, id, answer));
+    answerQuestion: async (slug, id, answer, expectedVersion) => {
+      const d = await editWorkflow(slug, () => library.answerQuestion(slug, id, answer, expectedVersion));
       broadcast('library-changed', { reason: 'answered' });
       library.syncLinked();
       return d;
@@ -502,7 +529,7 @@ async function main(): Promise<void> {
       broadcast('library-changed', { reason: 'automation' });
       return library.workflow(slug);
     },
-    processRecording: async (id) => startRecordingProcess(id, recordingDir(getLibrary(), id), getLibrary()),
+    processRecording: async (id, mode) => startRecordingProcess(id, recordingDir(getLibrary(), id), getLibrary(), mode === 'rebuild'),
     cancelProcessing: async (id) => processes.cancel(id),
     getProcessing: async (id) => processes.get(id),
     async setWindowGlass(enabled) {
@@ -749,6 +776,7 @@ function trayMenu(s: RecordingState, items: InboxItem[] | null): Menu {
     s.active
       ? { label: `Stop recording (${mod}+Shift+R)`, click: () => void recordingRef?.stop() }
       : { label: 'Record…', click: () => showView('record') },
+    ...(s.idle ? [{ label: 'Keep recording', click: () => recordingRef?.keepRecording(s.id) }] : []),
     { label: `Add marker (${mod}+Shift+M)`, enabled: s.active, click: () => recordingRef?.addMarker(null) },
     ...(s.kind === 'link'
       ? [

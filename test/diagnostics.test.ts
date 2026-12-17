@@ -89,3 +89,8 @@ test('sanitized reports remove machine details throughout, preserve failures and
   assert.throws(() => log.preview('anything' as never));
   assert.throws(() => log.snapshot(compact));
 });
+
+test('Codex hard and stalled deadlines are classified as timeouts in sanitized reports', () => {
+  assert.equal(failureCategory('Codex did not answer within 1200 s.'), 'timeout');
+  assert.equal(failureCategory('Codex sent no progress for 5 minutes.'), 'timeout');
+});

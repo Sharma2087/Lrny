@@ -52,3 +52,9 @@ test('withheld names stay absent and literal names never collide with filter key
   assert.equal(transcriptPage(named,'unlabelled',0).total,1);
   assert.equal(summarizeSpeakers(named).groups.at(-1)?.kind,'speaker');
 });
+
+test('last transcript time uses the latest nonempty cue end across overlapping speakers', () => {
+  const t = imported([{ ...cue(3170, 'A'), end: 3180 }, cue(3174, 'B'), { ...cue(4490, null), text: ' ' }]);
+  assert.equal(summarizeSpeakers(t).lastEnd, 3180);
+  assert.equal(summarizeSpeakers(null).lastEnd, undefined);
+});

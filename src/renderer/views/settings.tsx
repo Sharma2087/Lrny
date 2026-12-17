@@ -853,7 +853,7 @@ function AdvancedSection({ settings, update }: SectionProps) {
           </>
         }
       >
-        <Field label="Key frames per recording" htmlFor="max-frames" hint="The most screenshots read per recording. More frames catch more detail but send more to the perception engine. 160 suits recordings up to about 40 minutes.">
+        <Field label="Key frames per recording" htmlFor="max-frames" hint="More frames can capture finer detail and use more tokens. Resume keeps the earlier frame selection when you raise the limit. A lower limit may require reprocessing.">
           <div class="inline-input">
             <TextInput
               id="max-frames"

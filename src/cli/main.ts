@@ -13,6 +13,7 @@ import { ensureModel } from '../core/asr/download.ts';
 import { renderMermaid } from '../core/export/mermaid.ts';
 import { withWorkflowWrite } from '../core/workflow-write.ts';
 import { publishAutomation } from '../core/pipeline/publish.ts';
+import { RebuildRequired } from '../core/pipeline/resume.ts';
 import { refreshPack } from '../core/export/pack.ts';
 import { renderStepsMd } from '../core/export/references.ts';
 import { renderSkillMd } from '../core/export/skill.ts';
@@ -52,7 +53,7 @@ Usage: visuallearner <command> [options]
 
   import <video> [--transcript f.vtt|f.srt] [--title t] [--notes n] [--project slug] --consent [--process]
   process <recording-dir|id> [--provider p] [--model m] [--perception p[:model]] [--reasoning p[:model]]
-          [--max-frames n] [--install claude,codex,agents] [--merge slug] [--fresh stage,…] [--json]
+          [--max-frames n] [--install claude,codex,agents] [--merge slug] [--fresh stage,…] [--allow-rebuild] [--json]
   process --config run.json --json            (used by the app)
   merge <recording-dir|id> <workflow-slug>    merge another recording of the same task into a workflow
   list [--json]                               recordings and workflows
@@ -118,6 +119,7 @@ async function main(argv: string[], desktop?: DesktopCli): Promise<number> {
       install: { type: 'string' },
       merge: { type: 'string' },
       fresh: { type: 'string' },
+      'allow-rebuild': { type: 'boolean' },
       config: { type: 'string' },
       json: { type: 'boolean' },
       format: { type: 'string' },
@@ -308,7 +310,7 @@ async function cmdProcess(library: string, settings: Settings, ref: string | und
     printProgress(e, started);
   };
   try {
-    const out = await runPipeline(config, { signal: controller.signal, emit, speech: settings });
+    const out = await runPipeline(config, { signal: controller.signal, emit, speech: settings, allowRebuild: flags['allow-rebuild'] === true });
     if (!json) {
       console.log(`\nDone in ${formatTime(out.summary.seconds)} — ${out.summary.calls} model calls (${out.summary.cachedCalls} cached), ${out.summary.inputTokens + out.summary.outputTokens} tokens.`);
       for (const slug of out.workflows) console.log(`  workflow: ${join(library, 'workflows', slug)}`);
@@ -576,7 +578,9 @@ async function cmdDoctor(library: string, settings: Settings, desktop?: DesktopC
 export async function runCli(argv: string[], desktop?: DesktopCli): Promise<number> {
   try { return await main(argv, desktop); }
   catch (err) {
-    const fix = err instanceof EngineError ? err.fix : null;
+    const fix = err instanceof RebuildRequired && !argv.includes('--config')
+      ? 'Check saved work for ' + err.stage + '. Restore the original inputs or add --allow-rebuild to rerun affected stages. Additional model requests may be sent.'
+      : err instanceof EngineError ? err.fix : null;
     const message = err instanceof Error ? err.message : String(err);
     if (argv.includes('--json')) process.stdout.write(JSON.stringify({ type: 'error', message, fix }) + '\n');
     else console.error(`Error: ${message}${fix ? `\nFix: ${fix}` : ''}`);

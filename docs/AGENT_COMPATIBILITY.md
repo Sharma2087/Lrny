@@ -25,6 +25,12 @@ Local skill locations reviewed against official documentation on 13 December 202
 
 **Files synced** confirms the last write. Skill discovery, tool access and execution happen in the client. When two skills share a name, an explicit file path can disambiguate them if your client permits workspace reads. Follow workspace policy if the skill or file is disabled. [Claude Code skill precedence](https://code.claude.com/docs/en/skills) · [Codex skill scopes](https://learn.chatgpt.com/docs/build-skills)
 
+### Ask the agent about gaps in an approved workflow
+
+Open the workflow’s question count and select **Ask project agent**. Save just the questions the agent should investigate. Keep screenshots off unless they are necessary and safe to share. The export is a separate copy and can be indexed by tools that watch its folder.
+
+Ask the agent to read `QUESTIONS.md`, cite current project sources, request permission before using connections and return the requested JSON. In the same workflow version, choose **Paste agent reply** and verify each proposed answer. Lrny does not connect to the chat or grant the agent access. [Review steps and limits](REFERENCE.md#check-questions-against-a-project)
+
 ### Checking the receiving agent’s access
 
 1. Open the approved project's linked workspace and use **Copy starter prompt**. Read the selected workflow's **Service access** section and `references/access.json`. The project knowledge skill also indexes identities used by approved workflows in the project. MCP clients can request the same project index with `get_project_knowledge({project, includeServices: true})`.

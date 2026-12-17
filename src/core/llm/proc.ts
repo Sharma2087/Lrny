@@ -13,6 +13,8 @@ export interface ProcOptions {
   signal?: AbortSignal;
   /** Kill the child and fail after this long (default: no limit). */
   timeoutMs?: number;
+  /** Bound a stalled structured CLI request separately from its absolute wall-clock limit. */
+  idleTimeoutMs?: number;
   /** Receives each complete stdout line as it arrives (stdout is still collected). */
   onStdoutLine?: (line: string) => void;
   /** Name used in error messages, e.g. "Codex". */
@@ -74,11 +76,13 @@ export function runProcess(file: string, args: readonly string[], opts: ProcOpti
     let lineBuf = '';
     let settled = false;
     let timer: NodeJS.Timeout | null = null;
+    let idle: NodeJS.Timeout | null = null;
 
     const finish = (fn: () => void) => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
+      if (idle) clearTimeout(idle);
       opts.signal?.removeEventListener('abort', onAbort);
       fn();
     };
@@ -96,9 +100,21 @@ export function runProcess(file: string, args: readonly string[], opts: ProcOpti
       }, opts.timeoutMs);
     }
 
+    if (opts.idleTimeoutMs && opts.idleTimeoutMs > 0) {
+      const duration = opts.idleTimeoutMs % 60_000 === 0
+        ? (opts.idleTimeoutMs / 60_000) + ' minutes'
+        : Math.ceil(opts.idleTimeoutMs / 1000) + ' seconds';
+      idle = setTimeout(() => {
+        killTree(child);
+        finish(() => reject(new EngineError(
+          `${label} sent no progress for ${duration}.`,
+          'Resume to retry the unfinished task. If it times out again, check your connection and model in Settings → Engines.', true)));
+      }, opts.idleTimeoutMs);
+    }
     child.stdout!.setEncoding('utf8');
     child.stderr!.setEncoding('utf8');
     child.stdout!.on('data', (d: string) => {
+      if (!settled && d.trim()) idle?.refresh();
       if (stdout.length < MAX_CAPTURE) stdout += d;
       if (opts.onStdoutLine) {
         lineBuf += d;

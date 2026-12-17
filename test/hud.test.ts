@@ -52,3 +52,10 @@ test('a silent app recording keeps its audio state while the file is checked', (
   assert.equal(s?.audioSignal, 'detected');
   assert.equal(s?.playerVisible, null);
 });
+
+test('the pill offers Keep during an idle warning and stays out of a full screen capture', () => {
+  const rec: RecordingState = { ...idle, kind: 'screen', surface: 'window', active: true, idle: { seconds: 1204, stopIn: 56, heardSound: true } };
+  assert.deepEqual(hudStateFrom(rec, null)?.idle, rec.idle);
+  assert.ok(isHudAction('keep'));
+  assert.equal(hudStateFrom({ ...rec, surface: 'screen' }, null), null);
+});

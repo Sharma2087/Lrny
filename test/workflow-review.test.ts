@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { updateEdgeLabel, updateNode } from '../src/core/review.ts';
-import { resetEditedChecks, approveReviewedWorkflow, compareReview, evidenceSpeaker, reviewBaseline, reviewSpeakers, sameRehearsalInputs } from '../src/core/workflow-review.ts';
+import { afterQuestionReview, resetEditedChecks, approveReviewedWorkflow, compareReview, evidenceSpeaker, reviewBaseline, reviewSpeakers, sameRehearsalInputs } from '../src/core/workflow-review.ts';
 import { blankNode } from '../src/core/graph.ts';
 import { triageWorkflow } from './export-fixture.test.ts';
 import type { Evidence } from '../src/core/schemas.ts';
@@ -87,4 +87,26 @@ test('ordinary draft edits reset prior checks on the instruction and affected de
   assert.equal(edited.nodes.find(n => n.id === branch.from)?.confirmed, false);
   assert.ok(edited.nodes.some(n => n.confirmed));
   assert.throws(() => approveReviewedWorkflow(edited, edited.version), /remaining steps/);
+});
+
+test('saving an answer preserves the review cursor and reschedules invalidated single and group checks', () => {
+  const before = triageWorkflow();
+  const [single, skipped, current, grouped] = before.nodes.filter(s => s.type !== 'start' && s.type !== 'end');
+  assert.ok(single && skipped && current && grouped);
+  single.confirmed = grouped.confirmed = true;
+  const position = {
+    version: before.version, queue: [single.id, skipped.id, current.id], index: 2,
+    outcomes: { [single.id]: 'confirmed', [skipped.id]: 'skipped' },
+  };
+  const after = structuredClone(before);
+  after.version++;
+  assert.deepEqual(afterQuestionReview(position, before, after), { ...position, version: after.version });
+  after.nodes.forEach(n => { n.confirmed = false; });
+  assert.deepEqual(afterQuestionReview(position, before, after), {
+    version: after.version, queue: [skipped.id, current.id, single.id, grouped.id], index: 1,
+    outcomes: { [skipped.id]: 'skipped' },
+  });
+  assert.equal(afterQuestionReview(position, after, after), undefined);
+  after.nodes = after.nodes.filter(n => n.id !== current.id);
+  assert.equal(afterQuestionReview(position, before, after), undefined);
 });

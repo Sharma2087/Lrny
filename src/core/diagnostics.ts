@@ -53,7 +53,7 @@ export function failureCategory(message: string): DiagnosticEvent['reason'] {
   if (/EPERM|EACCES|permission denied/i.test(message)) return 'permission';
   if (/out of memory|bad_alloc|ENOMEM|allocation failed/i.test(message)) return 'memory';
   if (/cancelled/i.test(message)) return 'cancelled';
-  if (/timed out|timeout/i.test(message)) return 'timeout';
+  if (/timed out|timeout|did not answer within|sent no progress for/i.test(message)) return 'timeout';
   if (/ECONN|ENOTFOUND|fetch failed/i.test(message)) return 'network';
   if (/ffmpeg|decod|remux|media file/i.test(message)) return 'decoder';
   if (/speech model|transcri|diari[sz]/i.test(message)) return 'model';

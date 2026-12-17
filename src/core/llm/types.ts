@@ -66,6 +66,8 @@ export interface LLMProvider {
   readonly id: ProviderId;
   readonly model: string;
   readonly capabilities: ProviderCapabilities;
+  /** Read-only lookup for saved, validated responses. A miss never starts a model. */
+  lookup?<T>(req: GenerateRequest<T>): Promise<GenerateResult<T> | null>;
   generate<T>(req: GenerateRequest<T>): Promise<GenerateResult<T>>;
   status(): Promise<ProviderStatus>;
 }

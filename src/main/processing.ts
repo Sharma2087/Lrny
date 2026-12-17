@@ -12,7 +12,8 @@ import { utilityProcess, type UtilityProcess } from 'electron';
 import { readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AskEntry } from '../core/asks.ts';
-import { updateSession } from '../core/library.ts';
+import { legacyFrameLimit, previousRun, usageFrom } from '../core/pipeline/resume.ts';
+import { readSession, updateSession } from '../core/library.ts';
 import { projectDir } from '../core/projects.ts';
 import { withRecordingWrite } from '../core/recording-write.ts';
 import { modelsDir, rec } from '../core/paths.ts';
@@ -126,19 +127,21 @@ export class ProcessManager {
     return this.runs.has(id) || this.pending.has(id);
   }
 
-  async start(id: string, dir: string, library: string, settings: Settings): Promise<void> {
+  async start(id: string, dir: string, library: string, settings: Settings, rebuild = false): Promise<void> {
+    if (this.isRunning(id)) return;
+    const previous = previousRun(await readSession(dir));
     if (this.isRunning(id)) return;
     const state: ProcessingState = {
       recordingId: id, running: true, queued: true,
       stages: STAGES.map((stage) => ({ stage, status: 'pending', done: 0, total: 0, message: null, seconds: null })),
       warnings: [], error: null,
-      usage: { calls: 0, cachedCalls: 0, inputTokens: 0, outputTokens: 0 },
+      previous, usage: usageFrom(previous),
       summary: null, workflows: [],
     };
     this.pending.set(id, state);
     this.onState(state);
     this.queue.enqueue(id, () => {
-      void this.launch(id, dir, library, settings, state).catch(() => {
+      void this.launch(id, dir, library, settings, state, rebuild).catch(() => {
         this.finishPending(id, state, this.cancelled.has(state));
         this.queue.finish(id);
       });
@@ -163,11 +166,11 @@ export class ProcessManager {
     this.onFinished(id,false,[]);
   }
 
-  private async launch(id: string, dir: string, library: string, settings: Settings, state: ProcessingState) {
+  private async launch(id: string, dir: string, library: string, settings: Settings, state: ProcessingState, rebuild: boolean) {
     const check = () => {
       if (this.cancelled.has(state)) throw new Error('Cancelled');
       const current = this.currentSettings?.() ?? settings;
-      const route = (s: Settings) => JSON.stringify([s.library, s.engines, s.speechModel, s.speechServer, s.localOnly]);
+      const route = (s: Settings) => JSON.stringify([s.library, s.engines, s.speechModel, s.speechServer, s.localOnly, s.maxFrames]);
       if (route(settings) !== route(current)) throw new Error('Processing settings changed.');
       assertLocalOnly(current, Object.values(settings.engines));
     };
@@ -184,11 +187,13 @@ export class ProcessManager {
       fresh: [],
     };
     const runFile = join(rec.work(dir), 'run.json');
+    if (!rebuild) config.maxFrames = await legacyFrameLimit(runFile, settings.maxFrames, state.previous ?? null);
     await writeJson(runFile, config);
     if (this.pending.get(id) !== state) throw new Error('Cancelled');
-    const child = await forkCli(this.cli.script, ['process', '--config', runFile, '--json'], library, Object.values(config.engines), check);
+    const child = await forkCli(this.cli.script, ['process', '--config', runFile, '--json', ...(rebuild ? ['--allow-rebuild'] : [])], library, Object.values(config.engines), check);
     this.pending.delete(id);
     state.queued = false;
+    state.startedAt = Date.now();
     const run = { child, state, cancelled: false };
     this.runs.set(id, run);
     this.onState(state);
@@ -211,7 +216,7 @@ export class ProcessManager {
     void ended(child).then(async (code) => {
       recordHealth({event:'worker-exit', job:jobFor(id), exitCode:code, role:'processing'});
       // A finished run ends with its result line; exit 0 alone can also mean the app stopped it.
-      const ok = code === 0 && !run.cancelled && state.summary !== null;
+      const ok = code === 0 && !run.cancelled && state.summary !== null && !state.error;
       if (!ok && !state.error) {
         const resume = 'Process it again to resume from the last finished stage.';
         state.error = run.cancelled || code === 130

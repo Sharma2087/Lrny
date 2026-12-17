@@ -132,6 +132,12 @@ button.icon {
   justify-content: center;
 }
 
+.pill:not(.idle) .keep,
+.pill.idle :is(.marker, .sep, .media, .progress, .dot) { display: none; }
+.pill.idle .time { color: var(--warn); font-size: 12px; padding-right: 2px; white-space: nowrap; }
+.pill.idle button { padding: 0 7px; gap: 2px; }
+.pill.idle .keep { background: var(--hover); }
+
 button.sound[aria-pressed='true'] {
   color: var(--accent);
 }

@@ -5,7 +5,7 @@
 // Claude Code, Codex or other agents after workflow approval. Edits save through saveWorkflow.
 import { ReturnLink } from '../components/return-link.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { reviewAfterEdit } from '../../core/workflow-review.ts';
+import { afterQuestionReview, reviewAfterEdit, type ReviewPosition } from '../../core/workflow-review.ts';
 import { structure, type GraphIssue, type StepItem, LOW_CONFIDENCE } from '../../core/graph.ts';
 import { confirmNode, unconfirmNode, updateNode, type NodePatch, deleteNode, deletionImpact, issues as validate, issuesByNode } from '../../core/review.ts';
 import type { InstallTarget, OwnerQuestion, Workflow, WorkflowNode } from '../../core/schemas.ts';
@@ -14,7 +14,7 @@ import { WORKFLOW_CHANGED, type WorkflowDetail } from '../../shared/api.ts';
 import { useSearchTarget } from '../components/search-target.ts';
 import { Dialog, Lightbox, type LightboxItem } from '../components/dialog.tsx';
 import { WorkflowGraph } from '../components/graph.tsx';
-import { IconAlert, IconBranch, IconCheck, IconFile, IconPlus, IconTrash, IconUndo } from '../components/icons.tsx';
+import { IconChat, IconAlert, IconBranch, IconCheck, IconFile, IconPlus, IconTrash, IconUndo } from '../components/icons.tsx';
 import { Button, Confidence, LinkButton, Loading, Notice, StateBadge, StatusBadge, Tabs, cx } from '../components/ui.tsx';
 import { plainTitle, plural, when } from '../format.ts';
 import type { AnswerScope, Route, WorkflowTab } from '../../shared/routes.ts';
@@ -28,6 +28,8 @@ import { tracePath } from '../../shared/workflow-trace.ts';
 import { TraceInspector } from './trace-inspector.tsx';
 import { SkillTest } from './skill-checks.tsx';
 import { SkillPreview } from './skill-dialogs.tsx';
+import { QuestionReview } from './question-review.tsx';
+import { confirmReads, openQuestions } from '../../core/question-review.ts';
 import { WorkflowReview } from './workflow-review.tsx';
 import { StepsTab, type StepsCtx } from './workflow-steps.tsx';
 
@@ -78,6 +80,18 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
   }, [trail, trace, requestedFlow]);
   const [testing, setTesting] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [fullHeading, setFullHeading] = useState(false);
+  const [clipped, setClipped] = useState(false);
+  const heading = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!heading.current || fullHeading) return;
+    const fields = [...heading.current.querySelectorAll<HTMLElement>('h1, .wf-summary')];
+    const measure = () => setClipped(fields.some(el => el.scrollHeight > el.clientHeight + 1));
+    const observer = new ResizeObserver(measure);
+    fields.forEach(el => observer.observe(el));
+    measure();
+    return () => observer.disconnect();
+  }, [wf?.title, wf?.summary, fullHeading]);
   const [expanded, setExpanded] = useState(false);
   const [graphW, setGraphW] = useState<number>(() => {
     try {
@@ -271,6 +285,9 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
     return flowItems(und, slug, stepOf);
   }, [und, numbers]);
   /** The answer flow: closed, or open at an item (null = from the first). */
+  const resume = useRef<ReviewPosition | undefined>(undefined);
+  useEffect(() => { if (requestedFlow !== 'review') resume.current = undefined; }, [requestedFlow, slug]);
+  const [checking, setChecking] = useState<{ step?: string; question?: string } | null>(null);
   const [flowAt, setFlowAt] = useState<{ key: string | null } | null>(null);
   const found = useMemo(() => (wf ? validate(wf) : []), [wf?.nodes, wf?.edges]);
   const nodeIssues = useMemo(() => (wf ? issuesByNode(wf, found) : new Map<string, GraphIssue[]>()), [found]);
@@ -301,15 +318,17 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
   const installed = detail.installedTo;
   const saved = save.state !== 'saving' && save.state !== 'error' && detail.workflow.version === wf.version;
 
+  const questions = openQuestions(wf, detail.questions);
   const closeReview = () => navigate({ view: 'workflow', slug, tab: 'steps' }, { replace: true });
   const startReview = () => { setExpanded(false); setTrail(null); navigate({ view: 'workflow', slug, tab: 'steps', flow: 'review' }); };
-  const saveReviewedStep = async (id: string, version: number, patch?: NodePatch) => {
+  const saveReviewedStep = async (id: string | string[], version: number, patch?: NodePatch) => {
     if (!await flush(version)) return;
     const before = wfRef.current;
     if (!before) return;
-    const edit = patch ? updateNode(before, id, patch) : confirmNode(before, id);
+    const edit = Array.isArray(id) ? confirmReads(before, questions, detail.frames, id)
+      : patch ? updateNode(before, id, patch) : confirmNode(before, id);
     if (edit === before) return detail;
-    const next = patch ? unconfirmNode(edit, id) : edit;
+    const next = patch && typeof id === 'string' ? unconfirmNode(edit, id) : edit;
     const d = await attempt(() => api.saveWorkflow(next, version), 'Check the latest workflow and try this step again.');
     if (!d) { await refresh(); return; }
     if (wfRef.current && wfRef.current.version > d.workflow.version) return;
@@ -422,7 +441,7 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
   const answerItem = (item: FlowItem, answer: string): Promise<boolean> =>
     takeAnswered(() =>
       item.question
-        ? api.answerQuestion(slug, item.question.id, answer)
+        ? api.answerQuestion(slug, item.question.id, answer, wf.version)
         : api.settleAssumption(slug, { nodeId: item.step?.nodeId ?? null, assumption: item.assumption?.text ?? '', confidence: item.assumption?.confidence ?? null, because: item.assumption?.because ?? null, answer }),
     );
   const confirmItem = async (item: FlowItem): Promise<boolean> => {
@@ -432,7 +451,7 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
     return ok;
   };
   const answerQuestion = async (q: OwnerQuestion, answer: string): Promise<boolean> => {
-    if (!(await takeAnswered(() => api.answerQuestion(slug, q.id, answer)))) return false;
+    if (!(await takeAnswered(() => api.answerQuestion(slug, q.id, answer, wf.version)))) return false;
     notify({ kind: 'success', message: 'Answered. It’s now Q&A knowledge on this workflow, so agents can follow it.', action: { label: 'Show', run: () => navigate({ view: 'workflow', slug, tab: 'knowledge' }, { replace: true }) } });
     return true;
   };
@@ -440,7 +459,7 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
     const d = await attempt(() => api.dismissQuestion(slug, q.id), 'Try again in a moment.');
     if (!d) return false;
     setDetail((cur) => (cur ? { ...cur, questions: d.questions, automation: d.automation, automationCurrent: d.automationCurrent } : d));
-    if (!quiet) notify({ kind: 'info', message: 'Dismissed. Agents can ask again if it comes up.' });
+    if (!quiet) notify({ kind: 'info', message: 'Question dismissed.' });
     return true;
   };
 
@@ -463,14 +482,27 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
 
   return (
     <div class="wf-page">
-      {requestedFlow === 'review' && saved ? <WorkflowReview detail={detail} numbers={numbers} autoInstall={autoInstall} onSave={saveReviewedStep} onApprove={approve} onInstall={install} onTest={() => { closeReview(); setTesting(true); }} onClose={closeReview} onProjectFolders={detail.project ? () => navigate({ view: 'project', slug: detail.project!.slug, tab: 'agents', skill: detail.workflow.slug }) : undefined}
+      {checking && saved ? <QuestionReview key={slug} detail={detail} questions={questions} step={checking.step} question={checking.question}
+        onClose={() => setChecking(null)} onUpdate={d => {
+          if (wfRef.current && wfRef.current.version > d.workflow.version) return;
+          ++refreshId.current;
+          resume.current = afterQuestionReview(resume.current, wf, d.workflow);
+          acceptDetail(d);
+          setWf(d.workflow);
+          history.current = [];
+          setUndoCount(0);
+        }} /> : requestedFlow === 'review' && saved ? <WorkflowReview resume={resume.current} questions={questions} onQuestions={position => {
+          resume.current = position;
+          setChecking({ step: position.queue[position.index] });
+        }} detail={detail} numbers={numbers} autoInstall={autoInstall} onSave={saveReviewedStep} onApprove={approve} onInstall={install} onTest={() => { closeReview(); setTesting(true); }} onClose={closeReview} onProjectFolders={detail.project ? () => navigate({ view: 'project', slug: detail.project!.slug, tab: 'agents', skill: detail.workflow.slug }) : undefined}
         onInspect={(id) => { setSelected(id ?? null); closeReview(); }} /> : null}
-      {flowAt || requestedFlow === 'answer' ? (
+      {!checking && (flowAt || requestedFlow === 'answer') ? (
         <AnswerFlow
           key={scope ?? 'all'}
           scope={scope}
           items={flow}
           startKey={flowAt?.key ?? undefined}
+          onCheckProject={saved ? question => setChecking({ question }) : undefined}
           onAnswer={answerItem}
           onDismiss={(item) => (item.question ? dismissQuestion(item.question, true) : Promise.resolve(false))}
           onClose={() => { setFlowAt(null); if (requestedFlow === 'answer') navigate({ view: 'workflow', slug, tab }, { replace: true }); }}
@@ -486,7 +518,7 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
       {preview && <SkillPreview detail={detail} onClose={() => setPreview(false)}
         onReview={() => { setPreview(false); startReview(); }}
         onFiles={() => { setPreview(false); setExpanded(false); setTrail(null); navigate({ view: 'workflow', slug, tab: 'files' }, { replace: true }); }}/>}
-      <header class="wf-head">
+      <header ref={heading} class={cx('wf-head', fullHeading && 'is-full')}>
         <ReturnLink />
         <div class="wf-title-row">
           <h1>{wf.title}</h1>
@@ -508,6 +540,8 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
             </Button>
           ) : null}
           <div class="wf-skill-actions">
+            {!!questions.length && <Button size="sm" variant="ghost" icon={<IconChat size={15} />} disabled={!saved}
+              title="Check open questions against project knowledge and recording evidence" onClick={() => setChecking({})}>{plural(questions.length, 'question')}</Button>}
             <Button variant="ghost" class="check-skill" icon={<IconBranch size={15} />} disabled={!saved} onClick={() => setTesting(true)}
               title="Check each path and compare agent replies">Test skill</Button>
             <Button icon={<IconFile size={15} />} class="preview-skill"
@@ -519,6 +553,9 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
           </div>
         </div>
         <p class="wf-summary">{wf.summary}</p>
+        {(clipped || fullHeading) && <button type="button" class="link wf-disclosure" aria-expanded={fullHeading} onClick={() => setFullHeading(!fullHeading)}>
+          {fullHeading ? 'Show less' : 'Show full title and summary'}
+        </button>}
         <div class="wf-meta-row">
           <div class="wf-meta">
             <span>{plural(stepCount, 'step')}</span>

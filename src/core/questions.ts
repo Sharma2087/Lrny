@@ -10,6 +10,7 @@ import { lib } from './paths.ts';
 import { QuestionEvent, type Knowledge, type OwnerQuestion, type QuestionSource, type Workflow } from './schemas.ts';
 import { appendJsonl, readJsonl } from './util/fs.ts';
 import { touch } from './review.ts';
+import { redactSecrets } from './secrets.ts';
 
 export const QUESTIONS_FILE = 'questions.jsonl';
 const MAX_QUESTION = 600;
@@ -97,7 +98,7 @@ export async function askQuestionAt(file: string, input: AskInput, now = new Dat
 export async function recordAnswer(library: string, slug: string, id: string, answer: string, by: string | null, now = new Date()): Promise<OwnerQuestion> {
   const q = (await readQuestions(library, slug)).find((x) => x.id === id);
   if (!q) throw new Error('That question is no longer on file. Reload the workflow and try again.');
-  const text = answer.trim();
+  const text = redactSecrets(answer.trim());
   if (!text) throw new Error('Type an answer first.');
   await appendJsonl(questionsFile(library, slug), { type: 'answered', id, at: now.toISOString(), answer: text, by } satisfies QuestionEvent);
   return { ...q, status: 'answered', answer: text, answeredBy: by, answeredAt: now.toISOString() };

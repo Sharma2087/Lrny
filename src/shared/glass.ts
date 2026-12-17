@@ -12,6 +12,15 @@ export function glassTransparency(stored: string | null): number {
 /** Only the main window can request a material. The OS owns the backdrop. */
 export type WindowMaterial = 'solid' | 'reduced' | 'frosted' | 'native';
 
+/** A tint in the preview can't show the actual desktop. Make the distinction visible beside the switch. */
+export function glassCaption(material: WindowMaterial, level: number, mismatch: boolean): string {
+  if (material === 'reduced') return 'Paused by system';
+  if (material === 'solid') return '';
+  if (level === 0) return 'Opaque at 0%';
+  if (material === 'frosted') return 'Tint only';
+  return mismatch ? 'Extra tint for contrast' : 'System blur';
+}
+
 interface MaterialWindow {
   setVibrancy(value: 'sidebar' | null): void;
   setBackgroundMaterial(value: 'acrylic' | 'none'): void;

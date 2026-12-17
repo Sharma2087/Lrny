@@ -19,6 +19,7 @@ interface Fields {
   source: Omit<CaptureSource, 'thumbnail'> | null;
   capture: Partial<CaptureOptions>;
   silentApp: boolean;
+  stopWhenIdle: boolean;
   address: string | null;
   playback: Pick<StartLinkRecordingOptions, 'hear' | 'hidePlayer' | 'fromStart' | 'stopAtEnd'>;
 }

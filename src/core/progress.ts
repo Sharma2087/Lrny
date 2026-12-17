@@ -10,6 +10,7 @@ export function applyEvent(state: ProcessingState, e: ProgressEvent): void {
   switch (e.type) {
     case 'stage':
       if (!stage) return;
+      if (e.status === 'start') stage.startedAt = Date.now();
       stage.status = e.status === 'start' ? 'running' : e.status;
       if (e.seconds !== undefined) stage.seconds = e.seconds;
       break;
@@ -30,6 +31,7 @@ export function applyEvent(state: ProcessingState, e: ProgressEvent): void {
       state.workflows = e.workflows;
       break;
     case 'error':
+      if (e.summary) state.summary = e.summary;
       state.error = { message: e.message, fix: e.fix };
       break;
     case 'log':

@@ -15,7 +15,7 @@ import { Dialog } from '../components/dialog.tsx';
 import { Button, Card, Checkbox, Kbd, Loading, Notice, Tabs, Toggle, cx } from '../components/ui.tsx';
 import { duration } from '../format.ts';
 import { explainError, useApp, type Problem } from '../state.tsx';
-import { AboutCard, CaptureReturn, RecordDisclosure, useRememberedProject } from './record-about.tsx';
+import { AboutCard, CaptureReturn, IdleChoice, RecordDisclosure, useRememberedProject } from './record-about.tsx';
 import { useSetupField } from '../setup-draft.ts';
 import { DestinationLine } from './destination-line.tsx';
 import { LinkSetup } from './record-link.tsx';
@@ -62,6 +62,7 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
   const [title, setTitle] = useSetupField('screen', 'title', '');
   const [notes, setNotes] = useSetupField('screen', 'notes', '');
   const [project, setProject] = useRememberedProject('screen');
+  const [stopWhenIdle, setStopWhenIdle] = useSetupField('screen', 'stopWhenIdle', false);
   const [cap, setCap] = useState<CaptureOptions | null>(null);
   const [optionsFailed, setOptionsFailed] = useState(false);
   const [consent, setConsent] = useState(false);
@@ -183,6 +184,7 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
           notes: notes.trim(),
           controls: options.clicks && options.controls,
           fieldText: options.clicks && options.controls && options.fieldText,
+          stopWhenIdle: options.systemAudio && stopWhenIdle,
           meetingConsent: options.systemAudio && consent,
           project,
           silentApp: Boolean(options.systemAudio && isWindow && isolated && silentApp),
@@ -274,6 +276,7 @@ function Setup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
                   checked={cap.microphone} onChange={v => set('microphone', v)} />
               </>}
             </>}
+            {capture?.systemAudio && <IdleChoice checked={stopWhenIdle} onChange={setStopWhenIdle} />}
             {capture?.systemAudio ? <div class={cx('consent', !consent && 'is-required')}>
               <Checkbox checked={consent} disabled={!selected} onChange={setConsent}>Everyone in this meeting agreed to be recorded.</Checkbox>
             </div> : null}
@@ -369,11 +372,26 @@ function Recording() {
         <div class="rec-timer" role="timer" aria-live="off">
           {duration(secs)}
         </div>
-        {recording.audioSignal && recording.audioSignal !== 'off' && recording.phase !== 'saving' &&
+        {recording.idle && <div class="idle-prompt">
+          <strong>Is the meeting over?</strong>
+          <p>No sound or picture changes for {Math.floor(recording.idle.seconds / 60)} minutes.</p>
+          <p>{recording.idle.stopIn !== null
+            ? <>Stopping and saving in <b role="timer">{duration(recording.idle.stopIn)}</b></>
+            : recording.idle.heardSound ? 'Recording continues until you stop it.' : 'No sound detected since the start. Check the input. Recording continues.'}</p>
+          <Button size="sm" onClick={() => void attempt(() => api.keepRecording(recording.id!), 'Choose Keep recording again.')}>Keep recording</Button>
+        </div>}
+        {!recording.idle && recording.audioSignal && recording.audioSignal !== 'off' && recording.phase !== 'saving' &&
           <p role="status" class={cx('capture-signal', recording.audioSignal)}>
             {recording.audioSignal === 'detected' ? 'Sound detected' : recording.audioSignal === 'quiet'
               ? 'No recent sound. Check playback or your audio input.' : 'Listening for sound…'}
           </p>}
+        {recording.idleGuard && !recording.idle && (
+          <p class={cx('capture-signal', recording.idleGuard === 'unavailable' && 'quiet')}>
+            {recording.idleGuard === 'armed' ? 'Auto-stop on · 20 minutes of silence and a still picture' :
+              recording.idleGuard === 'waiting' ? 'Auto-stop waits for sound first.' :
+              'Auto-stop paused. Lrny can’t confirm inactivity. Stop manually if needed.'}
+          </p>
+        )}
         <div class="rec-counts">
           {link ? (
             <span>

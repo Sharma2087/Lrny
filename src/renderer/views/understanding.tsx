@@ -229,6 +229,7 @@ export function AnswerFlow({
   onAnswer,
   onDismiss,
   onClose,
+  onCheckProject,
   onShowKnowledge,
 }: {
   items: FlowItem[];
@@ -240,6 +241,7 @@ export function AnswerFlow({
   onDismiss: (item: FlowItem) => Promise<boolean>;
   onClose: () => void;
   onShowKnowledge?: () => void;
+  onCheckProject?: (key: string) => void;
 }) {
   // The list as it was when the flow opened: answered cards must not vanish under the person.
   const [list] = useState(() => {
@@ -353,6 +355,7 @@ export function AnswerFlow({
               <Badge tone={src.tone} title={src.hint}>
                 {src.label}
               </Badge>
+              {onCheckProject && item.question && <Button size="sm" disabled={!!busy || !!saved || !!text} onClick={() => onCheckProject('owner:' + item.question!.id)}>Check project knowledge</Button>}
               {item.question?.by && item.question.by !== src.label ? <span class="k-who">{item.question.by}</span> : null}
               {item.workflowTitle ? <span class="flow-wf">{item.workflowTitle}</span> : null}
               {item.step ? (

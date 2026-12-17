@@ -23,6 +23,12 @@ export function isTopDialog(panel: HTMLElement | null): boolean {
   return panel !== null && dialogs[dialogs.length - 1] === panel;
 }
 
+function tabStops(panel: HTMLElement) {
+  const candidates = panel.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, summary, [tabindex]');
+  return [...candidates].filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
+    el.closest(modalSelector) === panel && el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
+}
+
 export function useModal(onClose: () => void) {
   const close = useRef(onClose);
   close.current = onClose;
@@ -33,8 +39,8 @@ export function useModal(onClose: () => void) {
     const panel = ref.current;
     if (panel) dismiss.set(panel, () => close.current());
     if (panel && !panel.contains(document.activeElement)) {
-      const first = panel.querySelector<HTMLElement>('[data-autofocus]') ?? panel.querySelector<HTMLElement>('button, [href], input, select, textarea');
-      (first ?? panel).focus();
+      const items = tabStops(panel);
+      (items.find(el => el.hasAttribute('data-autofocus')) ?? items[0] ?? panel).focus({ preventScroll: true });
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' && e.key !== 'Tab') return;
@@ -44,11 +50,11 @@ export function useModal(onClose: () => void) {
         close.current();
       } else if (e.key === 'Tab' && panel) {
         // Keep focus inside the dialog.
-        const items = [...panel.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')];
+        const items = tabStops(panel);
         const first = items[0];
         const last = items[items.length - 1];
         if (!first || !last) { e.preventDefault(); panel.focus(); return; }
-        if (!panel.contains(document.activeElement)) {
+        if (!items.some(el => el === document.activeElement)) {
           e.preventDefault();
           (e.shiftKey ? last : first).focus();
           return;
@@ -70,6 +76,11 @@ export function useModal(onClose: () => void) {
       target?.focus({ preventScroll: true });
     };
   }, []);
+  // A conditional control can disappear after an async update. Restore a neutral
+  // focus target, without pulling focus out of a stacked dialog or scrolling.
+  useLayoutEffect(() => {
+    if (document.activeElement === document.body && isTopDialog(ref.current)) ref.current?.focus({ preventScroll: true });
+  });
   return ref;
 }
 

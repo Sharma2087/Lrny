@@ -274,3 +274,20 @@ test('clicks outside the recording are ignored', () => {
   const kfs = selectKeyframes(scan, [click('neg', -3), click('late', 99)], { durationSec: 20 });
   assert.deepEqual(kinds(kfs), ['open@0']);
 });
+
+test('a confirmed stationary ending spends no extra coverage budget and a late change remains visible', () => {
+  const seconds = 22 * 60;
+  const still = buildScan(seconds, () => {});
+  const opts = { durationSec: seconds, maxFrames: 160 };
+  const regular = selectKeyframes(still, [], opts);
+  const reduced = selectKeyframes(still, [], { ...opts, quietAfterSec: 53 });
+  assert.ok(regular.length > 10);
+  assert.ok(reduced.length < 4);
+  assert.ok(reduced.every(f => f.t < 120));
+  assert.deepEqual(selectKeyframes(still, [], { ...opts, quietAfterSec: seconds - 120 }), regular);
+  const changed = buildScan(seconds, (_i, t, pixels) => { if (t > seconds - 19) pixels.fill(20); });
+  const late = selectKeyframes(changed, [click('late', seconds - 5)], { ...opts, quietAfterSec: 53 });
+  assert.ok(late.some(f => f.kind === 'change' && f.t > seconds - 20));
+  assert.ok(late.some(f => f.clickId === 'late'));
+  assert.ok(late.length > 10);
+});

@@ -27,13 +27,17 @@ export function withAudit(provider: LLMProvider, file: string | null, dest: Dest
     // The log never breaks a run.
     await appendJsonl(file, row).catch(() => undefined);
   };
+  const mask = <T>(req: GenerateRequest<T>): GenerateRequest<T> => ({
+    ...req, system: redactSecrets(req.system), prompt: redactSecrets(req.prompt),
+  });
   return {
     id: provider.id,
+    lookup: <T>(req: GenerateRequest<T>) => provider.lookup?.(mask(req)) ?? Promise.resolve(null),
     model: provider.model,
     capabilities: provider.capabilities,
     status: () => provider.status(),
     async generate<T>(req: GenerateRequest<T>): Promise<GenerateResult<T>> {
-      const masked: GenerateRequest<T> = { ...req, system: redactSecrets(req.system), prompt: redactSecrets(req.prompt) };
+      const masked = mask(req);
       if (req.signal?.aborted) return provider.generate(masked); // throws without sending
       let r: GenerateResult<T>;
       try {

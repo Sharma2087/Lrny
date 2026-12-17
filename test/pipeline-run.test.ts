@@ -5,8 +5,9 @@ import { encodeFixture } from '../scripts/fixture/encoder.ts';
 // End-to-end pipeline run on a tiny generated video with fake engines: every stage runs, the pack is written, a
 // rerun is fully cached, and a cancelled run resumes from its finished stages.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -15,6 +16,7 @@ import { createProject, readProject } from '../src/core/projects.ts';
 import { FakeProvider } from '../src/core/llm/fake.ts';
 import type { GenerateRequest } from '../src/core/llm/types.ts';
 import { rec } from '../src/core/paths.ts';
+import { legacyFrameLimit } from '../src/core/pipeline/resume.ts';
 import { runPipeline } from '../src/core/pipeline/run.ts';
 import { validateGraph } from '../src/core/graph.ts';
 import type { ClickEvent, DraftWorkflow, ProgressEvent, RunConfig, SegmentResult } from '../src/core/schemas.ts';
@@ -174,6 +176,10 @@ test('a full run writes a valid draft pack and marks the recording processed', a
   assert.equal(s.status, 'processed');
   assert.deepEqual(s.workflows, ['triage-a-failed-build']);
   assert.ok((s.lastRun?.calls ?? 0) >= 3);
+  for (const stage of ['extract', 'verify', 'automate']) {
+    const counts = events.flatMap(e => e.type === 'progress' && e.stage === stage ? [[e.done, e.total]] : []);
+    assert.deepEqual(counts, [[0, 1], [1, 1]], stage + ' reports its total before the model answers');
+  }
   const doneStages = events.filter((e) => e.type === 'stage' && e.status === 'done').map((e) => (e as { stage: string }).stage);
   for (const st of ['prepare', 'transcribe', 'keyframes', 'frames', 'perceive', 'evidence', 'segment', 'notes', 'extract', 'verify', 'assemble', 'export', 'automate']) assert.ok(doneStages.includes(st), st);
   assert.ok(events.some((e) => e.type === 'stage' && e.stage === 'knowledge' && e.status === 'skipped'), 'no project → knowledge skipped');
@@ -364,4 +370,255 @@ test('a review saved during alignment wins and the new recording gets a separate
   assert.notEqual(out.workflows[0], slug);
   assert.equal((await readWorkflow(library, slug)).title, 'Reviewed while aligning');
   assert.equal((await readWorkflow(library, out.workflows[0]!)).status, 'draft');
+});
+
+async function recoveryCase() {
+  const entry = await createRecording(library, 'Resume test', { source: 'import', status: 'recorded' });
+  for (const name of ['recording.webm', 'transcript.vtt', 'timeline.jsonl']) await copyFile(join(dir, name), join(entry.dir, name));
+  await updateSession(entry.dir, s => { s.transcript = 'transcript.vtt'; s.media.hasAudio = true; });
+  return { ...config(), recordingDir: entry.dir };
+}
+
+function fourTasks(req: GenerateRequest<unknown>) {
+  const base = responder(req);
+  if (req.schemaName === 'segment_recording') {
+    const segment = base as SegmentResult;
+    segment.tasks = ['Find docs', 'Read policy', 'Compare releases', 'Report release'].map((title, i) =>
+      ({ ...segment.tasks[0]!, title, id: 't' + (i + 1) }));
+  }
+  return base;
+}
+
+async function stopAtFourth(cfg: RunConfig) {
+  const events: ProgressEvent[] = [];
+  const first = new FakeProvider(req => {
+    if (req.schemaName === 'workflow_graph' && req.prompt.includes('TASK t4:')) throw Error('Codex did not answer within 1200 s.');
+    return fourTasks(req);
+  }, { capabilities: { concurrency: 1 } });
+  await assert.rejects(runPipeline(cfg, { providers: { perception: first, reasoning: first }, emit: e => events.push(e) }), /1200 s/);
+  const failed = (await readSession(cfg.recordingDir)).lastRun!;
+  assert.equal(failed.resume?.stage, 'extract');
+  assert.equal(failed.resume.done, 3);
+  assert.equal(failed.resume.total, 4);
+  assert.equal(failed.calls, first.calls.length - 1);
+  const progress = events.filter(e => e.type === 'progress' && e.stage === 'extract');
+  assert.match((progress.at(-1) as { message: string }).message, /Could not finish “Report release”/);
+  return failed;
+}
+
+test('3/4 timeout → new worker with a higher frame budget resumes exactly the missing task and keeps totals', async () => {
+  const cfg = await recoveryCase();
+  const failed = await stopAtFourth(cfg);
+  const events: ProgressEvent[] = [];
+  const second = new FakeProvider(fourTasks);
+  const result = await runPipeline({ ...cfg, maxFrames: 320 }, {
+    providers: { perception: second, reasoning: second }, emit: e => events.push(e),
+  });
+  const stages = events.flatMap(e => e.type === 'stage' && e.status === 'cached' ? [e.stage] : []);
+  assert.deepEqual(stages.slice(0, 8), ['prepare', 'transcribe', 'keyframes', 'frames', 'perceive', 'evidence', 'segment', 'notes']);
+  assert.equal(second.calls[0]?.schemaName, 'workflow_graph');
+  assert.match(second.calls[0]!.prompt, /TASK t4:/);
+  assert.equal(second.calls.filter(c => c.schemaName === 'workflow_graph').length, 1);
+  assert.equal(second.calls.filter(c => c.schemaName === 'perceive_frames').length, 0);
+  const progress = events.flatMap(e => e.type === 'progress' && e.stage === 'extract' ? [e.done] : []);
+  assert.deepEqual(progress, [3, 4]);
+  const usage = events.find(e => e.type === 'usage');
+  assert.equal(usage?.calls, failed.calls);
+  assert.equal(result.summary.inputTokens, failed.inputTokens + 100 * second.calls.length);
+  assert.equal(result.summary.outputTokens, failed.outputTokens + 10 * second.calls.length);
+  assert.equal(result.summary.calls - result.summary.cachedCalls, failed.calls + second.calls.length);
+  assert.equal(result.summary.resume?.newCalls, second.calls.length);
+  assert.equal(result.summary.resume.attempts, 2);
+  assert.ok(result.summary.seconds >= failed.seconds);
+  assert.deepEqual((await readSession(cfg.recordingDir)).lastRun, result.summary);
+  const sent = (await readFile(rec.sent(cfg.recordingDir), 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(sent.filter(r => r.purpose === 'workflow_graph').length, 5, '4 successes and the timeout, no replay');
+  assert.equal(sent.filter(r => r.failed).length, 1);
+  assert.equal(result.workflows.length, 4);
+});
+
+test('a smaller frame budget pauses before spending tokens, then the original settings can be restored', async () => {
+  const cfg = await recoveryCase();
+  const failed = await stopAtFourth(cfg);
+  const engine = new FakeProvider(fourTasks);
+  const providers = { perception: engine, reasoning: engine };
+  await assert.rejects(runPipeline({ ...cfg, maxFrames: 20 }, { providers }), /Saved work/);
+  assert.equal(engine.calls.length, 0);
+  const prior = (await readSession(cfg.recordingDir)).lastRun!;
+  assert.equal(prior.resume?.blocked, 'keyframes');
+  assert.equal(prior.inputTokens, failed.inputTokens);
+  assert.equal(prior.resume?.done, 3);
+  await runPipeline(cfg, { providers });
+  assert.match(engine.calls[0]!.prompt, /TASK t4:/);
+});
+
+test('lost or corrupt task responses require consent, then only missing drafts go to the model', async () => {
+  const cfg = await recoveryCase();
+  const failed = await stopAtFourth(cfg);
+  const cache = join(rec.work(cfg.recordingDir), 'llm-cache');
+  for (const name of await readdir(cache)) {
+    const file = join(cache, name);
+    if (JSON.parse(await readFile(file, 'utf8')).schemaName === 'workflow_graph') {
+      await writeFile(file, '{');
+      break;
+    }
+  }
+  const engine = new FakeProvider(fourTasks);
+  const providers = { perception: engine, reasoning: engine };
+  await assert.rejects(runPipeline(cfg, { providers }), /Saved work/);
+  assert.equal(engine.calls.length, 0);
+  const retry = (await readSession(cfg.recordingDir)).lastRun!;
+  assert.equal(retry.resume?.blocked, 'extract');
+  assert.equal(retry.inputTokens, failed.inputTokens);
+  const result = await runPipeline(cfg, { providers, allowRebuild: true });
+  assert.equal(engine.calls.filter(c => c.schemaName === 'workflow_graph').length, 2);
+  assert.equal(engine.calls.filter(c => c.schemaName === 'perceive_frames').length, 0);
+  assert.equal(result.summary.error, null);
+});
+
+test('first failed task cancels the in-flight sibling and never schedules additional requests', async () => {
+  const cfg = await recoveryCase();
+  let stopped = false;
+  let rejectFirst!: () => void;
+  const started = new Promise<void>(resolve => { rejectFirst = resolve; });
+  const engine = new FakeProvider(async req => {
+    if (req.schemaName === 'workflow_graph') {
+      if (req.prompt.includes('TASK t1:')) { await started; throw Error('Stalled'); }
+      rejectFirst();
+      await new Promise<void>(resolve => {
+        req.signal!.addEventListener('abort', () => { stopped = true; resolve(); }, { once: true });
+      });
+    }
+    return fourTasks(req);
+  });
+  await assert.rejects(runPipeline(cfg, { providers: { perception: engine, reasoning: engine } }), /Stalled/);
+  assert.equal(stopped, true);
+  assert.equal(engine.calls.filter(c => c.schemaName === 'workflow_graph').length, 2);
+  assert.equal((await readSession(cfg.recordingDir)).lastRun?.resume?.done, 0);
+});
+
+test('a pre-upgrade failed recording reuses the old frame cap and the three validated draft responses', async () => {
+  const cfg = await recoveryCase();
+  await stopAtFourth(cfg);
+  const file = join(rec.work(cfg.recordingDir), 'run.json');
+  await writeFile(file, JSON.stringify(cfg));
+  const session = await readSession(cfg.recordingDir);
+  const { resume: _ignored, ...legacy } = session.lastRun!;
+  await writeFile(rec.session(cfg.recordingDir), JSON.stringify({ ...session, lastRun: legacy }));
+  const old = (await readSession(cfg.recordingDir)).lastRun;
+  assert.equal(old?.resume, null);
+  const maxFrames = await legacyFrameLimit(file, 320, old);
+  assert.equal(maxFrames, 160);
+  assert.equal(await legacyFrameLimit(file, 100, old), 100);
+  const worker = new FakeProvider(fourTasks);
+  await runPipeline({ ...cfg, maxFrames }, { providers: { perception: worker, reasoning: worker } });
+  assert.match(worker.calls[0]!.prompt, /TASK t4:/);
+  assert.equal(worker.calls.filter(c => c.schemaName === 'workflow_graph').length, 1);
+});
+
+test('missing local screenshot pauses recovery and can be repaired without repeating identical vision requests', async () => {
+  const cfg = await recoveryCase();
+  await stopAtFourth(cfg);
+  const folder = rec.work(cfg.recordingDir);
+  const files = JSON.parse(await readFile(join(folder, 'frames.json'), 'utf8'));
+  const file = join(folder, files[0].file);
+  await rm(file);
+  const engine = new FakeProvider(fourTasks);
+  const providers = { perception: engine, reasoning: engine };
+  await assert.rejects(runPipeline(cfg, { providers }), /Saved work/);
+  assert.equal(engine.calls.length, 0);
+  assert.equal((await readSession(cfg.recordingDir)).lastRun?.resume?.blocked, 'frames');
+  await runPipeline(cfg, { providers, allowRebuild: true });
+  assert.ok(existsSync(file));
+  assert.equal(engine.calls.filter(c => c.schemaName === 'perceive_frames').length, 0);
+  assert.match(engine.calls[0]!.prompt, /TASK t4:/);
+});
+
+test('a different engine or changed recording context requires a choice before sending saved screenshots again', async () => {
+  const cfg = await recoveryCase();
+  await stopAtFourth(cfg);
+  const engine = new FakeProvider(fourTasks, { model: 'another-model' });
+  await assert.rejects(runPipeline(cfg, { providers: { perception: engine, reasoning: engine } }), /Saved work/);
+  assert.equal(engine.calls.length, 0);
+  assert.equal((await readSession(cfg.recordingDir)).lastRun?.resume?.blocked, 'perceive');
+  await updateSession(cfg.recordingDir, s => { s.notes = 'A new project'; });
+  const original = new FakeProvider(fourTasks);
+  await assert.rejects(runPipeline(cfg, { providers: { perception: original, reasoning: original } }), /Saved work/);
+  assert.equal(original.calls.length, 0);
+  assert.equal((await readSession(cfg.recordingDir)).lastRun?.resume?.blocked, 'perceive');
+});
+
+test('abrupt worker exit during task four leaves a readable checkpoint for a new process', async () => {
+  const cfg = await recoveryCase();
+  const failed = await stopAtFourth(cfg);
+  const source = `
+    import { runPipeline } from './src/core/pipeline/run.ts';
+    import { readSession } from './src/core/library.ts';
+    import { FakeProvider } from './src/core/llm/fake.ts';
+    import { setTimeout as wait } from 'node:timers/promises';
+    const cfg = JSON.parse(process.argv[1]);
+    const fake = new FakeProvider(async req => {
+      if (req.schemaName !== 'workflow_graph' || !req.prompt.includes('TASK t4:')) throw Error('replayed a completed task');
+      for (let i = 0; i < 100; i++) {
+        const s = (await readSession(cfg.recordingDir)).lastRun;
+        if (s?.finishedAt === null && s.resume?.done === 3 && s.resume?.attempts === 2) process.exit(78);
+        await wait(20);
+      }
+      throw Error('missing in-flight checkpoint');
+    });
+    await runPipeline(cfg, {providers:{perception:fake,reasoning:fake}});
+  `;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', source, JSON.stringify(cfg)], {
+    cwd: join(import.meta.dirname, '..'), timeout: 10000, encoding: 'utf8',
+  });
+  assert.equal(child.status, 78, child.stderr);
+  const interrupted = await readSession(cfg.recordingDir);
+  assert.equal(interrupted.status, 'processing');
+  assert.equal(interrupted.lastRun?.calls, failed.calls);
+  assert.equal(interrupted.lastRun?.resume?.done, 3);
+  const final = new FakeProvider(fourTasks);
+  const result = await runPipeline(cfg, {providers:{perception:final,reasoning:final}});
+  assert.match(final.calls[0]!.prompt, /TASK t4:/);
+  assert.equal(result.summary.resume?.attempts, 3);
+  assert.equal(result.summary.inputTokens, failed.inputTokens + 100 * final.calls.length);
+});
+
+test('stopping a second resume during draft lookup preserves completed tasks and protects missing work', async () => {
+  const cfg = await recoveryCase();
+  const original = await stopAtFourth(cfg);
+  const engine = new FakeProvider(fourTasks);
+  const providers = { perception: engine, reasoning: engine };
+  const stop = new AbortController();
+  await assert.rejects(runPipeline(cfg, { providers, signal: stop.signal, emit: e => {
+    if (e.type === 'stage' && e.stage === 'extract' && e.status === 'start') stop.abort();
+  } }), isCancelled);
+  const saved = (await readSession(cfg.recordingDir)).lastRun!;
+  assert.equal(saved.resume?.done, 3);
+  assert.equal(saved.resume.total, 4);
+  assert.equal(saved.inputTokens, original.inputTokens);
+  const cache = join(rec.work(cfg.recordingDir), 'llm-cache');
+  for (const name of await readdir(cache)) {
+    const file = join(cache, name);
+    if (JSON.parse(await readFile(file, 'utf8')).schemaName === 'workflow_graph') {
+      await rm(file);
+      break;
+    }
+  }
+  await assert.rejects(runPipeline(cfg, { providers }), /Saved work/);
+  assert.equal(engine.calls.length, 0);
+});
+
+test('an altered but parseable segmentation cannot silently drop saved tasks on resume', async () => {
+  const cfg = await recoveryCase();
+  await stopAtFourth(cfg);
+  const file = join(rec.work(cfg.recordingDir), 'segment.json');
+  const saved = await readFile(file, 'utf8');
+  await writeFile(file, JSON.stringify({ ...JSON.parse(saved), tasks: [] }));
+  const engine = new FakeProvider(fourTasks);
+  const providers = { perception: engine, reasoning: engine };
+  await assert.rejects(runPipeline(cfg, { providers }), /Saved work/);
+  assert.equal((await readSession(cfg.recordingDir)).lastRun?.resume?.blocked, 'segment');
+  assert.equal(engine.calls.length, 0);
+  await writeFile(file, saved);
+  assert.equal((await runPipeline(cfg, { providers })).workflows.length, 4);
 });

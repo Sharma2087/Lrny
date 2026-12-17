@@ -589,6 +589,7 @@ export function session(id: string, init: Partial<Session> & Pick<Session, 'titl
     display: init.source === 'live' ? { id: '1', name: 'Built-in Retina Display', width: 1512, height: 982, scaleFactor: 2, x: 0, y: 0 } : null,
     media: { file: 'recording.webm', durationSec: null, width: 1280, height: 800, fps: 10, mediaStartedAt: init.source === 'live' ? Date.parse(init.createdAt) : null, hasAudio: true },
     audioCheck: 'signal',
+    idleEnding: null,
     audioLayout: init.source === 'live' ? 'stereo-me-them' : 'mixed',
     participants: [],
     transcript: null,
@@ -1251,3 +1252,5 @@ export function mockDiagnostics(detail: 'sanitized' | 'detailed' = 'sanitized') 
       .map((row, i) => full ? { ...row, at: new Date(Date.UTC(2026, 10, 5, 10, i)).toISOString() } : row),
   }, null, 2) + '\n';
 }
+
+export const previewCheckRoute = { label: 'Preview · simulated on this computer', local: true, allowed: true, token: 'preview' };

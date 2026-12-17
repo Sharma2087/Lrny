@@ -3,17 +3,17 @@
 
 // Library: workflow cards, projects and recordings, with empty states that teach what to do first.
 import { inboxAction, inboxTotal, inboxMessage, type InboxItem } from '../../core/inbox.ts';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { LibraryCollection } from '../../shared/routes.ts';
 import type { InstallTarget } from '../../core/schemas.ts';
 import type { ProcessingState, ProjectSummary, RecordingSummary, WorkflowSummary } from '../../shared/api.ts';
 import { WorkflowThumbnail } from '../components/graph.tsx';
-import { IconTiles, IconRows, IconChat, IconBulb, IconCheckCircle, IconChevronRight, IconFilm, IconFlag, IconFolder, IconImport, IconPlus, IconRecord, IconSearch } from '../components/icons.tsx';
+import { IconClock, IconTiles, IconRows, IconChat, IconBulb, IconCheckCircle, IconChevronRight, IconFilm, IconFlag, IconFolder, IconImport, IconPlus, IconRecord, IconSearch } from '../components/icons.tsx';
 import { Badge, Button, Confidence, EmptyState, Loading, Notice, StateBadge, StatusBadge, Tabs, cx } from '../components/ui.tsx';
 import { duration, plural, sourceLabel, when } from '../format.ts';
 import { useApp } from '../state.tsx';
 import { NewProjectDialog, ProjectChip } from './project-pick.tsx';
-import { STAGE_LABEL, overallProgress } from './stages.ts';
+import { jobProgress } from './stages.ts';
 import { CreateSkill } from './skill-dialogs.tsx';
 import { Welcome } from './welcome.tsx';
 
@@ -255,13 +255,28 @@ export function WorkflowCard({ w, onOpen, compact }: { w: WorkflowSummary; onOpe
   );
 }
 
+function StageClock({ start }: { start: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <span class="stage-clock" title="Time in this stage" aria-live="off"><IconClock size={12} />{duration(Math.max(0, (now - start) / 1000))}</span>;
+}
+
 export function RecordingStatus({ status, p }: { status: RecordingSummary['status']; p: ProcessingState | null }) {
   if (p?.running || status === 'processing') {
-    const cur = p?.stages.find((s) => s.status === 'running');
+    if (!p?.running) return <StateBadge tone="accent" busy>Processing</StateBadge>;
+    const job = jobProgress(p);
+    if (p.queued) return <StateBadge title={job.summary}>Queued</StateBadge>;
     return (
       <span class="rec-status">
-        <StateBadge tone="accent" busy>{cur ? STAGE_LABEL[cur.stage] : 'Processing'}</StateBadge>
-        {p ? <span class="rec-status-pct">{Math.round(overallProgress(p) * 100)}%</span> : null}
+        <span class="rec-status-top">
+          <StateBadge tone="accent" busy>{job.label}</StateBadge>
+          {job.work && <span>{job.work}</span>}
+          {job.active?.startedAt && <StageClock start={job.active.startedAt} />}
+        </span>
+        <span class="rec-status-pct" title="Estimate based on stages and measured work. Some stages take longer than others.">{job.summary}</span>
       </span>
     );
   }
@@ -297,7 +312,7 @@ export function RecordingRow({ r, p, onOpen, projectTitle }: { r: RecordingSumma
         </span>
       </span>
       <RecordingStatus status={r.status} p={p} />
-      <span class={cx('rec-row-count', !r.workflows.length && 'muted')}>{plural(r.workflows.length, 'workflow')}</span>
+      {!p?.running && <span class={cx('rec-row-count', !r.workflows.length && 'muted')}>{plural(r.workflows.length, 'workflow')}</span>}
       <IconChevronRight size={16} class="muted" />
     </button>
   );

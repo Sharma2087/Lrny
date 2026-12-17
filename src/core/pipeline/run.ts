@@ -16,7 +16,7 @@ import { installWorkflow } from '../export/install.ts';
 import { type PackRecording } from '../export/pack.ts';
 import { renderNotesMd } from '../export/project.ts';
 import { applyReconcile, currentPairs, itemsFromNotes } from '../knowledge.ts';
-import { listRecordings, listWorkflows, readSession, readTimeline, readWorkflow, recordingDir, uniqueSlug, updateSession, type WorkflowEntry } from '../library.ts';
+import { listRecordings, listWorkflows, readSession, readTimeline, readWorkflow, recordingDir, uniqueSlug, updateSession, writeSession, type WorkflowEntry } from '../library.ts';
 import { rec } from '../paths.ts';
 import { mergeCandidates, projectWorkflows, readProject, withProjectWrite, writeProject } from '../projects.ts';
 import { readQuestions } from '../questions.ts';
@@ -26,6 +26,7 @@ import { engineDestination } from '../llm/destination.ts';
 import { createProvider } from '../llm/index.ts';
 import { EngineError, type LLMProvider } from '../llm/types.ts';
 import { renderFrames } from '../media/frames.ts';
+import { IDLE_MINUTES } from '../../shared/capture-idle.ts';
 import { selectKeyframes } from '../media/keyframes.ts';
 import { expectsAudio } from '../media/inspect.ts';
 import { prepareMedia } from '../media/prepare.ts';
@@ -37,9 +38,11 @@ import { ensureDir, hashValue, readJson, writeFileAtomic, writeJson } from '../u
 import { evidenceTranscript } from '../transcript-speakers.ts';
 import { assembleWorkflow } from './assemble.ts';
 import { AUTOMATE_VERSION, automateWorkflow } from './automate.ts';
-import { addUsage, cachedStage, stageFile, workDir, type PipelineContext, type Usage } from './context.ts';
+import { addUsage, cachedStage, matchesStage, stageFile, workDir, type PipelineContext } from './context.ts';
+import { writeTasks } from './write-tasks.ts';
+import { RebuildRequired, previousRun, trackAttempt } from './resume.ts';
 import { buildEvidence, renderLine, type EvidenceLog } from './evidence.ts';
-import { SPAN_PAD, extractTask, taskInputs, verifyTask } from './extract.ts';
+import { SPAN_PAD, extractionRequest, taskInputs, verifyTask } from './extract.ts';
 import { alignWorkflows, mergeWorkflows } from './merge.ts';
 import { meetingNotes, writeNotes } from './notes.ts';
 import { perceiveFrames } from './perceive.ts';
@@ -58,6 +61,8 @@ const ASSEMBLE_VERSION = 'assemble-5';
 
 export interface RunOptions {
   speech?: SpeechOptions;
+  /** The user explicitly accepted running invalidated dependencies again. */
+  allowRebuild?: boolean;
   signal?: AbortSignal;
   emit?: (event: ProgressEvent) => void;
   /** Injected providers (tests); otherwise built from config.engines. */
@@ -87,28 +92,33 @@ interface TaskDraft {
 
 export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Promise<RunOutcome> {
   const signal = opts.signal ?? new AbortController().signal;
-  const emit = opts.emit ?? (() => {});
+  const notify = opts.emit ?? (() => {});
   const env = opts.env ?? process.env;
   const dir = config.recordingDir;
   const work = await ensureDir(workDir(dir));
-  const startedAt = new Date();
-  const usage: Usage = { calls: 0, cachedCalls: 0, inputTokens: 0, outputTokens: 0 };
-  const summary = (error: string | null = null, fix: string | null = null): RunSummary => ({
-    startedAt: startedAt.toISOString(),
-    finishedAt: new Date().toISOString(),
-    ...usage,
-    seconds: Math.round((Date.now() - startedAt.getTime()) / 100) / 10,
-    error,
-    fix,
+  const initial = await withRecordingWrite(dir, async () => {
+    const current = await readSession(dir);
+    const resume = config.fresh.length ? null : previousRun(current);
+    current.status = 'processing';
+    await writeSession(dir, current);
+    return { session: current, resume };
   });
-
-  let session = await withRecordingWrite(dir, () => updateSession(dir, (s) => {
-    s.status = 'processing';
-  }));
+  let { session } = initial;
+  const { resume } = initial;
+  const protectedRetry = !!resume && !opts.allowRebuild;
+  // An increased frame limit applies to new work. Never silently exceed a newly reduced limit.
+  const savedLimit = resume?.resume?.frameLimit;
+  const frameLimit = protectedRetry && savedLimit && savedLimit > 0 && savedLimit < config.maxFrames ? savedLimit : config.maxFrames;
+  const attempt = trackAttempt(dir, resume, frameLimit, notify, protectedRetry);
+  const { usage, emit } = attempt;
+  if (resume) notify({ type: 'usage', ...usage });
   const cacheDir = join(work, 'llm-cache');
   // --fresh asks the engine again: stages run again are not answered from the response cache.
-  const engine = (cfg: EngineConfig) => withAudit(withCache(createProvider(cfg, { env }), cacheDir, { reuse: config.fresh.length === 0 }), rec.sent(dir), engineDestination(cfg, env));
-  const providers = opts.providers ?? { perception: engine(config.engines.perception), reasoning: engine(config.engines.reasoning) };
+  const engine = (cfg: EngineConfig, injected?: LLMProvider) => withAudit(withCache(injected ?? createProvider(cfg, { env }), cacheDir, { reuse: config.fresh.length === 0 }), rec.sent(dir), engineDestination(cfg, env));
+  const providers = {
+    perception: engine(config.engines.perception, opts.providers?.perception),
+    reasoning: engine(config.engines.reasoning, opts.providers?.reasoning),
+  };
   const ctx: PipelineContext = {
     config,
     dir,
@@ -118,6 +128,7 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
     perception: providers.perception,
     reasoning: providers.reasoning,
     usage,
+    protect: protectedRetry ? attempt.protect : undefined,
     emit,
     warn: (stage, message, fix) => emit({ type: 'warning', stage, message, ...(fix ? { fix } : {}) }),
   };
@@ -131,7 +142,7 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
       const r = await prepareMedia(videoFile, work, { signal });
       for (const w of r.warnings) ctx.warn('prepare', w);
       return { path: r.path, durationSec: r.durationSec, width: r.probe.width, height: r.probe.height, hasAudio: r.probe.hasAudio };
-    });
+    }, stored => typeof stored.path === 'string' && existsSync(stored.path));
     const hasAudio = expectsAudio(session) && prep.value.hasAudio;
     if (session.media.hasAudio !== hasAudio || session.media.durationSec !== prep.value.durationSec || !session.audioCheck) {
       session = await withRecordingWrite(dir, () => updateSession(dir, (s) => {
@@ -174,13 +185,22 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
     const clicks = timeline.filter((e): e is ClickEvent => e.type === 'click');
     const focus = timeline.filter((e): e is FocusEvent => e.type === 'focus');
     const timelineHash = hashValue(timeline);
-    const kf = await cachedStage<Keyframe[]>(ctx, 'keyframes', { MEDIA_VERSION, KEYFRAME_VERSION, prep: prep.key, clicks: hashValue(clicks), maxFrames: config.maxFrames }, async () => {
+    // Older recordings may have no live idle check. A transcript gap is only a candidate:
+    // the frame selector must independently verify that the whole ending is stationary.
+    const lastLine = transcript.reduce((end, cue) => Math.max(end, cue.end), 0);
+    const lastInput = timeline.reduce((end, e) => e.type === 'focus' ? end : Math.max(end, e.t), 0);
+    const after = Math.max(lastLine, lastInput, session.idleEnding ? duration - session.idleEnding.seconds : 0);
+    const tail = (lastLine || session.idleEnding) && duration - after >= IDLE_MINUTES * 60 ? { quietAfterSec: after } : {};
+    const basePlan = { MEDIA_VERSION, KEYFRAME_VERSION, prep: prep.key, clicks: hashValue(clicks), maxFrames: frameLimit };
+    const legacyPlan = protectedRetry && tail.quietAfterSec !== undefined && await matchesStage(work, 'keyframes', basePlan);
+    const plan = legacyPlan ? basePlan : { ...basePlan, ...tail };
+    const kf = await cachedStage<Keyframe[]>(ctx, 'keyframes', plan, async () => {
       const { scan } = await loadOrScan(prep.value.path, join(work, 'scan.bin'), {
         signal,
         durationSec: duration || null,
         onProgress: (doneSec, totalSec) => emit({ type: 'progress', stage: 'keyframes', done: Math.round(doneSec), total: Math.round(totalSec ?? duration) }),
       });
-      return selectKeyframes(scan, clicks, { durationSec: duration, maxFrames: config.maxFrames });
+      return selectKeyframes(scan, clicks, { durationSec: duration, maxFrames: frameLimit, ...tail });
     });
 
     // 4. frames
@@ -197,7 +217,9 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
       });
       for (const w of r.warnings) ctx.warn('frames', w);
       return r.frames;
-    });
+    }, saved => Array.isArray(saved) && saved.every(f =>
+      f && typeof f.file === 'string' && existsSync(join(work, f.file)) &&
+      (!f.zoomFile || (typeof f.zoomFile === 'string' && existsSync(join(work, f.zoomFile))))));
     const frames = fr.value;
 
     // 5. perceive
@@ -235,29 +257,23 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
       notes = nt.value;
     } catch (err) {
       if (isCancelled(err) || signal.aborted) throw err;
+      if (err instanceof RebuildRequired) throw err;
       ctx.warn('notes', `The meeting notes could not be written: ${(err as Error).message}`, 'The workflows are not affected. Process the recording again to retry.');
     }
 
     // 9. extract
     const reasoningLimit = Math.max(1, Math.min(2, providers.reasoning.capabilities.concurrency));
     const ex = await cachedStage<{ tasks: TaskDraft[] }>(ctx, 'extract', { v: PROMPT_VERSION.extract, sg: sg.key, engine: [providers.reasoning.id, providers.reasoning.model] }, async () => {
-      let done = 0;
-      const tasks = await mapLimit(
-        sg.value.tasks,
-        reasoningLimit,
-        async (task) => {
-          const draft = await extractTask(ctx, providers.reasoning, taskInputs(task, ev.value.lines, clicks, frames, sg.value.qa), perceptions);
-          emit({ type: 'progress', stage: 'extract', done: ++done, total: sg.value.tasks.length, message: task.title });
-          return { taskId: task.id, draft, changes: [], verified: false };
-        },
-        signal,
-      );
-      return { tasks };
+      const drafts = await writeTasks(ctx, sg.value.tasks, reasoningLimit, task =>
+        extractionRequest(ctx, providers.reasoning, taskInputs(task, ev.value.lines, clicks, frames, sg.value.qa), perceptions),
+        resume, protectedRetry);
+      return { tasks: drafts.map((draft, i) => ({ taskId: sg.value.tasks[i]!.id, draft, changes: [], verified: false })) };
     });
 
     // 10. verify (critic)
     const vf = await cachedStage<{ tasks: TaskDraft[] }>(ctx, 'verify', { v: PROMPT_VERSION.verify, ex: ex.key, engine: [providers.reasoning.id, providers.reasoning.model] }, async () => {
       let done = 0;
+      if (ex.value.tasks.length) emit({ type: 'progress', stage: 'verify', done, total: ex.value.tasks.length });
       const tasks = await mapLimit(
         ex.value.tasks,
         reasoningLimit,
@@ -352,11 +368,8 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
         if (base.sources.some((s) => s.recordingId === session.id)) continue;
         try {
           const a = await alignWorkflows(providers.reasoning, base, wf, signal);
-          usage.calls++;
-          if (!a.cached) {
-            usage.inputTokens += a.inputTokens;
-            usage.outputTokens += a.outputTokens;
-          }
+          addUsage(usage, a.inputTokens, a.outputTokens, a.cached);
+          emit({ type: 'usage', ...usage });
           if (!a.align.sameTask) continue;
           const merged = mergeWorkflows(base, wf, a.align);
           mergeMessage = `Merged into “${base.title}”: ${merged.matched} matched, ${merged.added.length} new step(s)${merged.notPlaced ? `, ${merged.notPlaced} step(s) this take did differently kept as notes` : ''}${merged.changedAnswers ? `, ${merged.changedAnswers} question(s) answered differently than before — review them in Knowledge` : ''}.`;
@@ -425,6 +438,7 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
         { v: AUTOMATE_VERSION, engine: [providers.reasoning.id, providers.reasoning.model], workflows: finals.map(workflowContent) },
         async () => {
           let done = 0;
+          if (finals.length) emit({ type: 'progress', stage: 'automate', done, total: finals.length });
           const automations = await mapLimit(
             finals,
             reasoningLimit,
@@ -500,25 +514,27 @@ export async function runPipeline(config: RunConfig, opts: RunOptions = {}): Pro
       }
     }
 
-    const done = summary();
+    await attempt.drain();
+    const done = attempt.summary(true);
     session = await withRecordingWrite(dir, () => updateSession(dir, (s) => {
       s.status = 'processed';
       s.workflows = workflows;
       s.lastRun = done;
     }));
-    emit({ type: 'usage', ...usage });
+    notify({ type: 'usage', ...usage });
     emit({ type: 'result', workflows: slugs, summary: done });
     return { workflows: slugs, summary: done };
   } catch (err) {
     const cancelled = isCancelled(err) || signal.aborted;
     const message = cancelled ? 'Processing was cancelled.' : (err as Error).message;
     const fix = cancelled ? 'Process it again to resume from the last finished stage.' : err instanceof EngineError ? err.fix : 'Process it again to resume from the last finished stage; if it keeps failing, run `visuallearner doctor`.';
-    const s = summary(message, fix);
+    await attempt.drain();
+    const s = attempt.summary(true, message, fix, err instanceof RebuildRequired ? err.stage : null);
     await withRecordingWrite(dir, () => updateSession(dir, (x) => {
       x.status = cancelled ? 'cancelled' : 'failed';
       x.lastRun = s;
     })).catch(() => {});
-    emit({ type: 'error', message, fix });
+    emit({ type: 'error', message, fix, summary: s });
     if (cancelled && !(err instanceof CancelledError)) throw new CancelledError();
     throw err;
   }

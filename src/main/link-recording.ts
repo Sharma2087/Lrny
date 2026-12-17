@@ -28,6 +28,7 @@ export function linkCapturePlan(player: LinkPlayer, o: StartLinkRecordingOptions
   return {
     kind: 'link',
     surface: 'page',
+    stopWhenIdle: o.stopWhenIdle === true && page.media?.durationSec == null,
     title: o.title.trim() || page.title || linkHost(url) || 'Link recording',
     notes: o.notes,
     session: { source: 'link', link: { url, pageTitle: page.title }, display: null, audioLayout: 'mixed', participants: [], capture: null, meetingConsent: true, project: o.project },
@@ -37,7 +38,7 @@ export function linkCapturePlan(player: LinkPlayer, o: StartLinkRecordingOptions
       const frame = player.frame();
       return { video: frame, audio: frame, enableLocalEcho: true };
     },
-    recorder: { microphone: false, sourceAudio: true, layout: 'source', watchForDeadAudio: false, captureFix: 'Show the player, check that the page still shows the video, and record again.' },
+    recorder: { watchActivity: page.media?.durationSec == null, microphone: false, sourceAudio: true, layout: 'source', watchForDeadAudio: false, captureFix: 'Show the player, check that the page still shows the video, and record again.' },
     input: null,
     noVideoFix: 'No video was recorded from the page. Show the player, check that it shows the video, and record again.',
     hooks: {

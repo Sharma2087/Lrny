@@ -14,6 +14,7 @@ export const PROMPT_VERSION = {
   reconcile: 'reconcile-1',
   brief: 'brief-4',
   dryRun: 'dryrun-4',
+  questionCheck: 'question_check_v1',
   meetingReview: 'meeting_outcomes_v1',
   meetingConflict: 'meeting_conflicts_v1',
 } as const;

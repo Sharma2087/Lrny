@@ -6,7 +6,8 @@ import type { ComponentChildren } from 'preact';
 import { ReturnLink } from '../components/return-link.tsx';
 import { IconChevronDown } from '../components/icons.tsx';
 import { useSetupField, type FormKind } from '../setup-draft.ts';
-import { Field, TextArea, TextInput } from '../components/ui.tsx';
+import { IDLE_MINUTES } from '../../shared/capture-idle.ts';
+import { Field, TextArea, TextInput, Toggle } from '../components/ui.tsx';
 import { useApp } from '../state.tsx';
 import { ProjectPicker } from './project-pick.tsx';
 
@@ -25,6 +26,13 @@ export function useRememberedProject(form: FormKind): [string | null, (slug: str
   };
   const gone = project !== null && !library?.projects.some((p) => p.slug === project);
   return [gone ? null : project, setProject];
+}
+
+export function IdleChoice({ checked, onChange }: { checked: boolean; onChange: (on: boolean) => void }) {
+  return <Toggle label="Auto-stop when idle" checked={checked} onChange={onChange}
+    description={checked
+      ? `After ${IDLE_MINUTES} minutes without sound or picture changes, you have one minute to keep recording.`
+      : `After ${IDLE_MINUTES} quiet minutes with a still picture, Lrny reminds you and keeps recording.`} />;
 }
 
 export function CaptureReturn() {

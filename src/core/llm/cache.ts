@@ -48,8 +48,19 @@ export async function cacheKey(provider: Pick<LLMProvider, 'id' | 'model'>, req:
  */
 export function withCache(provider: LLMProvider, cacheDir: string, opts: { reuse?: boolean } = {}): LLMProvider {
   const inflight = new Map<string, Promise<GenerateResult<unknown>>>();
+  async function read<T>(req: GenerateRequest<T>, key: string): Promise<GenerateResult<T> | null> {
+    if (opts.reuse === false) return null;
+    const hit = await readJsonIfExists<CacheEntry>(join(cacheDir, key + '.json'));
+    if (!hit || hit.key !== key) return null;
+    const v = validateValue(req.schema, hit.value);
+    return v.ok ? { value: v.value, usage: hit.usage, model: hit.model, cached: true } : null;
+  }
   return {
     id: provider.id,
+    async lookup<T>(req: GenerateRequest<T>) {
+      throwIfAborted(req.signal);
+      return read(req, await cacheKey(provider, req));
+    },
     model: provider.model,
     capabilities: provider.capabilities,
     status: (): Promise<ProviderStatus> => provider.status(),
@@ -57,12 +68,8 @@ export function withCache(provider: LLMProvider, cacheDir: string, opts: { reuse
       throwIfAborted(req.signal);
       const key = await cacheKey(provider, req as GenerateRequest<unknown>);
       const file = join(cacheDir, `${key}.json`);
-      const hit = opts.reuse === false ? null : await readJsonIfExists<CacheEntry>(file);
-      if (hit && hit.key === key) {
-        // Re-check: a cached answer that no longer satisfies the schema (refinements changed) is a miss.
-        const v = validateValue(req.schema, hit.value);
-        if (v.ok) return { value: v.value, usage: hit.usage, model: hit.model, cached: true };
-      }
+      const hit = await read(req, key);
+      if (hit) return hit;
       // Two identical requests in flight at once share one model call.
       const pending = inflight.get(key) as Promise<GenerateResult<T>> | undefined;
       if (pending) {

@@ -87,6 +87,8 @@ import {
 import { workflowSourcesInProject } from '../shared/project-scope.ts';
 import { knowledgeSkillName } from '../shared/slug.ts';
 import { previewGlass, previewStarter, speechPreview } from './mock-data.ts';
+import { checkInput, proposeAnswer, openQuestions, projectEvidence } from '../core/question-review.ts';
+import { previewCheckRoute } from './mock-data.ts';
 import { mockMeetings } from './mock-meetings.ts';
 import { plainTitle } from './format.ts';
 
@@ -348,6 +350,7 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
 
   const runSummary = (calls: number, inTok: number, outTok: number, seconds: number, startedAt: string): RunSummary => ({
     startedAt,
+    resume: null,
     finishedAt: new Date(Date.parse(startedAt) + seconds * 1000).toISOString(),
     calls,
     inputTokens: inTok,
@@ -640,9 +643,15 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
         fix: 'If a task was shown, describe it in the notes (“What is this about?”) and process again, or record it once with Record.',
       });
     }
-    const seconds = (Date.now() - started) / 1000;
+    const previous = state.previous;
+    const seconds = (previous?.seconds ?? 0) + (Date.now() - started) / 1000;
     state.summary = {
-      startedAt: new Date(started).toISOString(),
+      resume: previous ? {
+        attempts: (previous.resume?.attempts ?? 1) + 1,
+        newCalls: state.usage.calls - state.usage.cachedCalls - (previous.calls - previous.cachedCalls),
+        done: 0, total: 0, stage: null, blocked: null, frameLimit: settings.maxFrames,
+      } : null,
+      startedAt: previous?.startedAt ?? new Date(started).toISOString(),
       finishedAt: new Date().toISOString(),
       calls: state.usage.calls,
       cachedCalls: state.usage.cachedCalls,
@@ -663,13 +672,14 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
     const rec = recordings.get(id);
     if (!rec || timers.has(id)) return;
     const prev = rec.processing;
+    const previous = rec.session.status === 'failed' || rec.session.status === 'cancelled' ? rec.session.lastRun : null;
     const stages: StageProgress[] = STAGES.map((stage) => {
       const old = prev?.stages.find((s) => s.stage === stage);
       if ((stage === 'knowledge' && !rec.session.project) || (stage === 'automate' && !rec.briefs))
         return { stage, status: 'skipped', done: 0, total: PLAN[stage].total, message: stage === 'knowledge' ? 'Not filed under a project' : null, seconds: null };
       return old && (old.status === 'done' || old.status === 'cached')
         ? { stage, status: 'cached', done: old.total, total: old.total, message: 'Reused from the last run', seconds: 0 }
-        : { stage, status: 'pending', done: 0, total: PLAN[stage].total, message: null, seconds: null };
+        : { stage, status: 'pending', done: previous && old?.status === 'failed' ? old.done : 0, total: PLAN[stage].total, message: null, seconds: null };
     });
     const state: ProcessingState = {
       recordingId: id,
@@ -677,7 +687,9 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       stages,
       warnings: prev?.warnings.filter((w) => !/no task was demonstrated/i.test(w.message)) ?? [],
       error: null,
-      usage: prev ? { ...prev.usage, cachedCalls: prev.usage.calls } : { calls: 0, cachedCalls: 0, inputTokens: 0, outputTokens: 0 },
+      previous,
+      startedAt: Date.now(),
+      usage: previous ? { calls: previous.calls, cachedCalls: previous.cachedCalls, inputTokens: previous.inputTokens, outputTokens: previous.outputTokens } : { calls: 0, cachedCalls: 0, inputTokens: 0, outputTokens: 0 },
       summary: null,
       workflows: [],
     };
@@ -701,8 +713,8 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
         }
         if (cur.status === 'pending') {
           cur.status = 'running';
-          stageStarted = Date.now();
-          cur.message = PLAN[cur.stage].msg(0, cur.total);
+          cur.startedAt = stageStarted = Date.now();
+          cur.message = PLAN[cur.stage].msg(cur.done, cur.total);
         } else {
           if (rec.failAt === cur.stage && cur.done >= Math.floor(cur.total / 3)) {
             rec.failAt = null;
@@ -900,13 +912,14 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
     if (slug && !projects.has(slug)) throw new Error('That project no longer exists — choose another one, or None.');
   }
 
-  function changeDetails(id: string, fields: Partial<RecordingDetails>, expected?: RecordingDetails) {
+  function changeDetails(id: string, fields: Partial<RecordingDetails>, expected?: RecordingDetails, linkOnly = false) {
     const recording = needRecording(id);
     if (fields.project !== undefined) checkProject(fields.project);
     const before = recording.session;
+    if (linkOnly && (before.project || !fields.project)) throw new Error('This recording’s project changed. Reopen the review.');
     recording.session = editRecordingDetails(before, fields, expected, recording.processing?.running);
     if (before === recording.session) return;
-    if (recording.session.project && before.project !== recording.session.project && before.status === 'processed') mergeNotes(recording.session.project, recording);
+    if (!linkOnly && recording.session.project && before.project !== recording.session.project && before.status === 'processed') mergeNotes(recording.session.project, recording);
     changed('recording-details');
   }
 
@@ -1070,7 +1083,8 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       const inbox = listInbox([...workflows.values()].map(({ wf }) => ({
         workflow: wf, questions: questions.get(wf.slug) ?? [], automation: automations.get(wf.slug) ?? null,
       })), [...projects.values()]);
-      return clone({ library: settings.library ?? LIBRARY, recordings: recs, workflows: wfs, projects: pjs, inbox });
+      const activeJobs = [...recordings.values()].flatMap(r => r.processing?.running ? [r.processing] : []);
+      return clone({ library: settings.library ?? LIBRARY, recordings: recs, workflows: wfs, projects: pjs, inbox, activeJobs });
     },
 
     async getSearchIndex() {
@@ -1111,6 +1125,31 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       changed('recording-deleted');
     },
 
+    async proposeProjectAnswer(project, slug, version, id) {
+      const wf = needWorkflow(slug).wf;
+      if (wf.version !== version || !wf.sources.length || !wf.sources.every(s => recordings.get(s.recordingId)?.session.project === project))
+        throw new Error('Check the project and workflow version.');
+      projects.set(project, proposeAnswer(needProject(project), wf, id));
+      changed('fact-added');
+    },
+    async previewQuestion(request) {
+      const d = workflowDetail(request.slug);
+      const q = openQuestions(d.workflow, d.questions).find(item => item.key === request.key);
+      if (!q || d.workflow.version !== request.version) throw new Error('Question changed.');
+      const project = d.project && d.workflow.sources.every(s => recordings.get(s.recordingId)?.session.project === d.project?.slug) ? needProject(d.project.slug) : null;
+      return { input: checkInput(d.workflow, q, projectEvidence(project).facts, request.excerpt), route: previewCheckRoute };
+    },
+    async cancelQuestionCheck() {},
+    async recheckQuestion(request, token) {
+      const preview = await this.previewQuestion(request);
+      if (token !== preview.route.token) throw new Error('Preview the question again.');
+      return { answer: null, source: null, missing: 'Preview only. Check the original recording or ask the project owner.' };
+    },
+    async exportQuestions(request) {
+      const d = workflowDetail(request.slug);
+      if (d.workflow.status !== 'approved' || d.workflow.version !== request.version) throw new Error('Reopen the approved workflow.');
+      return 'Preview only · no files saved';
+    },
     async getWorkflow(slug) {
       await delay(60);
       return workflowDetail(slug);
@@ -1216,7 +1255,7 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       const id = `rec-${Date.now().toString(36)}`;
       recOptions = { title: options.title, notes: options.notes, systemAudio: options.systemAudio, link: false, project: options.project };
       const warnings = options.clicks && permissions.accessibility !== 'granted' ? ['Clicks aren’t being tracked because Accessibility isn’t allowed — allow it in System Settings → Privacy & Security → Accessibility, then start a new recording.'] : [];
-      recState = { active: true, kind: 'screen', id, startedAt: Date.now(), elapsedSec: 0, clicks: 0, markers: 0, warnings, media: null, surface: options.sourceId.startsWith('window') ? 'window' : 'screen', silent: options.silentApp ? true : null };
+      recState = { active: true, kind: 'screen', id, idleGuard: options.stopWhenIdle && options.systemAudio ? 'armed' : null, startedAt: Date.now(), elapsedSec: 0, clicks: 0, markers: 0, warnings, media: null, surface: options.sourceId.startsWith('window') ? 'window' : 'screen', silent: options.silentApp ? true : null };
       emit('recording-state', recState);
       recTimer = setInterval(() => {
         recState = { ...recState, elapsedSec: Math.round((Date.now() - (recState.startedAt ?? Date.now())) / 1000), clicks: recState.clicks + (Math.random() < 0.45 && !warnings.length ? 1 : 0) };
@@ -1246,6 +1285,13 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       changed('recording-stopped');
       setTimeout(() => run(rec.session.id), 300);
       return { id: rec.session.id };
+    },
+
+    async keepRecording(id) {
+      if (recState.active && recState.id === id) {
+        recState = { ...recState, idle: null, idleGuard: null };
+        emit('recording-state', recState);
+      }
     },
 
     async addMarker() {
@@ -1297,7 +1343,7 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       recOptions = { title: options.title || (linkPage.title ?? ''), notes: options.notes, systemAudio: true, link: true, project: options.project };
       setLinkPage({ visible: !options.hidePlayer, silent: !options.hear });
       const total = linkPage.media?.durationSec ?? null;
-      recState = { active: true, kind: 'link', id, startedAt: Date.now(), elapsedSec: 0, clicks: 0, markers: 0, warnings: [], media: { durationSec: total, positionSec: 0, paused: false, ended: false }, surface: 'page', silent: !options.hear };
+      recState = { active: true, kind: 'link', id, idleGuard: options.stopWhenIdle && total == null ? 'armed' : null, startedAt: Date.now(), elapsedSec: 0, clicks: 0, markers: 0, warnings: [], media: { durationSec: total, positionSec: 0, paused: false, ended: false }, surface: 'page', silent: !options.hear };
       emit('recording-state', recState);
       recTimer = setInterval(() => {
         const elapsed = (Date.now() - (recState.startedAt ?? Date.now())) / 1000;
@@ -1369,8 +1415,8 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       changed('project-deleted');
     },
 
-    async setRecordingProject(id, project) {
-      changeDetails(id, { project });
+    async setRecordingProject(id, project, mode) {
+      changeDetails(id, { project }, undefined, mode === 'link-only');
     },
 
     async updateRecordingDetails(id, fields, expected) {
@@ -1467,18 +1513,19 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       return { dir: `${folder}/docs/adr`, written: decisions.map((_, i) => `${String(i + 1).padStart(4, '0')}-decision.md`), kept: [] };
     },
 
-    async answerQuestion(slug, questionId, answer) {
+    async answerQuestion(slug, questionId, answer, expectedVersion) {
       await delay(260);
       const m = needWorkflow(slug);
       const q = (questions.get(slug) ?? []).find((x) => x.id === questionId);
       if (!q) throw new Error('That question is no longer on file — reload the workflow and try again.');
+      if (expectedVersion !== undefined && (expectedVersion !== m.wf.version || q.status !== 'open')) throw new Error('Reopen the review.');
       const text = answer.trim();
       if (!text) throw new Error('Type an answer first, then press Answer.');
       Object.assign(q, { status: 'answered', answer: text, answeredBy: settings.ownerName, answeredAt: new Date().toISOString() });
       // As in the app: an answer changes no step, so a brief that matched the workflow moves on with its version.
       const brief = automations.get(slug);
       const matched = brief?.workflowVersion === m.wf.version;
-      m.wf = touch({ ...m.wf, knowledge: [...m.wf.knowledge, answerKnowledge(m.wf, q, text, settings.ownerName)] }, new Date());
+      m.wf = reviewAfterEdit(m.wf, touch({ ...m.wf, knowledge: [...m.wf.knowledge, answerKnowledge(m.wf, q, text, settings.ownerName)] }, new Date()));
       if (brief && matched) brief.workflowVersion = m.wf.version;
       changed('question-answered');
       return workflowDetail(slug);
@@ -1515,7 +1562,7 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       return workflowDetail(slug);
     },
 
-    async processRecording(id) {
+    async processRecording(id, _mode) {
       await delay(120);
       needRecording(id);
       run(id);

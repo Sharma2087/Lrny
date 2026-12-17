@@ -8,7 +8,7 @@ import type { LLMProvider } from '../llm/types.ts';
 import { rec } from '../paths.ts';
 import type { ProgressEvent, RunConfig, Session, StageName } from '../schemas.ts';
 import { throwIfAborted } from '../util/abort.ts';
-import { hashValue, readJson, readJsonIfExists, writeJson } from '../util/fs.ts';
+import { hashValue, readJson, readJsonIfExists, sha256, writeJson } from '../util/fs.ts';
 
 export interface Usage {
   calls: number;
@@ -26,17 +26,24 @@ export interface PipelineContext {
   perception: LLMProvider;
   reasoning: LLMProvider;
   usage: Usage;
+  protect?: (stage: StageName, recorded: boolean) => void;
   emit(event: ProgressEvent): void;
   warn(stage: StageName, message: string, fix?: string): void;
 }
 
 interface Manifest {
   /** `rev` counts the reruns with the same inputs that answered differently (`--fresh`); absent means 0. */
-  [stage: string]: { key: string; finishedAt: string; seconds: number; rev?: number } | undefined;
+  [stage: string]: { key: string; finishedAt: string; seconds: number; rev?: number; contentHash?: string } | undefined;
 }
 
 const manifestFile = (work: string) => `${work}/stages.json`;
 export const stageFile = (work: string, stage: string) => `${work}/${stage}.json`;
+
+/** A failed job made before quiet-tail selection can keep its original frame plan. */
+export async function matchesStage(work: string, stage: StageName, keyParts: unknown): Promise<boolean> {
+  const saved = await readJsonIfExists<Manifest>(manifestFile(work));
+  return saved?.[stage]?.key === hashValue({ stage, keyParts }).slice(0, 24);
+}
 
 /** The key later stages see: the stage's own key, changed only after a same-input rerun answered differently. */
 const downstreamKey = (key: string, rev = 0) => (rev === 0 ? key : hashValue({ key, rev }).slice(0, 24));
@@ -55,15 +62,24 @@ async function storedHash(file: string): Promise<string | null> {
  * again with the same inputs (`--fresh`) that answers differently also re-runs everything after it; one that gives the
  * same answer leaves later stages cached.
  */
-export async function cachedStage<T>(ctx: PipelineContext, stage: StageName, keyParts: unknown, run: () => Promise<T>): Promise<{ value: T; key: string }> {
+export async function cachedStage<T>(ctx: PipelineContext, stage: StageName, keyParts: unknown, run: () => Promise<T>, intact?: (stored: T) => boolean): Promise<{ value: T; key: string }> {
   throwIfAborted(ctx.signal);
   const key = hashValue({ stage, keyParts }).slice(0, 24);
   const manifest = (await readJsonIfExists<Manifest>(manifestFile(ctx.work))) ?? {};
   const file = stageFile(ctx.work, stage);
   const prior = manifest[stage]?.key === key ? manifest[stage] : undefined;
   if (!ctx.config.fresh.includes(stage) && !ctx.config.fresh.includes('all') && prior && existsSync(file)) {
-    ctx.emit({ type: 'stage', stage, status: 'cached' });
-    return { value: await readJson<T>(file), key: downstreamKey(key, prior.rev) };
+    const stored = await readJsonIfExists<T>(file);
+    // A valid JSON document can still be a different result from the one
+    // that downstream stages used. Older manifests have no content hash.
+    if (stored !== null && (!prior.contentHash || prior.contentHash === sha256(JSON.stringify(stored))) &&
+        (!intact || intact(stored))) {
+      ctx.emit({ type: 'stage', stage, status: 'cached' });
+      return { value: stored, key: downstreamKey(key, prior.rev) };
+    }
+  }
+  if (stage !== 'assemble' && stage !== 'automate' && stage !== 'knowledge' && (stage !== 'notes' || manifest.notes)) {
+    ctx.protect?.(stage, !!manifest[stage]);
   }
   // Later stages may have been built on the stored answer: compare the new one with it.
   const before = prior ? await storedHash(file) : null;
@@ -81,7 +97,7 @@ export async function cachedStage<T>(ctx: PipelineContext, stage: StageName, key
   const rev = prior ? (prior.rev ?? 0) + (before === hashValue(JSON.parse(JSON.stringify(value))) ? 0 : 1) : 0;
   const seconds = (Date.now() - started) / 1000;
   const latest = (await readJsonIfExists<Manifest>(manifestFile(ctx.work))) ?? {};
-  latest[stage] = { key, finishedAt: new Date().toISOString(), seconds, ...(rev ? { rev } : {}) };
+  latest[stage] = { key, contentHash: sha256(JSON.stringify(value)), finishedAt: new Date().toISOString(), seconds, ...(rev ? { rev } : {}) };
   await writeJson(manifestFile(ctx.work), latest);
   ctx.emit({ type: 'stage', stage, status: 'done', seconds });
   return { value, key: downstreamKey(key, rev) };

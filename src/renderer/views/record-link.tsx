@@ -11,7 +11,7 @@ import { IconChevronLeft, IconEye, IconFilm, IconLink, IconRecord, IconRefresh, 
 import { Button, Card, Checkbox, Field, Notice, TextInput, Toggle, cx } from '../components/ui.tsx';
 import { duration } from '../format.ts';
 import { useApp } from '../state.tsx';
-import { AboutCard, CaptureReturn, RecordDisclosure, useRememberedProject } from './record-about.tsx';
+import { AboutCard, CaptureReturn, IdleChoice, RecordDisclosure, useRememberedProject } from './record-about.tsx';
 import { useSetupField } from '../setup-draft.ts';
 import { DestinationLine } from './destination-line.tsx';
 
@@ -30,6 +30,7 @@ export function LinkSetup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
   const [title, setTitle] = useSetupField('link', 'title', '');
   const [notes, setNotes] = useSetupField('link', 'notes', '');
   const [project, setProject] = useRememberedProject('link');
+  const [stopWhenIdle, setStopWhenIdle] = useSetupField('link', 'stopWhenIdle', false);
   const [playback, setPlayback] = useSetupField('link', 'playback', DEFAULT_PLAYBACK);
   const [consentUrl, setConsentUrl] = useState<string | null>(null);
   const consent = ready && consentUrl === page?.url;
@@ -68,7 +69,7 @@ export function LinkSetup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
     if (!page?.open || !consent || !consentUrl || opening || starting) return;
     setStarting(true);
     await attempt(
-      () => api.startLinkRecording({ confirmedUrl: consentUrl, title: title.trim(), notes: notes.trim(), ...playback, hear: page?.open ? !page.silent : playback.hear, fromStart: playback.fromStart && finite, stopAtEnd: playback.stopAtEnd && finite, meetingConsent: consent, project }),
+      () => api.startLinkRecording({ stopWhenIdle: stopWhenIdle && !finite, confirmedUrl: consentUrl, title: title.trim(), notes: notes.trim(), ...playback, hear: page?.open ? !page.silent : playback.hear, fromStart: playback.fromStart && finite, stopAtEnd: playback.stopAtEnd && finite, meetingConsent: consent, project }),
       'Show the player and check that the page still shows the video, then press Start recording again.',
     );
     setStarting(false);
@@ -106,6 +107,7 @@ export function LinkSetup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
                 set('hear', !v);
                 if (page?.open) void attempt(() => api.linkPlayer(v ? 'silent' : 'listen').then(setPage), 'Try again in a moment.');
               }} />
+            {ready && !finite && <IdleChoice checked={stopWhenIdle} onChange={setStopWhenIdle} />}
             <div class={cx('consent', ready && !consent && 'is-required')}>
               <Checkbox checked={consent} disabled={!ready || starting} onChange={yes => setConsentUrl(yes && page?.open ? page.url : null)}>Everyone in this recording agreed to be recorded.</Checkbox>
             </div>
@@ -117,7 +119,7 @@ export function LinkSetup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
               checked={playback.hidePlayer} onChange={v => set('hidePlayer', v)} />
             <Toggle icon={<IconUndo size={16} />} label="Start from the beginning" description={finite ? 'Rewind the video before recording.' : 'Available for videos with a set length.'}
               checked={playback.fromStart && finite} disabled={!finite} onChange={v => set('fromStart', v)} />
-            <Toggle icon={<IconStop size={14} />} label="Stop when the video ends" description={finite ? 'Lrny checks the recording when playback finishes.' : 'Stop live meetings and streams manually.'}
+            <Toggle icon={<IconStop size={14} />} label="Stop when the video ends" description={finite ? 'Lrny checks the recording when playback finishes.' : 'Live streams have no set end. You can use Auto-stop when idle.'}
               checked={playback.stopAtEnd && finite} disabled={!finite} onChange={v => set('stopAtEnd', v)} />
             <p class="privacy-line"><IconFilm size={14} /> Only the player’s picture and sound are recorded.</p>
           </RecordDisclosure>
@@ -135,7 +137,7 @@ function PageStatus({ page, onAction }: { page: LinkPage; onAction: (a: 'show' |
       ? 'Loading…'
       : 'No video on this page yet. Sign in or open the recording in the player, and it shows up here.'
     : m.durationSec === null
-      ? 'Live video found (a meeting or stream). It records until you stop it.'
+      ? 'Live video found. You can stop it at any time.'
       : `Video found: ${duration(m.durationSec)} long, ${m.positionSec > 1 ? `at ${duration(m.positionSec)}` : 'at the start'}${m.paused ? ', paused' : ', playing'}.`;
   return (
     <div class="link-page">

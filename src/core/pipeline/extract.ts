@@ -5,7 +5,7 @@
 // every step against the evidence. Code supplies the facts the critic needs (uncited clicks, graph issues).
 import { join } from 'node:path';
 import { validateGraph } from '../graph.ts';
-import type { LLMImage, LLMProvider } from '../llm/types.ts';
+import type { GenerateRequest, LLMImage, LLMProvider } from '../llm/types.ts';
 import {
   DraftWorkflow,
   VerifyResult,
@@ -110,7 +110,7 @@ function taskHeader(ctx: PipelineContext, t: SegTask): string {
   ].join('\n');
 }
 
-export async function extractTask(ctx: PipelineContext, provider: LLMProvider, inputs: TaskInputs, perceptions: ReadonlyMap<string, FramePerception>): Promise<DraftWorkflowT> {
+export function extractionRequest(ctx: PipelineContext, provider: LLMProvider, inputs: TaskInputs, perceptions: ReadonlyMap<string, FramePerception>): GenerateRequest<DraftWorkflowT> {
   const chosen = selectTaskImages(inputs.frames, perceptions, Math.min(MAX_TASK_IMAGES, provider.capabilities.maxImages));
   const imgs = imageList(ctx.work, chosen);
   const prompt = [
@@ -125,10 +125,7 @@ export async function extractTask(ctx: PipelineContext, provider: LLMProvider, i
     `EVIDENCE LOG (task span ±${SPAN_PAD} s)`,
     renderEvidence(inputs.lines),
   ].join('\n');
-  const r = await provider.generate({ system: EXTRACT_SYSTEM, prompt, images: imgs.images, schema: DraftWorkflow, schemaName: 'workflow_graph', signal: ctx.signal });
-  addUsage(ctx.usage, r.usage.inputTokens, r.usage.outputTokens, r.cached);
-  ctx.emit({ type: 'usage', ...ctx.usage });
-  return r.value;
+  return { system: EXTRACT_SYSTEM, prompt, images: imgs.images, schema: DraftWorkflow, schemaName: 'workflow_graph', signal: ctx.signal };
 }
 
 /** Clicks in the task span that no node cites, excluding clicks with no control label and no visible change. */

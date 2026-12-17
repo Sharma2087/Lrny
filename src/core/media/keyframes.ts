@@ -6,6 +6,7 @@
 // coverage every 20 s (60 s in a webcam gallery), duplicates of recent frames are dropped, and a cap that keeps
 // click frames first and spreads the rest over time.
 import type { ClickEvent, Keyframe, KeyframeKind } from '../schemas.ts';
+import { IDLE_MINUTES } from '../../shared/capture-idle.ts';
 import { sampleAt } from './scan.ts';
 import type { ScanResult } from './scan.ts';
 
@@ -142,6 +143,8 @@ export function sameScreen(scan: ScanResult, a: SceneAnalysis, i: number, j: num
 export interface KeyframeOptions {
   durationSec: number;
   maxFrames?: number;
+  /** Earliest possible start of a redundant ending. Still requires a full, static scan. */
+  quietAfterSec?: number;
 }
 
 interface Candidate {
@@ -266,8 +269,18 @@ export function selectKeyframes(scan: ScanResult, clicks: readonly ClickEvent[],
     }
   }
   if (duration > 0 || n > 0) cands.push({ t: round3(time(openSample)), kind: 'open', clickId: null, score: 0, sample: openSample });
+  // A long stationary ending can spend the frame budget on copies of the final slide.
+  // Keep the first minute and every real change/click. Never infer inactivity from missing frames.
+  let coverageEnd = duration;
+  if (opts.quietAfterSec !== undefined && n > 1 && n / fps >= duration - 1) {
+    let start = n - 1;
+    while (start > 0 && time(start) > opts.quietAfterSec && a.calm[start] && a.comparable[start] === a.regions &&
+           sameScreen(scan, a, start, n - 1)) start--;
+    const stillFrom = Math.max(opts.quietAfterSec, time(start + 1));
+    if (duration - stillFrom >= IDLE_MINUTES * 60) coverageEnd = stillFrom + R.duplicateWindowSec;
+  }
   let lastCoverage = 0;
-  for (let t = R.coverageSec; t < duration - 0.5; t += R.coverageSec) {
+  for (let t = R.coverageSec; t < coverageEnd - 0.5; t += R.coverageSec) {
     const s = sampleOf(t);
     const interval = a.gallery[s] ? R.galleryCoverageSec : R.coverageSec;
     if (t - lastCoverage < interval - 1e-6) continue;

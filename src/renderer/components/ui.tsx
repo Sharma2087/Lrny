@@ -283,8 +283,8 @@ export function TextInput({
   );
 }
 
-export function TextArea({ id, value, onInput, placeholder, rows = 3 }: { id?: string; value: string; onInput: (v: string) => void; placeholder?: string; rows?: number }) {
-  return <textarea id={id} class="input textarea" rows={rows} value={value} placeholder={placeholder} onInput={(e) => onInput(e.currentTarget.value)} />;
+export function TextArea({ id, value, onInput, placeholder, rows = 3, disabled, label }: { id?: string; disabled?: boolean; label?: string; value: string; onInput: (v: string) => void; placeholder?: string; rows?: number }) {
+  return <textarea id={id} disabled={disabled} aria-label={label} class="input textarea" rows={rows} value={value} placeholder={placeholder} onInput={(e) => onInput(e.currentTarget.value)} />;
 }
 
 export function Select<T extends string>({
@@ -343,9 +343,10 @@ export function QuietInput({
   useLayoutEffect(() => {
     if (!focused.current) setDraft(value ?? '');
   }, [value]);
+  // Older preview browsers without content-sized form controls need a measured height.
   useLayoutEffect(() => {
     const el = ref.current;
-    if (multiline && el) {
+    if (multiline && el && !CSS.supports('field-sizing', 'content')) {
       el.style.height = 'auto';
       el.style.height = `${el.scrollHeight}px`;
     }

@@ -6,6 +6,7 @@
 import type { LinkPage, RecordingState } from './api.ts';
 
 export interface HudState {
+  idle?: RecordingState['idle'];
   phase?: RecordingState['phase'];
   audioSignal?: RecordingState['audioSignal'];
   kind: 'window' | 'link';
@@ -20,7 +21,7 @@ export interface HudState {
   warning: string | null;
 }
 
-export const HUD_ACTIONS = ['stop', 'marker', 'silent', 'listen', 'show-player', 'hide-player', 'open-app'] as const;
+export const HUD_ACTIONS = ['stop', 'keep', 'marker', 'silent', 'listen', 'show-player', 'hide-player', 'open-app'] as const;
 export type HudAction = (typeof HUD_ACTIONS)[number];
 
 export const isHudAction = (x: unknown): x is HudAction => typeof x === 'string' && (HUD_ACTIONS as readonly string[]).includes(x);
@@ -33,6 +34,7 @@ export function hudStateFrom(s: RecordingState, page: LinkPage | null): HudState
   if (!s.active || s.surface === null || s.surface === 'screen') return null;
   const link = s.kind === 'link';
   return {
+    ...(s.idle ? { idle: s.idle } : {}),
     ...(s.phase ? {phase:s.phase, audioSignal:s.audioSignal} : {}),
     kind: link ? 'link' : 'window',
     elapsedSec: Math.max(0, Math.floor(s.elapsedSec)),

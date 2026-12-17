@@ -169,6 +169,8 @@ export class CodexProvider implements LLMProvider {
             input: codexPrompt(req.system, prompt, req.images),
             signal,
             timeoutMs: this.timeoutMs,
+            // Only Codex workflow drafts use this progress stream. Other engines can be silent by design.
+            idleTimeoutMs: req.schemaName === 'workflow_graph' ? 5 * 60_000 : undefined,
             label: 'Codex',
             onStdoutLine: (line) => {
               if (!unauthorized && line.includes('"type":"error"') && UNAUTHORIZED.test(line)) {
