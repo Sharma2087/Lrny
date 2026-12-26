@@ -161,8 +161,8 @@ What people say and what screens show ends up in skills that agents read, so:
   more about an approved fact never changes it without sending it back for review. Every automation brief tells the agent to stop and ask a person before
   anything irreversible or outward-facing, and its suggested APIs and commands are marked as unverified.
 - **The MCP server** runs locally over stdio. It serves only files inside the library (paths are resolved through
-  symlinks, and anything leading outside is refused) and is read-only except for `report_gap`, which appends a
-  question to one workflow's `questions.jsonl` and refuses to write through a symlink.
+  symlinks, and anything leading outside is refused). Two tools can write. `report_gap` appends a question to one workflow’s `questions.jsonl`. `report_workflow_result` adds a proposal to that project’s `learning-inbox.json` after checking the approved workflow, version, step and project membership. It cannot approve a fact, modify a workflow or grant access. The inbox holds up to 100 pending reports. Keep client-side approval enabled for writes. Lrny cannot verify that the caller obtained consent or actually ran the procedure.
+- **Treat imported evidence as untrusted.** Document selection and parsing run locally. Lrny stores the selected wording and a source label including the filename, heading if present and line number. After approval these can appear in exports and agent responses. Inspect them before approval. Automatic masking catches some secret formats and cannot identify all sensitive content. Run observations remain in the local inbox or project file and are omitted from agent references, MCP reads and Ask prompts. Protect the library and its backups. A process with filesystem access to the library could read these files directly.
 
 ## App hardening
 

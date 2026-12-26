@@ -761,8 +761,15 @@ export function releaseNotes(createdAt = new Date().toISOString()): MeetingNotes
 
 export const PROJECT_SLUG = 'build-reliability';
 
+export const exampleReport: import('../core/project-learning.ts').RunReport = {
+  id: '9d265dd2-0cb2-4228-984f-24e5b5237323', at: day(1, 10, 40), outcome: 'success',
+  step: { workflow: 'restart-a-stuck-deploy', version: 4, node: 'a5' },
+  lesson: 'Check the new deployment ID before treating a Live badge as a successful restart.',
+  observation: 'The new ID reached Live and the staging health check passed.',
+};
+
 function src(recordingId: string, t: number | null, speaker: string | null, quote: string | null = null): FactSource {
-  return { recordingId, recordingTitle: TITLES[recordingId] ?? recordingId, recordedAt: AT[recordingId] ?? CREATED.triage, t, speaker, quote };
+  return { learning: null, recordingId, recordingTitle: TITLES[recordingId] ?? recordingId, recordedAt: AT[recordingId] ?? CREATED.triage, t, speaker, quote };
 }
 
 function fact(id: string, kind: Fact['kind'], text: string, init: Partial<Fact> & Pick<Fact, 'sources' | 'status'>): Fact {

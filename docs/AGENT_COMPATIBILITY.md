@@ -42,6 +42,26 @@ Exact web origins identify custom deployments. Gmail's documented public web ori
 
 The local rehearsal exposed two synthetic read tools to Codex and Claude Code. Both clients discovered three required operations and reached the same comparison: Gmail message read available, Kubernetes log read available, Kubernetes deployment write missing. Codex used its app-server tool registry and call interface. Claude Code used a scripted loopback model and its actual MCP tool loop. Neither test contacted Gmail, Kubernetes or a hosted model.
 
+### Step guidance and feedback
+
+For “Where do I check this?”, start with the linked project knowledge skill. Its `references/GUIDE.md` lists approved steps, branches, controls, expected results, access requirements and links by fact ID to `references/KNOWLEDGE.md`. It appears on sync when the project has an approved fact and eligible steps. Verify the branch against the current workflow graph. A folder-only agent can read those files. It cannot submit a report through the folder.
+
+With the optional local Lrny MCP server, use `get_project_knowledge` with `project`, `includeGuide: true` and optional search words in `query`. The index returns up to 40 matching steps. For one step, pass the exact identifiers from the approved workflow. This example uses fictional IDs.
+
+```json
+{"project":"build-team","guideStep":{"workflow":"triage-a-failed-build","version":1,"node":"n2"}}
+```
+
+This focused lookup returns the step and its approved lessons. It rejects a different version or project. Check project-wide rules separately. Use `check_workflow_access` with the session’s actual capabilities. Ask which connection and scope to use if they are unclear. A walkthrough should explain what to do without performing the action.
+
+After a successful run, ask the user before submitting a short lesson through `report_workflow_result`. Keep tool approval enabled in the host. Example arguments follow.
+
+```json
+{"project":"build-team","slug":"triage-a-failed-build","version":1,"stepId":"n2","outcome":"success","lesson":"Match the job ID before reading the failure log.","observation":"The job ID on the log matched the selected build."}
+```
+
+Omit logs, sensitive identifiers and credentials. The owner can dismiss the proposal or turn it into a draft. Approval is a separate step in Lrny. Without MCP, enter the lesson under **Project → Knowledge → Add knowledge → Successful run**.
+
 ### Model availability
 
 Use the receiving client’s model picker to check what your plan and organization allow. Skill files can stay in the project when you change models. Retest the same exception when you switch, since tool access and the chosen action can change. See the provider catalogs for [OpenAI](https://developers.openai.com/codex/models), [Anthropic](https://platform.claude.com/docs/en/models/overview) and [Cursor](https://cursor.com/docs/models-and-pricing).

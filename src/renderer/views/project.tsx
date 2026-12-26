@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { inboxTotal, listInbox, type InboxKind } from '../../core/inbox.ts';
 import { flowItems } from '../../core/answer-items.ts';
 import { FactReviewFlow } from './fact-review.tsx';
-import { factCounts, readySnapshot } from '../../core/knowledge.ts';
+import { factCounts, readyFacts, readySnapshot } from '../../core/knowledge.ts';
 import type { AgentFolderLink, AgentFolderOptions, FactReview, ProjectDetail, ProjectQuestion } from '../../shared/api.ts';
 import { Dialog } from '../components/dialog.tsx';
 import { IconChat, IconCheck, IconFolder, IconPlus, IconRefresh, IconTrash } from '../components/icons.tsx';
@@ -55,6 +55,7 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
   /** The question the reasoning engine is answering right now. */
   const [asking, setAsking] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
+  const [recent, setRecent] = useState<string[]>([]);
   const [filter, setFilter] = useState<FactFilter | null>(null);
   const [busy, setBusy] = useState<'delete' | 'ready' | null>(null);
   const [addRecording, setAddRecording] = useState(false);
@@ -75,9 +76,11 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
   };
   useEffect(() => {
     void load();
+    const refreshReports = () => { if (!document.querySelector('[role="dialog"]')) void load(); };
+    window.addEventListener('focus', refreshReports);
     const offLibrary = api.on('library-changed', () => void load());
     const offFolders = api.on('folders-synced', () => void load());
-    return () => { offLibrary(); offFolders(); };
+    return () => { window.removeEventListener('focus', refreshReports); offLibrary(); offFolders(); };
   }, [slug]);
 
   if (!detail) {
@@ -106,6 +109,7 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
   const shownFilter: FactFilter = factId ? 'all' : filter ?? (flagged ? 'flagged' : drafts ? 'review' : 'all');
   const go = (t: ProjectTab) => navigate({ view: 'project', slug, tab: t }, { replace: true });
   const showFacts = (f: FactFilter) => {
+    setRecent([]);
     setFilter(f);
     go('knowledge');
   };
@@ -135,7 +139,7 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
 
   const approveReady = async () => {
     setBusy('ready');
-    const n = drafts;
+    const n = readyFacts(p).length;
     const d = await attempt(() => api.approveReadyFacts(slug, readySnapshot(p)), 'Reopen the project and check the current drafts.');
     setBusy(null);
     if (!d) { await load(); return; }
@@ -330,7 +334,14 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
 
       <div role="tabpanel" class="pj-panel">
         {tab === 'knowledge' ? (
-          <ProjectKnowledge detail={detail} factId={factId} filter={shownFilter} onFilter={value => { setFilter(value); if (factId) go('knowledge'); }} onReview={review} onApproveReady={() => void approveReady()} approvingReady={busy === 'ready'} />
+          <ProjectKnowledge detail={detail} recent={recent} saved={(d, added) => {
+            setDetail(d);
+            if (added.length) {
+              setRecent(ids => [...new Set([...ids.filter(id => d.project.facts.some(f => f.id === id && f.status === 'draft')), ...added])]);
+              setFilter('review');
+              if (factId) go('knowledge');
+            }
+          }} factId={factId} filter={shownFilter} onFilter={value => { setRecent([]); setFilter(value); if (factId) go('knowledge'); }} onReview={review} onApproveReady={() => void approveReady()} approvingReady={busy === 'ready'} />
         ) : null}
         {(tab === 'agents' || tab === 'knowledge') && <ProjectHandoffs key={slug} detail={detail} onFolders={() => {
           go('agents');
@@ -339,6 +350,7 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
         {tab === 'questions' ? <QuestionsTab detail={detail} items={flow} onAnswer={answer} onDismiss={dismiss} /> : null}
         {tab === 'ask' ? (
           <AskTab
+            detail={detail}
             askId={askId}
             asks={detail.asks}
             asking={asking}

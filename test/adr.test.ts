@@ -30,7 +30,7 @@ async function tempDir(): Promise<string> {
   return dir;
 }
 
-const src = (recordingId: string, recordedAt: string, extra: Partial<FactSource> = {}): FactSource => ({ recordingId, recordingTitle: `Weekly sync ${recordingId}`, recordedAt, t: 12, speaker: 'Maya Chen', quote: null, ...extra });
+const src = (recordingId: string, recordedAt: string, extra: Partial<FactSource> = {}): FactSource => ({ learning: null, recordingId, recordingTitle: `Weekly sync ${recordingId}`, recordedAt, t: 12, speaker: 'Maya Chen', quote: null, ...extra });
 
 function fact(id: string, kind: Fact['kind'], text: string, extra: Partial<Fact> = {}): Fact {
   return { id, kind, text, question: null, owner: null, due: null, status: 'approved', version: 1, history: [], sources: [src('r1', T0)], flags: [], createdAt: T0, updatedAt: T0, approvedAt: T0, ...extra };

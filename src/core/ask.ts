@@ -14,7 +14,7 @@ import { neutralize, oneLine } from './export/sanitize.ts';
 import { stepDetails } from './export/skill.ts';
 import { nodeById, outEdges } from './graph.ts';
 import { contentKey } from './util/content-key.ts';
-import { FACT_KIND_LABEL, factState } from './knowledge.ts';
+import { FACT_KIND_LABEL, factScope, factState } from './knowledge.ts';
 import type { LLMProvider } from './llm/types.ts';
 import type { Evidence, Fact, Knowledge, OwnerQuestion, Project, Workflow, WorkflowNode } from './schemas.ts';
 
@@ -142,10 +142,10 @@ export function gatherAskSources(project: Project, workflows: readonly Workflow[
   };
 
   for (const f of project.facts) {
-    if (f.status === 'rejected') continue;
+    if (f.status === 'rejected' || (f.status !== 'approved' && f.sources.some(s => s.learning))) continue;
     const st = factState(f, now);
     const who = [f.owner ? `owner: ${oneLine(f.owner)}` : '', f.due ? `due: ${oneLine(f.due)}` : ''].filter(Boolean).join(', ');
-    const body = f.kind === 'qa' && f.question ? `Q: ${clip(f.question, TEXT_MAX)} — A: ${clip(f.text, TEXT_MAX)}` : clip(f.text, TEXT_MAX);
+    const body = f.kind === 'qa' && f.question ? `Q: ${clip(f.question, TEXT_MAX)} — A: ${clip(f.text, TEXT_MAX)}` : [neutralize(oneLine(factScope(f))), clip(f.text, TEXT_MAX)].filter(Boolean).join(' ');
     // After the statement and never clipped, so a long fact can't lose its warning.
     const notes = f.flags.map((x) => {
       if (x.kind === 'changed') return `CHANGED by a later recording: ${clip(x.note, QUOTE_MAX)}`;

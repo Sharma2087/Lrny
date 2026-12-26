@@ -134,7 +134,10 @@ export function checkInput(wf: Workflow, q: ReviewQuestion, facts: Fact[], excer
     }
   }
   const terms = words(q.text);
-  const ranked = facts.map(f => {
+  const ranked = facts.filter(f => f.sources.every(s => {
+    const ref = s.learning?.step;
+    return !ref || (ref.workflow === wf.slug && ref.version === wf.version && nodes.some(n => n.id === ref.node));
+  })).map(f => {
     const bag = words((f.question ?? '') + ' ' + f.text);
     return { f, score: [...terms].filter(w => bag.has(w)).length + (f.question && exact(f.question) === exact(q.text) ? 100 : 0) };
   }).filter(o => o.score).sort((a,b) => b.score - a.score);

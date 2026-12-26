@@ -34,6 +34,8 @@ import { readSent } from '../core/llm/audit.ts';
 import { lib, rec } from '../core/paths.ts';
 import { createProject, deleteProject, listProjects, projectDir, projectRecordings, projectWorkflows, readProject, updateProject, workflowProject } from '../core/projects.ts';
 import { askQuestion, dismissQuestion, readQuestions, recordAnswer } from '../core/questions.ts';
+import { guideSteps, stepNotes } from '../core/project-learning.ts';
+import { inboxForReview } from '../core/learning-store.ts';
 import { saveOwnerAnswer } from './question-review.ts';
 import { understand, understandProject, workflowReadiness } from '../core/understanding.ts';
 import { approveReviewedWorkflow, reviewAfterEdit, reviewSpeakers } from '../core/workflow-review.ts';
@@ -233,6 +235,7 @@ export class LibraryService {
     }
     return {
       workflow: wf,
+      stepNotes: project ? stepNotes(wf, project, new Set(recs.filter(r => r.session.project === project.slug).map(r => r.id))) : [],
       reviewChanges: await readReviewChanges(library, wf),
       evidenceSpeakers: reviewSpeakers(wf, new Map(transcripts)),
       dir,
@@ -280,6 +283,8 @@ export class LibraryService {
     }
     return {
       project,
+      guide: guideSteps(pw.map(w => w.workflow), new Set(members.map(r => r.session.id))),
+      reports: await inboxForReview(library, slug),
       dir: projectDir(library, slug),
       recordings: members.map((r) => this.recordingSummary(library, r, covers.get(r.id))),
       workflows: await Promise.all(pw.map(async (w) => summarize(w.workflow, await installedTargets(w.slug), { openQuestions: questions.filter((q) => q.slug === w.slug && q.question.status === 'open').length, inProject: true }))),

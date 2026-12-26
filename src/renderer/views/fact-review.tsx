@@ -123,7 +123,7 @@ export function FactReviewFlow({ detail, onReview, onClose, onFolders, scope = '
                 {conflict ? <ContradictionNotice guided flag={conflict} f={f} project={detail.project} busy={busy} onResolve={resolve} /> : null}
               </>}
             </div>
-            <FactEvidence key={f.id + ':' + f.version} sources={f.sources} project={detail.project.slug} recordings={detail.recordings} />
+            <FactEvidence guide={detail.guide} key={f.id + ':' + f.version} sources={f.sources} project={detail.project.slug} recordings={detail.recordings} />
           </div>
           {error && <p role="alert" class="review-error">The review could not be saved. Close the review and reopen it to check the latest wording.</p>}
           <div class="flow-actions">

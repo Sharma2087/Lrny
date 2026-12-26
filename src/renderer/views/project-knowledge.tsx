@@ -4,14 +4,15 @@
 // A project's Knowledge tab: every fact merged from its recordings, grouped by kind, with where it was said, its
 // versions, and the flags a person settles (another fact says otherwise; a later recording changed it). Facts are drafts
 // until approved — agents only ever see approved ones. Reviews go through the pure functions in core/knowledge.ts.
-import { useLayoutEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { FACT_KIND_LABEL, FACT_KIND_ORDER, factState, readyFacts, searchFacts } from '../../core/knowledge.ts';
 import { STALE_DAYS } from '../../core/constants.ts';
 import type { Fact, FactFlag, FactKind, FactSource, Project } from '../../core/schemas.ts';
 import type { FactReview, ProjectDetail } from '../../shared/api.ts';
 import { IconAlert, IconBranch, IconChat, IconCheck, IconFlag, IconInfo, IconLink, IconSearch, IconShield, IconUndo } from '../components/icons.tsx';
 import { Dialog } from '../components/dialog.tsx';
-import { FactEvidence, RecordingLink } from './fact-evidence.tsx';
+import { LearningTools } from './project-learning.tsx';
+import { FactEvidence, RecordingLink, StepCitation } from './fact-evidence.tsx';
 import { StateBadge, Badge, Button, EmptyState, Field, LinkButton, TextArea, TextInput, cx } from '../components/ui.tsx';
 import { duration, plural, when } from '../format.ts';
 import { useSearchTarget } from '../components/search-target.ts';
@@ -56,13 +57,17 @@ function byAttention(a: Fact, b: Fact): number {
 
 export function ProjectKnowledge({
   detail,
+  recent,
   factId,
   filter,
   onFilter,
   onReview,
   onApproveReady,
   approvingReady,
+  saved,
 }: {
+  recent: string[];
+  saved: (d: ProjectDetail, added: string[]) => void;
   detail: ProjectDetail;
   factId?: string;
   filter: FactFilter;
@@ -72,6 +77,12 @@ export function ProjectKnowledge({
   approvingReady: boolean;
 }) {
   const [query, setQuery] = useState('');
+  const [receipt, setReceipt] = useState<{ message: string } | null>(null);
+  useEffect(() => {
+    if (!receipt) return;
+    const timer = window.setTimeout(() => setReceipt(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [receipt]);
   const p = detail.project;
   const { route } = useApp();
   useLayoutEffect(() => { if (factId) setQuery(''); }, [factId, route]);
@@ -79,24 +90,35 @@ export function ProjectKnowledge({
   const now = new Date();
   const ready = readyFacts(p).length;
   const def = FILTERS.find((x) => x.value === filter) ?? FILTERS[3]!;
-  const matching = searchFacts(p.facts.filter(def.test), query);
+  const pending = factId ? [] : p.facts.filter(f => f.status === 'draft' && recent.includes(f.id));
+  const matching = pending.length ? pending : searchFacts(p.facts.filter(def.test), query);
 
-  if (!p.facts.length) {
-    return (
-      <EmptyState art={<IconShield size={28} />} title="No facts yet">
-        File a processed recording under this project, or pick the project when you record or import. Its decisions, action items, facts, rules, risks and answered questions
-        appear here as drafts for you to review.
-      </EmptyState>
-    );
-  }
-
+  const tools = <LearningTools key={p.slug + p.createdAt} detail={detail} saved={(d, added, message) => {
+    if (added.length) setQuery('');
+    setReceipt(added.length ? null : { message });
+    saved(d, added);
+  }}/>;
   return (
     <div class="kb">
-      <p class="kb-agents">
-        <IconShield size={14} />
-        <span>Agents can use approved facts. Review drafts here before sharing them.</span>
-      </p>
-      <div class="kb-bar">
+      <div class="learn-top">
+        <p class="kb-agents">
+          <IconShield size={14} />
+          <span role="status">{receipt?.message ?? 'Only approved facts reach agents.'}</span>
+        </p>
+        {tools}
+      </div>
+      {!p.facts.length ? (
+        <EmptyState art={<IconShield size={28} />} title="No facts yet">
+          Add a document or file a recording under this project. Review new facts here before sharing them with agents.
+        </EmptyState>
+      ) : <>
+      {pending.length ? (
+        <div class="kb-bar">
+          <strong role="status">Just added · {plural(pending.length,'draft')} to review</strong>
+          <span class="spacer" />
+          <Button size="sm" variant="ghost" onClick={() => onFilter('all')}>Show all facts</Button>
+        </div>
+      ) : <div class="kb-bar">
         <div class="kb-filters" role="group" aria-label="Show facts">
           {FILTERS.map((f) => (
             <button key={f.value} type="button" class={cx('kb-filter', filter === f.value && 'is-active')} aria-pressed={filter === f.value} onClick={() => onFilter(f.value)}>
@@ -118,13 +140,13 @@ export function ProjectKnowledge({
             variant="secondary"
             icon={<IconCheck size={14} />}
             busy={approvingReady}
-            title="Approves every draft that has no open flag; flagged facts wait for your decision"
+            title="Approves unflagged recording drafts. Imported lessons need individual review."
             onClick={onApproveReady}
           >
-            Approve {plural(ready, 'draft')}
+            Approve {plural(ready, 'recording draft')}
           </Button>
         ) : null}
-      </div>
+      </div>}
 
       {matching.length === 0 ? (
         <p class="muted">{query.trim() ? `No fact matches “${query.trim()}”.` : def.empty || 'No facts.'}</p>
@@ -140,12 +162,13 @@ export function ProjectKnowledge({
                 <span class="kb-group-count">{list.length}</span>
               </h3>
               {list.map((f) => (
-                <FactCard key={f.id} f={f} project={p} now={now} onReview={onReview} />
+                <FactCard guide={detail.guide} key={f.id} f={f} project={p} now={now} onReview={onReview} />
               ))}
             </section>
           );
         })
       )}
+      </>}
     </div>
   );
 }
@@ -156,7 +179,7 @@ export function StatusBadgeFor({ status }: { status: Fact['status'] }) {
   return <StateBadge tone="warning" title="Review this draft before sharing it with agents">Draft</StateBadge>;
 }
 
-function FactCard({ f, project, now, onReview }: { f: Fact; project: Project; now: Date; onReview: (factId: string, review: FactReview) => Promise<boolean> }) {
+function FactCard({ f, project, guide, now, onReview }: { guide: ProjectDetail['guide']; f: Fact; project: Project; now: Date; onReview: (factId: string, review: FactReview) => Promise<boolean> }) {
   const st = factState(f, now);
   const [editing, setEditing] = useState(false);
   const [editStarted, setEditStarted] = useState(f.updatedAt);
@@ -234,7 +257,7 @@ function FactCard({ f, project, now, onReview }: { f: Fact; project: Project; no
         </div>
         <div class="kb-fact-side">
           {st.stale ? (
-            <Badge tone="warning" title={`Approved, but no recording has confirmed it for over ${STALE_DAYS} days. Check it is still true; a recording that repeats it clears this.`}>
+            <Badge tone="warning" title={`The latest source is over ${STALE_DAYS} days old. Check that this is still true.`}>
               Possibly out of date
             </Badge>
           ) : null}
@@ -266,11 +289,13 @@ function FactCard({ f, project, now, onReview }: { f: Fact; project: Project; no
           </button>
           <span class="kb-reference-meta">{[citation.speaker || (citation.recordingId ? 'Speaker unknown' : null), citation.recordingTitle, citation.t !== null ? duration(citation.t) : null].filter(Boolean).join(' · ')}</span>
         </div>
+        <StepCitation source={citation} guide={guide}/>
+        {citation.learning?.observation && <p class="small muted">Reported check · {citation.learning.observation}</p>}
         {citation.quote && <q class="kb-reference-quote">{citation.quote}</q>}
       </div> : <p class="small muted">No source attached.</p>}
       {inspecting && <Dialog wide title="Fact source" onClose={() => setInspecting(false)} actions={<Button onClick={() => setInspecting(false)}>Done</Button>}>
         <p class="kb-inspected-text">{f.text}</p>
-        <FactEvidence sources={f.sources} project={project.slug} inspect />
+        <FactEvidence guide={guide} sources={f.sources} project={project.slug} inspect />
       </Dialog>}
 
       <div class="kb-actions">
@@ -400,7 +425,7 @@ export function ContradictionNotice({ flag, f, project, busy, onResolve, guided 
   return (
     <div class="kb-flag is-contradicts" role="group" aria-label="Contradiction">
       <div class="kb-flag-title">
-        <IconAlert size={14} /> Another fact says otherwise
+        <IconAlert size={14} /> {src?.learning?.kind === 'document' ? 'Document wording changed' : 'Another fact says otherwise'}
       </div>
       <blockquote class="kb-other">
         {other.kind === 'qa' && other.question ? `${other.question} — ${other.text}` : other.text}
@@ -408,7 +433,7 @@ export function ContradictionNotice({ flag, f, project, busy, onResolve, guided 
           <StatusBadgeFor status={other.status} />
           {src ? (
             <span class="muted small">
-              {src.speaker ?? 'Someone'}, {when(src.recordedAt)}
+              {src.speaker || src.recordingTitle || 'Source unknown'} · {when(src.recordedAt)}
             </span>
           ) : null}
         </span>

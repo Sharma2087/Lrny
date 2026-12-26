@@ -4,9 +4,10 @@
 // Read the cited recording only when a person opens its source or enters guided review.
 import { useEffect, useState } from 'preact/hooks';
 import type { FactSource } from '../../core/schemas.ts';
+import { sameStep, type GuideStep } from '../../core/project-learning.ts';
 import type { RecordingSummary } from '../../shared/api.ts';
 import { LinkButton } from '../components/ui.tsx';
-import { duration, when } from '../format.ts';
+import { duration, plainTitle, when } from '../format.ts';
 import { useApp } from '../state.tsx';
 
 export function RecordingLink({ id, title, project, label }: { id: string; title: string; project: string; label?: string }) {
@@ -20,7 +21,21 @@ export function RecordingLink({ id, title, project, label }: { id: string; title
   return <LinkButton onClick={() => void open()} title={'Open recording · ' + title}>{label ?? title}</LinkButton>;
 }
 
-export function FactEvidence({ sources, project, recordings, inspect = false }: { sources: FactSource[]; project: string; recordings?: RecordingSummary[]; inspect?: boolean }) {
+export function StepCitation({ source, guide }: { source: FactSource; guide: GuideStep[] }) {
+  const { navigate } = useApp();
+  const ref = source.learning?.step;
+  if (!ref) return null;
+  const step = guide.find(s => sameStep(s.ref, ref));
+  if (!step) return <p class="small muted">Earlier step · {ref.workflow} v{ref.version} · {ref.node}. Check the current workflow before reuse.</p>;
+  return <p class="small">
+    <LinkButton onClick={() => navigate({ view: 'workflow', slug: ref.workflow, tab: 'steps', nodeId: ref.node })}>
+      {step.workflowTitle} · Step {step.number} · {plainTitle(step.title)}
+    </LinkButton>
+    {step.branch && <span class="muted"> · {plainTitle(step.branch)}</span>}
+  </p>;
+}
+
+export function FactEvidence({ sources, project, recordings, guide, inspect = false }: { guide: GuideStep[]; sources: FactSource[]; project: string; recordings?: RecordingSummary[]; inspect?: boolean }) {
   const { library } = useApp();
   const [selected, setSelected] = useState(Math.max(0, sources.length - 1));
   const index = Math.min(selected, sources.length - 1);
@@ -32,12 +47,12 @@ export function FactEvidence({ sources, project, recordings, inspect = false }: 
       {sources.length > 1 && <select aria-label="Evidence source" class="input select" value={index} onChange={e => setSelected(Number(e.currentTarget.value))}>
         {sources.map((s, i) => <option value={i} key={i}>{s.recordingTitle}{s.t !== null ? ' · ' + duration(s.t) : ''}</option>)}
       </select>}
-      <SourceDetail key={JSON.stringify([project, recording?.id, source.recordingId, source.t])} source={source} project={project} recording={recording} inspect={inspect} multiple={sources.length > 1} />
+      <SourceDetail guide={guide} key={JSON.stringify([project, recording?.id, source.recordingId, source.t])} source={source} project={project} recording={recording} inspect={inspect} multiple={sources.length > 1} />
     </> : <p class="muted small">No source was attached to this fact.</p>}
   </aside>;
 }
 
-function SourceDetail({ source, project, recording, inspect, multiple }: { source: FactSource; project: string; recording?: RecordingSummary; inspect: boolean; multiple: boolean }) {
+function SourceDetail({ source, project, recording, guide, inspect, multiple }: { guide: GuideStep[]; source: FactSource; project: string; recording?: RecordingSummary; inspect: boolean; multiple: boolean }) {
   const { api } = useApp();
   const [media, setMedia] = useState<{ url: string | null } | null>();
   const id = recording?.id;
@@ -52,10 +67,12 @@ function SourceDetail({ source, project, recording, inspect, multiple }: { sourc
   const unavailable = !recording || media === null;
   return <>
     <div class="review-citation">
-      <strong>{source.speaker || (source.recordingId ? 'Speaker unknown' : 'Entered in this project')}</strong>
+      <strong>{source.speaker || (source.learning ? source.learning.kind === 'run' ? 'Reported success' : 'Document' : source.recordingId ? 'Speaker unknown' : 'Entered in this project')}</strong>
       <span>{media ? <RecordingLink id={source.recordingId} project={project} title={source.recordingTitle} label={inspect && multiple ? 'Open recording' : undefined} /> : source.recordingTitle}</span>
       <span>{[source.t !== null && (!inspect || !multiple) ? duration(source.t) : null, when(source.recordedAt)].filter(Boolean).join(' · ')}</span>
     </div>
+    <StepCitation source={source} guide={guide}/>
+    {source.learning?.observation && <p>Reported check · {source.learning.observation}</p>}
     {source.quote && <blockquote>“{source.quote}”</blockquote>}
     {source.recordingId && (media && recording ? <SourceMedia recording={recording} url={media.url} time={source.t} inspect={inspect} /> :
       inspect && <p class="muted small" role="status">{unavailable ? 'The original recording is unavailable in this project.' : 'Loading the recording…'}</p>)}

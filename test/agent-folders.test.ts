@@ -9,6 +9,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { AGENT_FOLDERS_FILE, linkAgentFolder, readAgentFolders, syncAgentFolders, syncLinkedProjects, unlinkAgentFolder, unlinkAllAgentFolders } from '../src/core/agent-folders.ts';
+import { saveIntake } from '../src/core/learning-store.ts';
+import { reviewFact } from '../src/core/knowledge.ts';
 import { writePack } from '../src/core/export/pack.ts';
 import { createRecording, readSession, updateSession, writeWorkflowJson } from '../src/core/library.ts';
 import { createProject, projectDir, updateProject } from '../src/core/projects.ts';
@@ -28,7 +30,7 @@ const fact = (id: string, kind: Fact['kind'], text: string, status: Fact['status
   status,
   version: 1,
   history: [],
-  sources: [{ recordingId, recordingTitle: 'Weekly sync', recordedAt: T0, t: 75, speaker: 'Maya Chen', quote: 'let us raise it to four gigs' }],
+  sources: [{ learning: null, recordingId, recordingTitle: 'Weekly sync', recordedAt: T0, t: 75, speaker: 'Maya Chen', quote: 'let us raise it to four gigs' }],
   flags: [],
   createdAt: T0,
   updatedAt: T0,
@@ -84,6 +86,30 @@ test('link, sync after an approval, and unlink a code folder', async () => {
     assert.ok(existsSync(join(dir, 'SKILL.md')), `${rootDir} got the workflow`);
     assert.ok(!existsSync(join(dir, 'frames')), 'screenshots stay out unless asked');
     assert.ok(!existsSync(join(dir, 'questions.jsonl')));
+  }
+
+  // One step receives two draft sources. Both agents should see exactly the approved one after sync.
+  const step = { workflow: approved.slug, version: approved.version, node: 'n2' };
+  await assert.rejects(saveIntake(lib, p.slug, 'another project', {type:'documents', notes:[
+    {kind:'rule', source:'policy.md · L1', text:'This draft must not be saved.', step},
+  ]}));
+  const docs = await saveIntake(lib, p.slug, p.createdAt, {type:'documents', notes:[
+    {kind:'rule', source:'policy.md · L1', text:'Draft document policy for logs.', step},
+  ]});
+  assert.deepEqual(docs, ['k3']);
+  const runIds = await saveIntake(lib, p.slug, p.createdAt, {type:'run', run:{
+    step, outcome:'success', lesson:'Compare the job ID before reading logs.', observation:'Private verification details.',
+  }});
+  assert.deepEqual(runIds, ['k4']);
+  await updateProject(lib, p.slug, x => reviewFact(x, 'k4', {type:'approve'}));
+  await syncAgentFolders(lib, p.slug, { now: NOW, home });
+  for (const rootDir of ['.claude', '.agents']) {
+    const refs = join(repo, rootDir, 'skills', p.slug + '-knowledge', 'references');
+    const guide = await readFile(join(refs, 'GUIDE.md'), 'utf8');
+    const kb = await readFile(join(refs, 'KNOWLEDGE.md'), 'utf8');
+    assert.match(guide, /n2.*Logs.*Project facts: k4/);
+    assert.match(kb, /Compare the job ID/);
+    assert.doesNotMatch(guide + kb, /Private verification|Draft document|k3/);
   }
 
   // Asking for the memory files adds a marked block and keeps what was there.

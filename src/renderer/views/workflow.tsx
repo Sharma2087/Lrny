@@ -467,6 +467,8 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
     wf,
     frames: detail.frames,
     evidenceSpeakers: detail.evidenceSpeakers,
+    project: detail.project,
+    stepNotes: wf.status === 'approved' && wf.version === detail.workflow.version ? detail.stepNotes : [],
     selected,
     onSelect: select,
     apply,

@@ -3,6 +3,7 @@
 
 // The typed bridge the preload exposes as window.vl. The renderer only talks to the app through this.
 // A mock implementation (src/renderer/mock-api.ts) backs `npm run preview` in a plain browser.
+import type { GuideStep, Intake, RunReport, StepNote } from '../core/project-learning.ts';
 import type { WorkflowPreview } from './workflow-preview.ts';
 import type { ReaderPlacement } from './reader-placement.ts';
 import type { PrompterScript } from './teleprompter.ts';
@@ -129,6 +130,8 @@ export interface UnansweredQuestion {
 }
 
 export interface ProjectDetail {
+  guide: GuideStep[];
+  reports: RunReport[] | null;
   project: Project;
   dir: string;
   recordings: RecordingSummary[];
@@ -215,6 +218,7 @@ export interface WorkflowFile {
 }
 
 export interface WorkflowDetail {
+  stepNotes: StepNote[];
   reviewChanges: import('../core/workflow-review.ts').ReviewChanges | null;
   /** Each entry corresponds to its step's evidence, in citation order. */
   evidenceSpeakers: Record<string, (string | null)[]>;
@@ -480,6 +484,7 @@ export interface VLApi extends MeetingApi {
 
   createProject(title: string, description: string): Promise<ProjectSummary>;
   getProject(slug: string): Promise<ProjectDetail>;
+  saveLearning(slug: string, createdAt: string, input: Intake): Promise<{ detail: ProjectDetail; added: string[] }>;
   updateProject(slug: string, patch: { title?: string; description?: string }): Promise<ProjectDetail>;
   /** Deletes the project and its knowledge; its recordings and workflows stay, unfiled. */
   deleteProject(slug: string): Promise<void>;
@@ -587,6 +592,7 @@ export const INVOKE_METHODS = [
   'importVideo',
   'createProject',
   'getProject',
+  'saveLearning',
   'updateProject',
   'deleteProject',
   'setRecordingProject',

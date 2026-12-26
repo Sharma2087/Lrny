@@ -8,7 +8,7 @@ import { lstat, mkdir, open, readFile, readdir, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { scopeProjectEvidence } from '../../shared/project-scope.ts';
 import { projectRecordingIds, readProject } from '../projects.ts';
-import { factState } from '../knowledge.ts';
+import { factScope, factState } from '../knowledge.ts';
 import type { Fact, FactSource, FactVersion, Project } from '../schemas.ts';
 import { hashValue, slugify, writeFileAtomic } from '../util/fs.ts';
 import { isSafeSegment, sentence } from './common.ts';
@@ -92,6 +92,7 @@ function adrContent(project: Project, f: Fact, now: Date): string {
   lines.push('');
 
   lines.push('## Context', '', `Project “${safe(project.title)}”${project.description.trim() ? `: ${sentence(safe(project.description))}` : '.'}`, '');
+  if (factScope(f)) lines.push(safe(factScope(f)), '');
   const quoted = sources.filter((s) => s.quote?.trim());
   if (quoted.length) lines.push('What was said:', '', ...quoted.map((s) => `- “${safe(s.quote)}” — ${safe(sourceLine(s))}`), '');
   else lines.push('No quote was recorded for this decision.', '');
@@ -106,7 +107,7 @@ function adrContent(project: Project, f: Fact, now: Date): string {
 
   // Nobody states consequences in a meeting as such. Risks raised in the same recording are the nearest thing on
   // record; they are listed as what they are, not as consequences.
-  const recordings = new Set(f.sources.map((s) => s.recordingId));
+  const recordings = new Set(f.sources.map((s) => s.recordingId).filter(Boolean));
   const risks = project.facts.filter((x) => x.kind === 'risk' && x.status === 'approved' && x.sources.some((s) => recordings.has(s.recordingId)));
   lines.push('## Consequences', '');
   if (risks.length) {

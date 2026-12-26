@@ -46,7 +46,7 @@ const T0 = '2026-11-01T10:00:00.000Z';
 const NOW = new Date('2026-11-20T10:00:00.000Z');
 const QUOTE = 'let us just raise it to four gigs';
 
-const src = (extra: Partial<FactSource> = {}): FactSource => ({ recordingId: 'rec1', recordingTitle: 'Weekly sync', recordedAt: T0, t: 75, speaker: 'Maya Chen', quote: null, ...extra });
+const src = (extra: Partial<FactSource> = {}): FactSource => ({ learning: null, recordingId: 'rec1', recordingTitle: 'Weekly sync', recordedAt: T0, t: 75, speaker: 'Maya Chen', quote: null, ...extra });
 
 function fact(id: string, kind: Fact['kind'], text: string, extra: Partial<Fact> = {}): Fact {
   return { id, kind, text, question: null, owner: null, due: null, status: 'approved', version: 1, history: [], sources: [src()], flags: [], createdAt: T0, updatedAt: T0, approvedAt: T0, ...extra };
@@ -286,6 +286,9 @@ test('the knowledge skill: approved facts only, rules and decisions inline, evid
 
   const knowledge = await read(folder, '.agents', 'skills', KNOWLEDGE, 'references', 'KNOWLEDGE.md');
   assert.equal(knowledge, renderProjectKnowledgeMd(project(), { now: NOW }));
+  const guide = await read(folder, '.agents', 'skills', KNOWLEDGE, 'references', 'GUIDE.md');
+  assert.match(guide, /n2.*BuildBoard.*Logs/);
+  assert.doesNotMatch(guide, /nightly build/);
   assert.match(knowledge, new RegExp(`Source: Maya Chen, “Weekly sync” \\(2026-11-01 at 1:15\\) – “${QUOTE}”`));
   assert.match(knowledge, /## Risks\n\n- The cache can fill the disk \(k5\)/);
   for (const text of [skill, knowledge]) assert.ok(!text.includes('nightly build'), 'the draft fact stays out');

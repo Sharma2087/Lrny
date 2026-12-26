@@ -737,7 +737,7 @@ function AgentsSection({ settings, update }: SectionProps) {
       <Card title="Let agents search the whole library">
         <p class="muted small">
           The Lrny MCP server gives agents <code>search_workflows</code>, <code>get_workflow</code>, <code>get_step</code> (with screenshots) and <code>get_knowledge</code>. It runs on this computer and only serves files inside
-          your library.
+          your library. Agents can send questions with <code>report_gap</code> and propose successful run lessons with <code>report_workflow_result</code>. Review reports in Project → Knowledge. Only you can approve project facts.
         </p>
         {snippets ? (
           <>

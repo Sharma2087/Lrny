@@ -27,7 +27,7 @@ const fact = (id: string, text: string): Fact => ({
   status: 'approved',
   version: 1,
   history: [],
-  sources: [{ recordingId: 'r1', recordingTitle: 'Weekly sync', recordedAt: T0, t: 75, speaker: 'Maya Chen', quote: 'let us raise it to four gigs' }],
+  sources: [{ learning: null, recordingId: 'r1', recordingTitle: 'Weekly sync', recordedAt: T0, t: 75, speaker: 'Maya Chen', quote: 'let us raise it to four gigs' }],
   flags: [],
   createdAt: T0,
   updatedAt: T0,
@@ -73,7 +73,7 @@ test('an ask is answered from the project, kept with its sources, and a gap the 
   assert.equal(added?.kind, 'qa');
   assert.equal(added?.question, 'Who approves a limit above 4096 MB?');
   assert.equal(added?.text, 'The platform lead approves it.');
-  assert.deepEqual(added?.sources, [{ recordingId: '', recordingTitle: OWNER_SOURCE_TITLE, recordedAt: NOW.toISOString(), t: null, speaker: 'Maya Chen', quote: null }]);
+  assert.deepEqual(added?.sources, [{ learning: null, recordingId: '', recordingTitle: OWNER_SOURCE_TITLE, recordedAt: NOW.toISOString(), t: null, speaker: 'Maya Chen', quote: null }]);
   assert.match(renderProjectKnowledgeMd(project), /Q: Who approves a limit above 4096 MB\? — A: The platform lead approves it\.[^]*Maya Chen, “Answered in Lrny”/);
   assert.equal((await readAsks(lib, p.slug)).find((a) => a.id === entry.id)?.resolvedFact, factId);
   assert.deepEqual(await resolveAsk(lib, p.slug, entry.id, 'Something else', 'Alex'), { factId }, 'answering twice adds nothing');

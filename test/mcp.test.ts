@@ -15,6 +15,8 @@ import { blankSession, writeSession } from '../src/core/library.ts';
 import { writeProject } from '../src/core/projects.ts';
 import { readQuestions, recordAnswer } from '../src/core/questions.ts';
 import { AUTOMATION_SCHEMA, PROJECT_SCHEMA, type Automation } from '../src/core/schemas.ts';
+import { inboxForReview, saveIntake } from '../src/core/learning-store.ts';
+import { readProject, updateProject } from '../src/core/projects.ts';
 import { createMcpServer } from '../src/mcp/server.ts';
 import { branchEndWorkflow, fakeRecording, tempDir, triageWorkflow } from './export-fixture.test.ts';
 
@@ -50,13 +52,13 @@ async function call(client: Client, name: string, args: Record<string, unknown>)
 
 const firstText = (r: Result) => r.content.find((c) => c.type === 'text')?.text ?? '';
 
-const TOOLS = ['check_workflow_access', 'get_automation_brief', 'get_knowledge', 'get_project_knowledge', 'get_step', 'get_workflow', 'list_projects', 'report_gap', 'search_workflows'];
+const TOOLS = ['check_workflow_access', 'get_automation_brief', 'get_knowledge', 'get_project_knowledge', 'get_step', 'get_workflow', 'list_projects', 'report_gap', 'report_workflow_result', 'search_workflows'];
 
-test('lists the tools: everything is read-only except report_gap', async () => {
+test('lists the tools: only owner feedback tools can write', async () => {
   const client = await connect(await library());
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map((t) => t.name).sort(), TOOLS);
-  for (const t of tools) assert.equal(t.annotations?.readOnlyHint, t.name !== 'report_gap', t.name);
+  for (const t of tools) assert.equal(t.annotations?.readOnlyHint, !['report_gap', 'report_workflow_result'].includes(t.name), t.name);
   assert.equal(tools.find((t) => t.name === 'report_gap')?.annotations?.destructiveHint, false);
   assert.match(client.getInstructions() ?? '', /Only workflows approved/);
   assert.match(client.getInstructions() ?? '', /report_gap/);
@@ -283,7 +285,7 @@ test('list_projects and get_project_knowledge serve approved facts unless drafts
   const client = await connect(lib);
   assert.match(firstText(await call(client, 'list_projects', {})), /no projects yet/);
   const at = '2026-11-03T10:00:00.000Z';
-  const source = { recordingId: 'rec1', recordingTitle: 'Build sync', recordedAt: at, t: 72, speaker: 'Maya Chen', quote: 'raise it to 4096' };
+  const source = { learning: null, recordingId: 'rec1', recordingTitle: 'Build sync', recordedAt: at, t: 72, speaker: 'Maya Chen', quote: 'raise it to 4096' };
   let p = applyReconcile(
     { schema: PROJECT_SCHEMA, slug: 'build-reliability', title: 'Build reliability', description: '', createdAt: at, updatedAt: at, facts: [], merged: [] },
     [
@@ -362,4 +364,67 @@ test('MCP guidance resolves through tools and uses only the workflow’s identif
   await writeFile(path, JSON.stringify(wf));
   const outsideScope = await call(client, 'get_step', { slug, stepId: 'n1' });
   assert.equal(outsideScope.content.filter(c => c.type === 'image').length, 0);
+});
+
+test('agent result is scoped, idempotent and private until both review steps, then indexed against the right control', async () => {
+  const lib = await library();
+  const client = await connect(lib);
+  const at = new Date().toISOString();
+  const project = 'build-team';
+  await writeProject(lib, { schema: PROJECT_SCHEMA, slug: project, title: 'Build team', description: '', createdAt: at, updatedAt: at, facts: [], merged: [] });
+  const session = join(lib, 'recordings', 'rec1');
+  await writeSession(session, blankSession('rec1', 'Build demo', {project}));
+  const input = {project, slug:'triage-a-failed-build', version:1, stepId:'n2', outcome:'success',
+    lesson:'Use the job ID to locate the original failure.', observation:'Private check found the matching job ID.'};
+  const submit = (extra: Record<string, unknown> = {}) => call(client, 'report_workflow_result', { ...input, ...extra });
+  const guide = async () => firstText(await call(client,'get_project_knowledge',{ project, includeGuide:true }));
+  for (const bad of [{version:2}, {stepId:'unknown'}, {outcome:'failed'}, {project:'missing'}, {stepId:'start'}])
+    assert.equal((await submit(bad)).isError, true);
+  const both = await Promise.all([submit(),submit()]);
+  assert.ok(both.every(r => !r.isError));
+  const reports = await inboxForReview(lib, project);
+  assert.equal(reports?.length,1);
+  const report = reports![0]!;
+  assert.equal((await readProject(lib,project)).facts.length,0);
+  assert.doesNotMatch(await guide(), /original failure|Private check/);
+  const accept = () => saveIntake(lib,project,at,{type:'report',action:'accept',report});
+  await assert.rejects(saveIntake(lib,project,at,{type:'report',action:'accept',report:{...report,lesson:'This was never reported.'}}));
+  await writeSession(session, blankSession('rec1', 'Other', {project:'other'}));
+  await assert.rejects(accept());
+  assert.equal((await submit()).isError,true);
+  await writeSession(session, blankSession('rec1', 'Build demo', {project}));
+  assert.deepEqual(await accept(), ['k1']);
+  await assert.rejects(accept());
+  assert.deepEqual(await inboxForReview(lib,project),[]);
+  assert.doesNotMatch(await guide(), /original failure|Private check/);
+  await updateProject(lib,project,p=>reviewFact(p,'k1',{type:'approve'}));
+  const answer = await guide();
+  assert.match(answer,/original failure/);
+  assert.match(answer,/n2.*BuildBoard.*Logs.*Project facts: k1/);
+  assert.doesNotMatch(answer,/Private check/);
+  const exact = (node: string, version = 1) => call(client,'get_project_knowledge',{ project, guideStep:{ workflow: input.slug, version, node } });
+  const focused = firstText(await exact('n2'));
+  assert.match(focused,/original failure/);
+  assert.doesNotMatch(focused,/Private check|Memory limit/);
+  assert.doesNotMatch(firstText(await exact('n1')),/original failure/);
+  assert.equal((await exact('n2',2)).isError,true);
+  await writeSession(session, blankSession('rec1','Moved',{project:'other'}));
+  assert.equal((await exact('n2')).isError,true);
+  assert.doesNotMatch(await guide(), /Project facts: k1|Open the Logs tab/);
+});
+
+test('agent inbox cannot write through linked files and a broken inbox leaves project knowledge intact', async () => {
+  const lib = await library();
+  const at = new Date().toISOString();
+  const project = 'team';
+  await writeProject(lib,{schema:PROJECT_SCHEMA,slug:project,title:'Team',description:'',createdAt:at,updatedAt:at,facts:[],merged:[]});
+  await writeSession(join(lib,'recordings','rec1'),blankSession('rec1','Build demo',{project}));
+  const destination = join(lib,'existing.json');
+  await writeFile(destination,'[]');
+  await symlink(destination,join(lib,'projects',project,'learning-inbox.json'));
+  const result = await call(await connect(lib),'report_workflow_result',{project,slug:'triage-a-failed-build',version:1,stepId:'n2',outcome:'success',lesson:'Check the correct job.',observation:'The selected job matched.'});
+  assert.equal(result.isError,true);
+  assert.equal(await inboxForReview(lib,project),null);
+  assert.equal(await readFile(destination,'utf8'),'[]');
+  assert.equal((await readProject(lib,project)).facts.length,0);
 });

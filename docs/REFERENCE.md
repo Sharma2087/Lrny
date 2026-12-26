@@ -146,6 +146,20 @@ After approval, linked project skills carry a machine-readable `references/acces
 - **Use approved knowledge in a code project.** Open the Lrny project’s **Agents** tab and link the existing workspace once. Choose the skill roots your agent reads. Check the sync result for drafts and skipped items. Open the workflow from that list to review it. Subsequent syncs write reviewed steps, decisions, the workflow graph and project knowledge into that folder. In your agent, open the same workspace, start a chat and paste the starter prompt. Personal skill installs use `~/.claude/skills` or `~/.agents/skills`. The old Codex-specific install target still points to its legacy directory.
 - **Use a hosted project.** Export the project file from the Agents tab, inspect the exact Markdown, save it locally and add it to **Sources** in ChatGPT Projects or **Project knowledge** in Claude Projects. Assigned task owners and source attribution have separate switches, both off initially. Replace the saved source after an approved revision. ChatGPT Work can also use a local folder explicitly attached to the project where workspace policy allows. Lrny does not connect your accounts or upload the file.
 
+### Learn from documents and successful runs
+
+Start in **Project → Knowledge**. Lrny can use a runbook even before the first recording. Approve a workflow whose recordings all belong to this project to attach knowledge to a particular step.
+
+1. Choose **Add knowledge → Documents** and open up to six UTF-8 Markdown or plain text files, 1 MB combined. Lrny reads the files locally, suggests a category from the wording and shows up to 200 passages. It skips fenced code, front matter, masked passages and text outside the 8–900 character range. This is a snapshot. Reopen the files to review changes.
+2. Select up to 25 passages. Check the category and choose **Whole project** or a specific workflow step. Inspect text, filenames and headings for private information. The source label includes the filename, optional heading and starting line. After import, **Just added** groups the new drafts for individual review. Choose **Show all facts** to return to the complete list. Matching wording at the same scope is skipped. Changed wording at the same source label and scope can flag a disagreement. Compare the original document, especially if lines moved or two files share a name.
+3. For something that worked in practice, choose **Successful run**. Select the approved step, describe the reusable lesson and record how you checked the outcome. For example, “Compare the deployment ID with the current job” belongs on the verification step. A previous success cannot authorize the next deployment.
+4. A connected agent can also propose a lesson. Return to the project and open **Agent reports**. Check the observation against your own evidence. **Dismiss** removes a proposal. **Add draft** lets you edit or reject it before approval. If a step changed, check the new workflow and add a fresh lesson there. Reports do not prove the run succeeded.
+5. Approve the drafts individually. The lesson and attribution can then reach linked agents. The verification note stays in the local library. Check **Agents** for folder sync status. A manually exported copy needs a new export.
+
+From **Knowledge** or **Ask**, open **Step guide** and search for a service, screen, control or lesson. Check the branch and expected outcome. **Open step** shows the step alongside the graph. Select a fact ID to return to its source. **Copy prompt** prepares a guidance request containing the project and step identifiers. Paste it in the linked agent workspace. The agent can compare the requirements with its current tools and ask about missing access. Lrny does not inspect other apps’ sessions or grant permissions.
+
+A link belongs to one workflow revision. Changing the version or moving a recording outside this project removes the link from the current guide. The original statement keeps its earlier scope in project history and knowledge. Review it before applying it elsewhere.
+
 ### Check questions against a project
 
 The **Step review** counter tracks cards in the current pass. A long recording can have 51 steps and only one open question. Open the **questions** button on the workflow or **open questions** in step review. In the one-at-a-time answer flow, use **Check project knowledge**. Standalone dry-run assumptions keep their own confirmation flow.
@@ -181,7 +195,7 @@ Compare the browser’s [Light](examples/library-glass-light.png) and [Dark](exa
 
 ### Offline guide
 
-Open **User guide** in the sidebar for a searchable, 27-page offline PDF with screenshots and a linked contents page. See pages 4–7 for local model setup, 11–14 for tracing and approving a skill, 15–18 for meetings and project knowledge, and 19–21 for agent access. Page 24 covers common problems. Page 25 shows how to review and share a sanitized report. Page 26 covers questions, project evidence and agent replies. Page 27 covers quiet endings and interrupted processing. In **Settings → Policy notice**, review the dated Claude Code and Codex account guidance and the official provider sources. [User guide (PDF)](Lrny-User-Guide.pdf) · [Provider policy review](PROVIDER_POLICY.md)
+Open **User guide** in the sidebar for a searchable, 31-page offline PDF with screenshots and a linked contents page. See pages 4–7 for local model setup, 11–14 for tracing and approving a skill, 15–18 for meetings and project knowledge, 19–22 for runbooks, agent reports and step guidance, and 23–25 for agent access. Page 28 covers common problems. Page 29 shows how to review and share a sanitized report. Page 30 covers questions, project evidence and agent replies. Page 31 covers quiet endings and interrupted processing. In **Settings → Policy notice**, review the dated Claude Code and Codex account guidance and the official provider sources. [User guide (PDF)](Lrny-User-Guide.pdf) · [Provider policy review](PROVIDER_POLICY.md)
 
 ## Choose a speech model
 
@@ -316,8 +330,7 @@ Everything is plain folders under `~/Documents/VisualLearner` (`recordings/<id>/
 `workflows/<slug>/` with `AUTOMATION.md` and `questions.jsonl`, `projects/<slug>/` with `KNOWLEDGE.md`, `INDEX.md`,
 `library.json`, and the router skill `skills/using-recorded-workflows`). The MCP server offers `search_workflows`,
 `get_workflow`, `get_step` (with screenshots), `check_workflow_access`, `get_knowledge`, `get_automation_brief`, `list_projects` and
-`get_project_knowledge` (approved facts with who said them and when), all read-only, plus `report_gap`, which only adds
-a question for the workflow's owner. It serves only files inside the library:
+`get_project_knowledge` (approved facts and optional step guidance). These tools are read-only. Two tools can write to the library. `report_gap` adds a question for the workflow owner. `report_workflow_result` queues a proposed lesson for review. [Agent lookup and feedback](AGENT_COMPATIBILITY.md#step-guidance-and-feedback).
 
 ```bash
 claude mcp add visuallearner -- node /path/to/dist/cli.cjs mcp

@@ -102,4 +102,4 @@ If you want to track how the policy changes, file the original recording and the
 
 ### Optional model review
 
-**Find with model** proposes outcomes from transcript passages. Check the displayed reasoning endpoint first. Local-only mode requires a loopback endpoint. Confirm that the server processes text locally. An approved remote HTTPS endpoint can receive the words, including any names spoken aloud. Inspect **Transcript and model activity** for requests. [Private meeting reviews](../SECURITY.md#private-meeting-reviews) · [Illustrated guide, pages 15–19](Lrny-User-Guide.pdf)
+**Find with model** proposes outcomes from transcript passages. Check the displayed reasoning endpoint first. Local-only mode requires a loopback endpoint. Confirm that the server processes text locally. An approved remote HTTPS endpoint can receive the words, including any names spoken aloud. Inspect **Transcript and model activity** for requests. [Private meeting reviews](../SECURITY.md#private-meeting-reviews) · [Illustrated guide, pages 15–23](Lrny-User-Guide.pdf)

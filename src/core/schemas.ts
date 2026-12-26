@@ -583,7 +583,20 @@ export const FactKind = z.enum(['decision', 'action', 'fact', 'rule', 'risk', 'q
 export type FactKind = z.infer<typeof FactKind>;
 
 /** The moment a fact was said or shown. */
+export const LearningStep = z.object({
+  workflow: z.string().min(1).max(128),
+  version: z.number().int().positive(),
+  node: z.string().min(1).max(160),
+});
+export type LearningStep = z.infer<typeof LearningStep>;
+
 export const FactSource = z.object({
+  learning: z.object({
+    kind: z.enum(['document', 'run']),
+    step: LearningStep.nullable().default(null),
+    /** Local corroboration supplied by the reviewer or agent. Never published as a quote. */
+    observation: z.string().max(600).nullable().default(null),
+  }).nullable().default(null),
   recordingId: z.string(),
   recordingTitle: z.string(),
   /** When the recording was made (ISO). */

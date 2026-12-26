@@ -24,7 +24,7 @@ import { tempDir, triageWorkflow } from './export-fixture.test.ts';
 const T0 = '2026-11-01T10:00:00.000Z';
 const T1 = '2026-11-03T10:00:00.000Z';
 
-const src = (recordingId: string, recordedAt: string, t = 10, speaker = 'Maya Chen'): FactSource => ({ recordingId, recordingTitle: `Sync ${recordingId}`, recordedAt, t, speaker, quote: null });
+const src = (recordingId: string, recordedAt: string, t = 10, speaker = 'Maya Chen'): FactSource => ({ learning: null, recordingId, recordingTitle: `Sync ${recordingId}`, recordedAt, t, speaker, quote: null });
 const item = (id: string, kind: NewItem['kind'], text: string, source = src('r2', T1), extra: Partial<NewItem> = {}): NewItem => ({ id, kind, text, question: null, owner: null, due: null, source, ...extra });
 
 function emptyProject(): Project {

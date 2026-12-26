@@ -20,7 +20,7 @@ export function scopeProjectEvidence(project: Project, ids: ReadonlySet<string>)
     merged: project.merged.filter(row => ids.has(row.recordingId)),
     facts: project.facts.map(fact => ({
       ...fact,
-      // An empty ID is the project owner's answer entered directly in Lrny.
+      // Entries without a recording come from the project owner, a document or a reviewed run.
       sources: fact.sources.filter(source => source.recordingId === '' || ids.has(source.recordingId)),
       history: fact.history.filter(version => version.recordingId === null || ids.has(version.recordingId)),
     })),
@@ -67,7 +67,7 @@ export function workspaceStarters(link: AgentFolderLink, project: string, workfl
 export function workspaceStarterPrompt(choice: WorkspaceStarter): string {
   const files = [choice.workflow, choice.knowledge].filter(Boolean).map(path => path + '/SKILL.md');
   const plan = choice.workflow
-    ? 'Identify the applicable branch, cite the steps and say where to stop. Compare only that branch’s requirements with tools already visible in this session. List available, missing or unverified access for the intended account and operation.'
+    ? 'Identify the applicable branch, cite the steps and say where to stop. For a walkthrough, give the app, screen, control and expected result for each step. If Lrny MCP is available, use check_workflow_access with this session’s tool metadata. Compare only that branch’s requirements with tools already visible in this session. List available, missing or unverified access for the intended account and operation.'
     : 'Explain the relevant project rules, exceptions and owners.';
   return [
     'For my case, read ' + files.join(' and ') + ' in this workspace. Use only the local instructions and relevant workflow, access and knowledge references. Leave screenshots, timelines and transcripts closed. If a required file is missing or the case is unclear, ask me first.',

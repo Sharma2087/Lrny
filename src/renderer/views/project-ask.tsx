@@ -7,7 +7,8 @@
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { engineDestination } from '../../core/llm/destination.ts';
 import type { Settings } from '../../core/schemas.ts';
-import type { AskEntry } from '../../shared/api.ts';
+import { StepGuide } from './project-learning.tsx';
+import type { ProjectDetail, AskEntry } from '../../shared/api.ts';
 import { IconArrowRight, IconCheck, IconLock, IconSearch, IconZap } from '../components/icons.tsx';
 import { useSearchTarget } from '../components/search-target.ts';
 import { Badge, Button, Spinner, TextArea, cx } from '../components/ui.tsx';
@@ -44,12 +45,14 @@ function useAskDestination() {
 
 export function AskTab({
   asks,
+  detail,
   askId,
   asking,
   onAsk,
   onResolve,
   onOpen,
 }: {
+  detail: ProjectDetail;
   asks: AskEntry[];
   askId?: string;
   /** The question being answered right now, if any. */
@@ -78,7 +81,7 @@ export function AskTab({
           }
         }}
       >
-        <TextArea value={text} onInput={setText} rows={2} placeholder="Ask this project anything: a rule, a decision, how something is done, who said what…" />
+        <TextArea value={text} onInput={setText} rows={2} placeholder="Ask about a decision, a procedure or who said what…" />
         <div class="ask-box-foot">
           <p class={cx('dest-line', destination.local && 'is-local')}>
             {destination.local ? <IconLock size={13} /> : <IconZap size={13} />}
@@ -89,6 +92,7 @@ export function AskTab({
               </button>
             </span>
           </p>
+          <StepGuide detail={detail}/>
           <Button variant="primary" icon={<IconSearch size={14} />} busy={Boolean(asking)} disabled={!destination.ready || !text.trim()} onClick={() => void send()}>
             Ask
           </Button>

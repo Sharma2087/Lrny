@@ -18,7 +18,8 @@ export interface ReconcileCall {
 }
 
 export async function reconcileItems(provider: LLMProvider, project: Project, items: readonly NewItem[], recordingTitle: string, signal?: AbortSignal): Promise<ReconcileCall> {
-  const existing = activeFacts(project);
+  // A narrowly scoped lesson must not be treated as a project-wide recording rule.
+  const existing = activeFacts(project).filter(f => !f.sources.some(s => s.learning?.step || (s.learning && f.status !== 'approved')));
   if (!existing.length || !items.length) {
     return { pairs: items.map((i) => ({ newId: i.id, existingId: null, relation: 'new' as const, note: null })), called: false, inputTokens: 0, outputTokens: 0, cached: false };
   }

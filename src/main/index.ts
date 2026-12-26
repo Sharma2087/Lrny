@@ -4,6 +4,7 @@
 // Electron main process: windows, IPC (the window.vl bridge), tray and global shortcuts, live recording (a screen or
 // window, or a link in the player), processing via the CLI, background work, the vl-file:// protocol, and headless
 // modes: --cli (terminal commands), --mcp-stdio (MCP server), --self-check and, in development builds, --live-check.
+import { saveIntake } from '../core/learning-store.ts';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, session, shell, Tray, desktopCapturer } from 'electron';
 
 import { startHealth, recordHealth, jobFor, trackCapture, trackProcessing, previewDiagnostics, saveDiagnostics } from './health.ts';
@@ -434,6 +435,17 @@ async function main(): Promise<void> {
       return p;
     },
     getProject: (slug) => library.project(slug),
+    saveLearning: async (slug, createdAt, input) => {
+      const root = getLibrary();
+      const added = await saveIntake(root, slug, createdAt, input);
+      if (root !== getLibrary()) throw new Error('Library changed. Return to the original project to check the saved item.');
+      broadcast('library-changed', { reason: 'project-saved' });
+      // A changed document can put an existing approved fact in dispute.
+      if (input.type === 'documents' && added.length) library.syncLinked(root);
+      const detail = await library.project(slug);
+      if (root !== getLibrary() || detail.project.createdAt !== createdAt) throw new Error('Project changed. Reopen the original project to check the saved item.');
+      return { detail, added };
+    },
     updateProject: async (slug, patch) => {
       const d = await library.updateProjectInfo(slug, patch);
       broadcast('library-changed', { reason: 'project-saved' });

@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { knowledgeSkillName } from '../shared/slug.ts';
 import { workspaceStarters, workspaceStarterPrompt, workflowSourcesInProject, scopeProjectEvidence } from '../shared/project-scope.ts';
+import { guideLines, guideSteps } from './project-learning.ts';
 import { projectServiceLines } from './export/service-access.ts';
 import { DEFAULT_AGENT_FOLDER_OPTIONS, checkFolder, verifyFolderSkill, renderKnowledgeSkill, syncAgentFolder, unsyncAgentFolder, type AgentFolderOptions } from './export/agent-folder.ts';
 import { listRecordings, listWorkflows } from './library.ts';
@@ -72,9 +73,10 @@ export async function getWorkspaceStarter(library: string, slug: string, folder:
     }
     if (choice.knowledge) {
       const dir = await verifyFolderSkill(base, choice.knowledge, slug, 'knowledge', knowledgeSkillName(slug), 1);
-      const current = renderKnowledgeSkill(scopeProjectEvidence(project, ids), new Date(syncedAt), projectServiceLines(workflows));
+      const current = renderKnowledgeSkill(scopeProjectEvidence(project, ids), new Date(syncedAt), projectServiceLines(workflows), guideLines(guideSteps(workflows, ids), project.facts));
       if (!current || await readFile(join(dir, 'SKILL.md'), 'utf8') !== current.skill
-        || await readFile(join(dir, 'references', 'KNOWLEDGE.md'), 'utf8') !== current.knowledge) throw stale;
+        || await readFile(join(dir, 'references', 'KNOWLEDGE.md'), 'utf8') !== current.knowledge
+        || (current.guide && await readFile(join(dir, 'references', 'GUIDE.md'), 'utf8') !== current.guide)) throw stale;
     }
   } catch {
     throw stale;

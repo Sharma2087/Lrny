@@ -6908,12 +6908,15 @@ body.is-resizing {
 }
 
 .ask-box-foot .dest-line {
-  margin: 0;
+  flex: 1;
+  min-width: 0;
+  max-width: 65ch;
+  margin: 0 auto 0 0;
+  overflow-wrap: anywhere;
 }
 
 .ask-box-foot .btn {
   flex: none;
-  margin-left: auto;
 }
 
 .ask-entry {
@@ -7827,3 +7830,39 @@ body.is-resizing {
   .qr-detail { padding-block: 12px; }
   .qr-detail .textarea { min-height: 60px; }
 }
+
+/* Project knowledge. Keep the index and evidence controls inside the current task. */
+.learn-tools, .learn-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.learn-top { justify-content: space-between; }
+.kb-other-meta > span { min-width: 0; overflow-wrap: anywhere; }
+/* Passive confirmations may outlive the last review. Keep the next dialog's controls usable. */
+body:has(.learn-body) .toasts:not(:has(.toast-error, .toast button + button)) { z-index: 49; }
+.learn-top .kb-agents { align-items: center; }
+.dialog.is-wide:has(.learn-body) { width: min(740px, 100%); max-height: calc(100vh - 60px); }
+.dialog:has(.learn-body) > .dialog-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.dialog:has(.learn-body) .dialog-actions { flex-wrap: wrap; }
+.learn-body, .learn-note { display: flex; flex-direction: column; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
+.learn-body { line-height: 1.5; }
+.learn-body > * { flex-shrink: 0; }
+.learn-body .input, .learn-body .checkbox-text { min-width: 0; max-width: 100%; }
+.learn-error { flex: 1 1 240px; color: var(--danger); overflow-wrap: anywhere; font-size: 13px; }
+.learn-note { padding: 15px 2px; gap: 8px; }
+.learn-note + .learn-note, .learn-step + .learn-step { border-top: 1px solid var(--border); }
+.learn-note small { display: block; color: var(--text-2); font-size: 12px; margin-top: 4px; }
+.learn-bind { display: grid; grid-template-columns: 135px minmax(0,1fr); gap: 10px; padding-left: 26px; }
+.learn-step h3 { padding: 12px 0 3px; font-size: 15px; }
+.learn-path { display: grid; grid-template-columns: 44px minmax(0,1fr) auto; gap: 10px; padding: 14px 0; }
+.learn-num { font-variant-numeric: tabular-nums; color: var(--text-2); }
+.learn-path p { margin-top: 4px; font-size: 13px; }
+.learn-where { color: var(--text-2); }
+.learn-links { display: flex; align-items: flex-start; gap: 6px; }
+@media (max-width: 880px) {
+  .learn-path { grid-template-columns: 36px minmax(0,1fr); }
+  .learn-links { grid-column: 2; }
+  .learn-bind { grid-template-columns: minmax(0, 1fr); }
+}
+
+.learn-context { padding: 4px 0 12px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; line-height: 1.5; }
+.learn-context .link { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.learn-context h4 { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.learn-context p { font-size: 13px; margin-top: 5px; }

@@ -46,6 +46,7 @@ export interface NewItem {
 export function itemsFromNotes(notes: MeetingNotes, session: Pick<Session, 'id' | 'title' | 'createdAt'> & { recordedAt?: string | null }, transcript: readonly TranscriptSegment[] = []): NewItem[] {
   const out: NewItem[] = [];
   const src = (t: number | null, speaker: string | null, quote: string | null): FactSource => ({
+    learning: null,
     recordingId: session.id,
     recordingTitle: session.title,
     recordedAt: session.recordedAt ?? session.createdAt,
@@ -113,7 +114,7 @@ export function recordingFacts(project: Project, recordingId: string) {
 
 /** Drafts with no open flag: what "Approve all ready" approves. */
 export function readyFacts(p: Project): Fact[] {
-  return p.facts.filter((f) => f.status === 'draft' && !f.flags.length);
+  return p.facts.filter((f) => f.status === 'draft' && !f.flags.length && !f.sources.some(s => s.learning));
 }
 
 export function nextFactId(p: Project): string {
@@ -182,7 +183,11 @@ export function applyReconcile(project: Project, items: readonly NewItem[], pair
 
   for (const item of items) {
     const pair = pairOf.get(item.id);
-    const existing = pair?.existingId ? byId.get(pair.existingId) : undefined;
+    const candidate = pair?.existingId ? byId.get(pair.existingId) : undefined;
+    // Model output can invent an ID that wasn't in the comparison. Never attach
+    // a recording to a private import or to a lesson for a particular graph step.
+    const excluded = item.source.recordingId && candidate?.sources.some(s => s.learning && (s.learning.step || candidate.status !== 'approved'));
+    const existing = excluded ? undefined : candidate;
     let relation = existing && existing.status !== 'rejected' ? (pair?.relation ?? 'new') : 'new';
     // Only a fact of the same kind can be the same or revised; any kind can be contradicted.
     if (existing && existing.kind !== item.kind && relation !== 'contradicts') relation = 'new';
@@ -364,7 +369,7 @@ export function addOwnerFact(project: Project, input: { question: string; answer
     status: 'approved',
     version: 1,
     history: [{ approvedAt: at, version: 1, text, owner: null, due: null, at, recordingId: null, change: 'created', note: `Answered by ${input.by?.trim() || 'the owner'} in Lrny` }],
-    sources: [{ recordingId: '', recordingTitle: OWNER_SOURCE_TITLE, recordedAt: at, t: null, speaker: input.by?.trim() || null, quote: null }],
+    sources: [{ learning: null, recordingId: '', recordingTitle: OWNER_SOURCE_TITLE, recordedAt: at, t: null, speaker: input.by?.trim() || null, quote: null }],
     flags: [],
     createdAt: at,
     updatedAt: at,
@@ -417,6 +422,12 @@ export function searchFacts(facts: readonly Fact[], query: string | null | undef
     const hay = norm([f.text, f.question, f.owner, f.due, f.kind, ...f.sources.map((s) => `${s.speaker ?? ''} ${s.recordingTitle} ${s.quote ?? ''}`)].join(' '));
     return words.every((w) => hay.includes(w));
   });
+}
+
+/** Scope remains explicit even when the source workflow is later moved or replaced. */
+export function factScope(f: Fact): string {
+  const ref = f.sources.find(s => s.learning?.step)?.learning?.step;
+  return ref ? 'Only for ' + ref.workflow + ' v' + ref.version + ', step ' + ref.node + '. Verify the branch and version before use.' : '';
 }
 
 /** "k3 [decision] Raise the memory limit to 4096 MB (owner: Maya)" — the lines a reconcile prompt lists. */

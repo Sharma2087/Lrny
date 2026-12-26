@@ -20,6 +20,7 @@ import { dedicatedKeyEnv } from '../core/util/env.ts';
 import { engineDestination, statusCheckSkipped, summariseSent, type SentRecord } from '../core/llm/destination.ts';
 import type { AskEntry } from '../core/asks.ts';
 import { renderSkillPreview } from '../core/export/skill.ts';
+import { addLearning, guideSteps, Intake, RunReport, stepNotes } from '../core/project-learning.ts';
 import { activeFacts, addOwnerFact, applyReconcile, approveSnapshot, factCounts, recordingFacts, itemsFromNotes, reviewFact as reviewProjectFact } from '../core/knowledge.ts';
 import { understand, understandProject, workflowReadiness } from '../core/understanding.ts';
 import { touch } from '../core/review.ts';
@@ -55,7 +56,7 @@ import {
   LIBRARY,
   ONBOARD,
   ONBOARD_TRANSCRIPT,
-  PROJECT_SLUG,
+  PROJECT_SLUG, exampleReport,
   TRIAGE_ID,
   TRIAGE_TRANSCRIPT,
   mockTranscript,
@@ -250,6 +251,7 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
     for (const q of questions.get('triage-a-failed-build') ?? []) if (m && q.status === 'answered' && q.answer) m.wf.knowledge.push(answerKnowledge(m.wf, q, q.answer, q.answeredBy));
   }
 
+  let reports = [exampleReport];
   const projects = new Map<string, Project>([[PROJECT_SLUG, buildReliabilityProject()]]);
   // Code folders a project is saved into. The preview starts with one, synced a few minutes ago.
   const agentFolders = new Map<string, AgentFolderLink[]>([
@@ -879,14 +881,16 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
     };
     const readiness = wfs.map((m) => workflowReadiness(m.wf, current(m.wf).a, questions.get(m.wf.slug) ?? []));
     const parts = wfs.map((m) => understand(m.wf, current(m.wf).a, questions.get(m.wf.slug) ?? [], current(m.wf).ok));
-    return clone({ project: p, dir: `${LIBRARY}/projects/${slug}`, recordings: recs.map(summarizeRecording), workflows: wfs.map(summarizeWorkflow), questions: qs, unanswered, readiness, understanding: understandProject(parts, p.facts), agentFolders: agentFolders.get(slug) ?? [], asks: asks.get(slug) ?? [] });
+    return clone({ project: p, guide: guideSteps(wfs.map(m => m.wf), new Set(recs.map(r => r.session.id))), reports: slug === PROJECT_SLUG ? reports : [], dir: `${LIBRARY}/projects/${slug}`, recordings: recs.map(summarizeRecording), workflows: wfs.map(summarizeWorkflow), questions: qs, unanswered, readiness, understanding: understandProject(parts, p.facts), agentFolders: agentFolders.get(slug) ?? [], asks: asks.get(slug) ?? [] });
   }
 
   function workflowDetail(slug: string): WorkflowDetail {
     const m = workflows.get(slug);
     if (!m) throw new Error(`The workflow “${slug}” is no longer in the library — it may have been deleted. Go back to the Library.`);
     const a = automations.get(slug) ?? null;
+    const project = workflowProject(m);
     return {
+      stepNotes: project ? stepNotes(m.wf, projects.get(project.slug)!, new Set(projectRecordings(project.slug).map(r => r.session.id))) : [],
       workflow: clone(m.wf),
       reviewChanges: m.wf.status === 'draft' && slug === 'triage-a-failed-build' ? compareReview(reviewBaseline(triageApprovedVersion()), m.wf) : null,
       evidenceSpeakers: reviewSpeakers(m.wf, new Map([...recordings].map(([id, r]) => [id, mockTranscript(r.transcript).segments]))),
@@ -898,7 +902,7 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       automation: clone(a),
       automationCurrent: !a || a.workflowVersion === m.wf.version,
       questions: clone(sortQuestions(questions.get(slug) ?? [])),
-      project: workflowProject(m),
+      project,
     };
   }
 
@@ -1395,6 +1399,21 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
     async getProject(slug) {
       await delay(70);
       return projectDetail(slug);
+    },
+
+    async saveLearning(slug, createdAt, data) {
+      const input = Intake.parse(data);
+      const { project, guide } = projectDetail(slug);
+      if (createdAt !== project.createdAt) throw new Error('Project changed.');
+      if (input.type === 'report') {
+        const run = slug === PROJECT_SLUG && reports.find(r => JSON.stringify(RunReport.parse(r)) === JSON.stringify(input.report));
+        if (!run || slug !== PROJECT_SLUG) throw new Error('Refresh the project.');
+        if (input.action === 'accept') projects.set(slug, addLearning(project, guide, { type: 'run', run }));
+        reports = reports.filter(r => r !== run);
+      } else projects.set(slug, addLearning(project, guide, input));
+      changed('project-saved');
+      const detail = projectDetail(slug);
+      return { detail, added: detail.project.facts.slice(project.facts.length).map(f => f.id) };
     },
 
     async updateProject(slug, patch) {

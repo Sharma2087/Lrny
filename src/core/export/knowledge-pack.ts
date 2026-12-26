@@ -8,6 +8,7 @@
 import { accessLines } from './service-access.ts';
 import { nodeById, type StepItem } from '../graph.ts';
 import { FACT_KIND_LABEL, FACT_KIND_ORDER, factState } from '../knowledge.ts';
+import { factScope } from '../knowledge.ts';
 import type { Fact, FactSource, Knowledge, Project, Workflow } from '../schemas.ts';
 import { slugify } from '../../shared/slug.ts';
 import { scopeProjectEvidence, workflowSourcesInProject } from '../../shared/project-scope.ts';
@@ -110,6 +111,7 @@ function knowledgeLines(facts: readonly Fact[], opts: KnowledgePackOptions, now:
 
 /** "who — recording — date — time — quote", always five parts so a reader can tell which is which. */
 function sourceEntry(s: FactSource): string {
+  if (s.learning) return [s.learning.kind === 'run' ? 'Reported success' : 'Document', safe(s.recordingTitle), day(s.recordedAt)].join(' — ');
   return [s.speaker ? safe(s.speaker) : 'speaker not recorded', `“${safe(s.recordingTitle)}”`, day(s.recordedAt), time(s.t) || 'time not recorded', s.quote ? `“${safe(s.quote)}”` : 'no quote recorded'].join(' — ');
 }
 
@@ -120,6 +122,7 @@ function factBlock(f: Fact, opts: KnowledgePackOptions, now: Date): string[] {
   const lines = [`### ${label} ${safe(f.id)}`, ''];
   if (f.kind === 'qa' && f.question) lines.push(`**Question:** ${safe(f.question)}`, '', `**Answer:** ${safe(f.text)}`, '');
   else lines.push(`**${label}:** ${safe(f.text)}`, '');
+  if (factScope(f)) lines.push('- Scope: ' + safe(factScope(f)));
   if (opts.includeOwners && f.owner) lines.push(`- Owner: ${safe(f.owner)}`);
   if (f.due) lines.push(`- Due: ${safe(f.due)}`);
   const status = `approved by a person${f.approvedAt ? ` on ${day(f.approvedAt)}` : ''}`;

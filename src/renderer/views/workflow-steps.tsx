@@ -10,12 +10,13 @@ import { EditStepAccess } from './workflow-access.tsx';
 import { confirmNode, unconfirmNode, updateEdgeLabel, updateNode, type NodePatch } from '../../core/review.ts';
 import type { Evidence, Workflow, WorkflowNode } from '../../core/schemas.ts';
 import type { LightboxItem } from '../components/dialog.tsx';
-import { IconAlert, IconBranch, IconCheck, IconChevronDown, IconEye, IconTrash, IconUndo } from '../components/icons.tsx';
+import { IconAlert, IconLibrary, IconBranch, IconCheck, IconChevronDown, IconEye, IconTrash, IconUndo } from '../components/icons.tsx';
 import { Badge, Button, Confidence, Markup, QuietInput, cx } from '../components/ui.tsx';
 import { duration, percent, plainTitle, plural } from '../format.ts';
-import { frameUrl } from '../state.tsx';
+import type { WorkflowDetail } from '../../shared/api.ts';
+import { frameUrl, useApp } from '../state.tsx';
 
-export interface StepsCtx {
+export interface StepsCtx extends Pick<WorkflowDetail, 'project' | 'stepNotes'> {
   wf: Workflow;
   frames: Record<string, string>;
   evidenceSpeakers: Record<string, (string | null)[]>;
@@ -261,10 +262,21 @@ const KIND_LABEL: Record<Evidence['kind'], string> = { click: 'Click', screen: '
 
 function StepBody({ n, number, low, ctx }: { n: WorkflowNode; number: string; low: boolean; ctx: StepsCtx }) {
   const edit = (patch: NodePatch) => ctx.apply((w) => updateNode(w, n.id, patch));
+  const { navigate } = useApp();
+  const project = ctx.project;
+  const notes = ctx.stepNotes.filter(f => f.node === n.id);
   const shots = stepFrames(n, ctx.frames);
   const title = `Step ${number}: ${plainTitle(n.title)}`;
   return (
     <div class="step-body">
+      {project && notes.length > 0 && <section class="learn-context" aria-label="Project knowledge">
+        <h4><IconLibrary size={14}/> Project knowledge · {project.title}</h4>
+        {notes.map(note => <p key={note.id}>
+          <button type="button" class="link" aria-label={'See source for ' + note.id}
+            onClick={() => navigate({ view: 'project', slug: project.slug, tab: 'knowledge', factId: note.id })}>{note.id}</button>
+          {' · '}{note.verify && <strong>Verify with owner · </strong>}{note.text}
+        </p>)}
+      </section>}
       <EditStepAccess key={n.id} n={n} save={serviceUse => edit({serviceUse})}/>
       {low ? (
         <div class="confirm-bar">

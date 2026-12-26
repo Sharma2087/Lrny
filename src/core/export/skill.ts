@@ -305,6 +305,7 @@ function resourcesSection(wf: Workflow, opts: SkillOptions): string[] {
     '- For the flow graph, call get_workflow with format "json".',
     '- For a step and its cited screenshots, call get_step with its number.',
     '- For speaker-attributed Q&A and tips, call get_knowledge.',
+    ...(opts.knowledgeSkill ? ['- To guide a person, use get_project_knowledge with guideStep for this workflow version and node, or find it in the project step index. Name the screen, control, expected result and branch. Verify the current scope with check_workflow_access. After an observed success, ask before using report_workflow_result to propose a reusable lesson. Never submit logs or credentials.'] : []),
     ...(opts.automation ? ['- For the automation brief and checks, call get_automation_brief.'] : []),
   ];
   const lines = [
