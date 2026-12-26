@@ -3,15 +3,14 @@
 
 // Record a link: open a web page (a meeting recording, a training video, a web meeting) in Lrny's player,
 // sign in there if needed, then record the page's own picture and sound, silently and in the background if wanted.
-import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { linkHost } from '../../core/link.ts';
 import type { LinkPage, StartLinkRecordingOptions } from '../../shared/api.ts';
-import { IconChevronLeft, IconEye, IconFilm, IconLink, IconRecord, IconRefresh, IconSpeaker, IconStop, IconUndo, IconX } from '../components/icons.tsx';
-import { Button, Card, Checkbox, Field, Notice, TextInput, Toggle, cx } from '../components/ui.tsx';
+import { IconChevronLeft, IconEye, IconLink, IconRecord, IconRefresh, IconX } from '../components/icons.tsx';
+import { Button, Checkbox, Field, Notice, TextInput, Toggle, cx } from '../components/ui.tsx';
 import { duration } from '../format.ts';
 import { useApp } from '../state.tsx';
-import { AboutCard, CaptureReturn, IdleChoice, RecordDisclosure, useRememberedProject } from './record-about.tsx';
+import { AboutCard, IdleChoice, RecordDisclosure, useRememberedProject } from './record-about.tsx';
 import { useSetupField } from '../setup-draft.ts';
 import { DestinationLine } from './destination-line.tsx';
 
@@ -19,7 +18,7 @@ type Playback = Pick<StartLinkRecordingOptions, 'hear' | 'hidePlayer' | 'fromSta
 
 const DEFAULT_PLAYBACK: Playback = { hear: false, hidePlayer: true, fromStart: true, stopAtEnd: true };
 
-export function LinkSetup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
+export function LinkSetup() {
   const { api, attempt, labels } = useApp();
   const [address, setAddress] = useSetupField('link', 'address', null);
   const [page, setPage] = useState<LinkPage | null>(null);
@@ -76,56 +75,48 @@ export function LinkSetup({ modeSwitch }: { modeSwitch: ComponentChildren }) {
   };
 
   return (
-    <div class="page record-page">
-      <CaptureReturn />
-      <header class="page-head"><h1>Record a link</h1></header>
-      {modeSwitch}
-      <div class="record-workspace">
-        <Card title="Open a meeting or video" class="record-source-panel">
-          <div class="form">
-            <Field label="Address" htmlFor="link-url" hint="Open the link in the player and sign in there if needed.">
-              <div class="link-open">
-                <TextInput id="link-url" type="url" value={url} disabled={opening || starting} onInput={v => { setAddress(v); setConsentUrl(null); }} placeholder="https://…" mono onEnter={() => void open()} />
-                <Button icon={<IconLink size={14} />} busy={opening} disabled={starting || !url.trim()} onClick={() => void open()}>Open</Button>
-              </div>
-            </Field>
-            {edited && !opening && <Notice tone="warning" title="The player still shows the previous page">
-              Choose Open to load the new address, or <button class="link" type="button" onClick={() => setAddress(null)}>use the open page</button>.
-            </Notice>}
-            {page?.open ? <PageStatus page={page} onAction={player} /> : null}
-            {page?.problem ? <Notice tone="warning" title={page.problem} /> : null}
-          </div>
-        </Card>
-        <div class="record-controls">
-          <section class="capture-start" aria-label="Start recording">
-            <div class="capture-selection"><IconLink size={16} /><span>{page?.open ? page.title || linkHost(page.url) || 'Open page' : 'No link open'}</span></div>
-            <Toggle icon={<IconSpeaker size={16} />} label="Record silently"
-              description={(page?.open ? page.silent : !playback.hear)
-                ? 'Only this page is recorded. You won’t hear it. Your microphone and other apps stay out.'
-                : 'You’ll hear the page while it records. Your microphone and other apps stay out.'}
-              checked={page?.open ? page.silent : !playback.hear} onChange={v => {
-                set('hear', !v);
-                if (page?.open) void attempt(() => api.linkPlayer(v ? 'silent' : 'listen').then(setPage), 'Try again in a moment.');
-              }} />
-            {ready && !finite && <IdleChoice checked={stopWhenIdle} onChange={setStopWhenIdle} />}
-            <div class={cx('consent', ready && !consent && 'is-required')}>
-              <Checkbox checked={consent} disabled={!ready || starting} onChange={yes => setConsentUrl(yes && page?.open ? page.url : null)}>Everyone in this recording agreed to be recorded.</Checkbox>
-            </div>
-            <Button variant="primary" size="lg" class="start-btn" icon={<IconRecord size={16} />} busy={starting} disabled={!page?.open || !consent || opening} onClick={() => void start()}>Start recording</Button>
-            <DestinationLine />
-          </section>
+    <div class="link-workspace">
+      <Field label="Meeting or video link" htmlFor="link-url" hint={!page?.open ? 'Sign in through the player if prompted.' : undefined}>
+        <div class="link-open">
+          <TextInput id="link-url" type="url" value={url} disabled={opening || starting} onInput={v => { setAddress(v); setConsentUrl(null); }} placeholder="https://…" onEnter={() => void open()} />
+          <Button variant={ready ? 'secondary' : 'primary'} icon={<IconLink size={14} />} busy={opening} disabled={starting || !url.trim()} onClick={() => void open()}>Open</Button>
+        </div>
+      </Field>
+      {edited && !opening && <Notice tone="warning" title="The player still shows the previous page">
+        Choose Open to load the new address, or <button class="link" type="button" onClick={() => setAddress(null)}>use the open page</button>.
+      </Notice>}
+      {page?.open ? <PageStatus page={page} onAction={player} /> : null}
+      {page?.problem ? <Notice tone="warning" title={page.problem} /> : null}
+
+      <section class="capture-start" aria-label="Start recording">
+        <div class="capture-options">
+          <Toggle label="Record silently"
+            description={(page?.open ? page.silent : !playback.hear)
+              ? 'Mute playback. Lrny records only this page, without your microphone.'
+              : 'Listen while Lrny records only this page, without your microphone.'}
+            checked={page?.open ? page.silent : !playback.hear} onChange={v => {
+              set('hear', !v);
+              if (page?.open) void attempt(() => api.linkPlayer(v ? 'silent' : 'listen').then(setPage), 'Try again in a moment.');
+            }} />
+          {ready && !finite && <IdleChoice checked={stopWhenIdle} onChange={setStopWhenIdle} />}
           <RecordDisclosure label="Playback options" summary={playback.hidePlayer ? 'In background' : 'Player visible'}>
-            <Toggle icon={<IconEye size={16} />} label="Hide the player while it records" description={`Show the player again from here or ${labels.menuBar}.`}
+            <Toggle label="Hide the player while recording" description={`Show it again here or from ${labels.menuBar}.`}
               checked={playback.hidePlayer} onChange={v => set('hidePlayer', v)} />
-            <Toggle icon={<IconUndo size={16} />} label="Start from the beginning" description={finite ? 'Rewind the video before recording.' : 'Available for videos with a set length.'}
-              checked={playback.fromStart && finite} disabled={!finite} onChange={v => set('fromStart', v)} />
-            <Toggle icon={<IconStop size={14} />} label="Stop when the video ends" description={finite ? 'Lrny checks the recording when playback finishes.' : 'Live streams have no set end. You can use Auto-stop when idle.'}
-              checked={playback.stopAtEnd && finite} disabled={!finite} onChange={v => set('stopAtEnd', v)} />
-            <p class="privacy-line"><IconFilm size={14} /> Only the player’s picture and sound are recorded.</p>
+            {finite ? <>
+              <Toggle label="Start from the beginning" checked={playback.fromStart} onChange={v => set('fromStart', v)} />
+              <Toggle label="Stop when the video ends" checked={playback.stopAtEnd} onChange={v => set('stopAtEnd', v)} />
+            </> : <p class="muted">Rewind and stop at the end are available for videos with a set length.</p>}
           </RecordDisclosure>
           <AboutCard title={title} setTitle={setTitle} notes={notes} setNotes={setNotes} titlePlaceholder={page?.title ?? 'e.g. Release planning walkthrough'} project={project} setProject={setProject} />
         </div>
-      </div>
+        <DestinationLine />
+        {ready && <>
+          <div class={cx('consent', !consent && 'is-required')}>
+            <Checkbox checked={consent} disabled={starting} onChange={yes => setConsentUrl(yes && page?.open ? page.url : null)}>Everyone in this recording agreed to be recorded.</Checkbox>
+          </div>
+          <Button variant="primary" size="lg" class="start-btn" icon={<IconRecord size={16} />} busy={starting} disabled={!consent} onClick={() => void start()}>Start recording</Button>
+        </>}
+      </section>
     </div>
   );
 }
@@ -135,15 +126,15 @@ function PageStatus({ page, onAction }: { page: LinkPage; onAction: (a: 'show' |
   const video = !m
     ? page.loading
       ? 'Loading…'
-      : 'No video on this page yet. Sign in or open the recording in the player, and it shows up here.'
+      : 'No video detected. Sign in or open the video in the player. Recording now captures the page as shown.'
     : m.durationSec === null
-      ? 'Live video found. You can stop it at any time.'
-      : `Video found: ${duration(m.durationSec)} long, ${m.positionSec > 1 ? `at ${duration(m.positionSec)}` : 'at the start'}${m.paused ? ', paused' : ', playing'}.`;
+      ? 'Live video'
+      : `${m.ended ? 'Ended' : m.paused ? 'Paused' : 'Playing'} · ${duration(m.positionSec)} of ${duration(m.durationSec)}`;
   return (
     <div class="link-page">
       <div class="link-page-main">
         <div class="link-page-title">{page.title || linkHost(page.url) || 'Untitled page'}</div>
-        <div class="muted small">{linkHost(page.url)}</div>
+        {page.title && <div class="muted">{linkHost(page.url)}</div>}
         <div class={cx('link-page-video', m && 'is-found')}>{video}</div>
       </div>
       <div class="link-page-actions">
@@ -152,9 +143,9 @@ function PageStatus({ page, onAction }: { page: LinkPage; onAction: (a: 'show' |
             Show player
           </Button>
         ) : null}
-        <Button size="sm" variant="ghost" icon={<IconChevronLeft size={14} />} label="Back" disabled={!page.canGoBack} onClick={() => onAction('back')} />
-        <Button size="sm" variant="ghost" icon={<IconRefresh size={14} />} label="Reload" onClick={() => onAction('reload')} />
-        <Button size="sm" variant="ghost" icon={<IconX size={14} />} label="Close the player" onClick={() => onAction('close')} />
+        <Button size="sm" variant="ghost" icon={<IconChevronLeft size={14} />} label="Back" title="Back" disabled={!page.canGoBack} onClick={() => onAction('back')} />
+        <Button size="sm" variant="ghost" icon={<IconRefresh size={14} />} label="Reload" title="Reload" onClick={() => onAction('reload')} />
+        <Button size="sm" variant="ghost" icon={<IconX size={14} />} label="Close the player" title="Close the player" onClick={() => onAction('close')} />
       </div>
     </div>
   );

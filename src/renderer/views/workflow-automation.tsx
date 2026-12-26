@@ -8,7 +8,7 @@ import { AccessPanel } from './workflow-access.tsx';
 import type { ComponentChildren } from 'preact';
 import type { AutomationMode, BriefResult, DryRunResult, OwnerQuestion, Workflow } from '../../core/schemas.ts';
 import type { WorkflowDetail } from '../../shared/api.ts';
-import { IconAlert, IconChat, IconRefresh, IconZap } from '../components/icons.tsx';
+import { IconAlert, IconRefresh, IconZap } from '../components/icons.tsx';
 import { Badge, Button, EmptyState, Markup, Notice, type Tone } from '../components/ui.tsx';
 import { plainTitle, plural, when } from '../format.ts';
 import { assessRehearsal, type Understanding } from '../../core/understanding.ts';
@@ -83,39 +83,37 @@ export function AutomationTab({
   const panel = und ? <UnderstandingPanel u={und} items={flow} stepRef={step} onStart={onStartFlow} onConfirm={onConfirm} onShowKnowledge={onShowKnowledge} /> : null;
 
   const questions = (
-    <section id="au-questions" class="au-section">
-      <h3 class="subhead">
-        <IconChat size={14} /> Questions for the owner
-      </h3>
-      <p class="muted small">Gaps from dry runs, questions agents ask while running it (over MCP) and reviewers’ questions. Your answer becomes Q&amp;A knowledge on this workflow.</p>
+    <details id="au-questions" class="au-group">
+      <summary>Questions for the owner</summary>
+      <p class="muted small">Answers become part of this workflow’s knowledge.</p>
       <OwnerQuestionList
         selectedId={questionId}
         questions={detail.questions}
         contextOf={(q) => step(q.nodeId)}
         onAnswer={onAnswer}
         onDismiss={onDismiss}
-        empty={detail.questions.length ? 'Every question is answered.' : 'No questions yet.'}
+        empty={detail.questions.length ? 'No open questions.' : 'No questions yet.'}
       />
-    </section>
+    </details>
   );
 
   if (!a) {
     return (
       <div class="au">
-        <AccessPanel wf={wf} step={step}/>
         <EmptyState
           art={<IconZap size={28} />}
           title="No automation brief yet"
           actions={
-            <Button variant="primary" icon={<IconZap size={15} />} busy={writing} onClick={onWrite}>
+            <Button variant={flow.length && detail.questions.length ? 'secondary' : 'primary'} icon={<IconZap size={15} />} busy={writing} onClick={onWrite}>
               Write the brief
             </Button>
           }
         >
-          The brief explains how an agent could run this workflow without the screen: what starts it, the inputs it needs, the systems it touches, how to check each step, and when
-          to ask a person. A dry run then walks through it with example inputs, and every gap becomes a question for you.
-          <p class="muted small au-wait">{writing ? 'Writing the brief and running the dry run… this takes about a minute. You can keep working meanwhile.' : 'It uses the reasoning engine chosen in Settings → Engines and takes about a minute.'}</p>
+          The brief describes what starts the workflow, what an agent needs and when to ask for help.
+          A dry run uses sample inputs to find gaps.
+          <p class="muted small au-wait">{writing ? 'Writing the brief and checking each step. You can keep working.' : 'This takes about a minute and uses the reasoning engine in Settings → Engines.'}</p>
         </EmptyState>
+        <AccessPanel wf={wf} step={step}/>
         {detail.questions.length ? panel : null}
         {detail.questions.length ? questions : null}
       </div>
@@ -131,12 +129,12 @@ export function AutomationTab({
           tone="warning"
           title="The workflow changed since this brief was written"
           actions={
-            <Button size="sm" variant="primary" icon={<IconRefresh size={13} />} busy={writing} onClick={onWrite}>
-              Update
+            <Button size="sm" variant={flow.length ? 'secondary' : 'primary'} icon={<IconRefresh size={13} />} busy={writing} onClick={onWrite}>
+              Update brief
             </Button>
           }
         >
-          It was written for version {a.workflowVersion}; the workflow is at version {wf.version} now. Update it so agents get instructions that match — it takes about a minute.
+          This brief covers version {a.workflowVersion}. Update it for version {wf.version} before using it.
         </Notice>
       ) : null}
       <AccessPanel wf={wf} step={step}/>
@@ -158,177 +156,181 @@ export function AutomationTab({
         </div>
       </div>
 
-      <section class="au-section">
-        <h3 class="subhead">Trigger</h3>
-        <div class="au-box">
-          <p>
-            <Badge tone={b.trigger.kind === 'unknown' ? 'warning' : 'accent'}>{TRIGGER[b.trigger.kind]}</Badge> {b.trigger.description}
-          </p>
-          {b.trigger.signals.length ? (
-            <div class="au-signals">
-              <span class="muted small">Signals</span>
-              {b.trigger.signals.map((s) => (
-                <code key={s}>{s}</code>
-              ))}
+      <details class="au-group">
+        <summary>Automation brief</summary>
+        <div class="au-brief">
+          <section class="au-section">
+            <h3 class="subhead">Trigger</h3>
+            <div class="au-box">
+              <p>
+                <Badge tone={b.trigger.kind === 'unknown' ? 'warning' : 'accent'}>{TRIGGER[b.trigger.kind]}</Badge> {b.trigger.description}
+              </p>
+              {b.trigger.signals.length ? (
+                <div class="au-signals">
+                  <span class="muted small">Signals</span>
+                  {b.trigger.signals.map((s) => (
+                    <code key={s}>{s}</code>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </section>
+
+          {b.inputs.length || b.outputs.length ? (
+            <div class="au-io-grid">
+              {b.inputs.length ? (
+                <section class="au-section">
+                  <h3 class="subhead">Inputs</h3>
+                  <dl class="au-io">
+                    {b.inputs.map((x) => (
+                      <div key={x.name}>
+                        <dt>
+                          <code>{x.name}</code>
+                        </dt>
+                        <dd>
+                          {x.description}
+                          {x.source || x.example ? (
+                            <span class="au-io-sub">
+                              {x.source ? <>From {x.source}</> : null}
+                              {x.source && x.example ? ' · ' : null}
+                              {x.example ? <>e.g. {x.example}</> : null}
+                            </span>
+                          ) : null}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              ) : null}
+              {b.outputs.length ? (
+                <section class="au-section">
+                  <h3 class="subhead">Outputs</h3>
+                  <dl class="au-io">
+                    {b.outputs.map((x) => (
+                      <div key={x.name}>
+                        <dt>
+                          <code>{x.name}</code>
+                        </dt>
+                        <dd>
+                          {x.description}
+                          {x.destination ? <span class="au-io-sub">To {x.destination}</span> : null}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              ) : null}
             </div>
           ) : null}
-        </div>
-      </section>
 
-      {b.inputs.length || b.outputs.length ? (
-        <div class="au-io-grid">
-          {b.inputs.length ? (
+          {b.systems.length ? (
             <section class="au-section">
-              <h3 class="subhead">Inputs</h3>
-              <dl class="au-io">
-                {b.inputs.map((x) => (
-                  <div key={x.name}>
-                    <dt>
-                      <code>{x.name}</code>
-                    </dt>
-                    <dd>
-                      {x.description}
-                      {x.source || x.example ? (
-                        <span class="au-io-sub">
-                          {x.source ? <>From {x.source}</> : null}
-                          {x.source && x.example ? ' · ' : null}
-                          {x.example ? <>e.g. {x.example}</> : null}
-                        </span>
-                      ) : null}
-                    </dd>
-                  </div>
+              <h3 class="subhead">
+                Suggested interfaces <span class="au-unverified">Verify in your agent</span>
+              </h3>
+              <ul class="au-systems">
+                {b.systems.map((s) => (
+                  <li key={s.name}>
+                    <div class="au-system-head">
+                      <strong>{s.name}</strong>
+                      <Badge tone={ACCESS[s.access].tone}>{ACCESS[s.access].label}</Badge>
+                      <span class="muted small">{s.usedFor}</span>
+                    </div>
+                    {s.suggestion ? (
+                      <div class="au-suggestion">
+                        <span class="au-suggestion-label">Suggestion — check before relying on it</span>
+                        <code>{s.suggestion}</code>
+                      </div>
+                    ) : null}
+                  </li>
                 ))}
-              </dl>
+              </ul>
             </section>
           ) : null}
-          {b.outputs.length ? (
+
+          {b.steps.length ? (
             <section class="au-section">
-              <h3 class="subhead">Outputs</h3>
-              <dl class="au-io">
-                {b.outputs.map((x) => (
-                  <div key={x.name}>
-                    <dt>
-                      <code>{x.name}</code>
-                    </dt>
-                    <dd>
-                      {x.description}
-                      {x.destination ? <span class="au-io-sub">To {x.destination}</span> : null}
-                    </dd>
-                  </div>
+              <h3 class="subhead">Steps</h3>
+              <ol class="au-steps">
+                {b.steps.map((s) => (
+                  <li key={s.nodeId}>
+                    <div class="au-step-head">
+                      {step(s.nodeId)}
+                      <Badge tone={MODE[s.mode].tone} title={MODE[s.mode].hint}>
+                        {MODE[s.mode].label}
+                      </Badge>
+                    </div>
+                    <p class="au-how">
+                      <Markup text={s.how} />
+                    </p>
+                    {s.verify ? (
+                      <p class="au-verify">
+                        <span class="au-label">Check</span> <Markup text={s.verify} />
+                      </p>
+                    ) : null}
+                  </li>
                 ))}
-              </dl>
+              </ol>
+            </section>
+          ) : null}
+
+          {b.rules.length ? (
+            <section class="au-section">
+              <h3 class="subhead">Rules</h3>
+              <ul class="au-list">
+                {b.rules.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {b.exceptions.length ? (
+            <section class="au-section">
+              <h3 class="subhead">Exception checks</h3>
+              <ul class="au-cards">
+                {b.exceptions.map((x, i) => (
+                  <li key={i}>
+                    <p>
+                      <span class="au-label">If</span> {x.condition}
+                    </p>
+                    <p>
+                      <span class="au-label">Check</span> {x.check}
+                    </p>
+                    <p>
+                      <span class="au-label">Then</span> {x.handling}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {b.askHuman.length ? (
+            <section class="au-section">
+              <h3 class="subhead">When to ask a person</h3>
+              <ul class="au-cards">
+                {b.askHuman.map((x, i) => (
+                  <li key={i}>
+                    <p>
+                      <strong>{x.when}</strong>
+                    </p>
+                    <p class="muted small">{x.why}</p>
+                    {x.nodeId ? <div class="au-step-head">{step(x.nodeId)}</div> : null}
+                  </li>
+                ))}
+              </ul>
             </section>
           ) : null}
         </div>
-      ) : null}
-
-      {b.systems.length ? (
-        <section class="au-section">
-          <h3 class="subhead">
-            Suggested interfaces <span class="au-unverified">check in your agent</span>
-          </h3>
-          <ul class="au-systems">
-            {b.systems.map((s) => (
-              <li key={s.name}>
-                <div class="au-system-head">
-                  <strong>{s.name}</strong>
-                  <Badge tone={ACCESS[s.access].tone}>{ACCESS[s.access].label}</Badge>
-                  <span class="muted small">{s.usedFor}</span>
-                </div>
-                {s.suggestion ? (
-                  <div class="au-suggestion">
-                    <span class="au-suggestion-label">Suggestion — check before relying on it</span>
-                    <code>{s.suggestion}</code>
-                  </div>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {b.steps.length ? (
-        <section class="au-section">
-          <h3 class="subhead">Steps</h3>
-          <ol class="au-steps">
-            {b.steps.map((s) => (
-              <li key={s.nodeId}>
-                <div class="au-step-head">
-                  {step(s.nodeId)}
-                  <Badge tone={MODE[s.mode].tone} title={MODE[s.mode].hint}>
-                    {MODE[s.mode].label}
-                  </Badge>
-                </div>
-                <p class="au-how">
-                  <Markup text={s.how} />
-                </p>
-                {s.verify ? (
-                  <p class="au-verify">
-                    <span class="au-label">Check</span> <Markup text={s.verify} />
-                  </p>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-        </section>
-      ) : null}
-
-      {b.rules.length ? (
-        <section class="au-section">
-          <h3 class="subhead">Rules</h3>
-          <ul class="au-list">
-            {b.rules.map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {b.exceptions.length ? (
-        <section class="au-section">
-          <h3 class="subhead">Exception checks</h3>
-          <ul class="au-cards">
-            {b.exceptions.map((x, i) => (
-              <li key={i}>
-                <p>
-                  <span class="au-label">If</span> {x.condition}
-                </p>
-                <p>
-                  <span class="au-label">Check</span> {x.check}
-                </p>
-                <p>
-                  <span class="au-label">Then</span> {x.handling}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {b.askHuman.length ? (
-        <section class="au-section">
-          <h3 class="subhead">When to ask a person</h3>
-          <ul class="au-cards">
-            {b.askHuman.map((x, i) => (
-              <li key={i}>
-                <p>
-                  <strong>{x.when}</strong>
-                </p>
-                <p class="muted small">{x.why}</p>
-                {x.nodeId ? <div class="au-step-head">{step(x.nodeId)}</div> : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <section class="au-section">
-        <h3 class="subhead">
+      </details>
+      <details class="au-group">
+        <summary>
           Dry run
           {rehearsal && detail.automationCurrent && (
             <Badge tone={VERDICT[rehearsal.run.verdict].tone}>{VERDICT[rehearsal.run.verdict].label}</Badge>
           )}
-        </h3>
+        </summary>
         {rehearsal ? <>
           {detail.automationCurrent && !!rehearsal.missing.length && <div class="au-box">
             <strong>Not rehearsed</strong>
@@ -337,8 +339,7 @@ export function AutomationTab({
           </div>}
           <DryRun run={rehearsal.run} step={step} current={detail.automationCurrent} />
         </> : <p class="muted">No dry run yet. Write the brief again to rehearse it.</p>}
-      </section>
-
+      </details>
       {questions}
     </div>
   );

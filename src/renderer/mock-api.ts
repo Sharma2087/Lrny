@@ -85,7 +85,8 @@ import {
   type MockTranscriptLine,
   MOCK_COMMAND_PATH,
 } from './mock-data.ts';
-import { workflowSourcesInProject } from '../shared/project-scope.ts';
+import { gatherAskSources } from '../core/ask.ts';
+import { scopeAskEvidence, workflowSourcesInProject } from '../shared/project-scope.ts';
 import { knowledgeSkillName } from '../shared/slug.ts';
 import { previewGlass, previewStarter, speechPreview } from './mock-data.ts';
 import { checkInput, proposeAnswer, openQuestions, projectEvidence } from '../core/question-review.ts';
@@ -270,6 +271,7 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       ],
     ],
   ]);
+  const timeoutSource = gatherAskSources(projects.get(PROJECT_SLUG)!, []).find(s => s.ref.factId === 'k3')!;
   // Questions asked of a project. The preview answers from the facts whose words match, the way the engine would cite them.
   const asks = new Map<string, AskEntry[]>([
     [
@@ -280,10 +282,10 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
           at: new Date(Date.now() - 26 * 60_000).toISOString(),
           by: 'Maya Chen',
           question: 'Who decides whether a flaky test gets quarantined?',
-          answer: 'The project doesn’t say who decides. It does say a timed-out job isn’t re-run blindly: you open the Tests tab and check whether the test is flaky first.',
-          confidence: 0.4,
-          citations: [],
-          assumptions: [{ text: 'Whoever triages the failed build makes the call.', confidence: 0.4 }],
+          answer: 'For a timeout, open the Tests tab and check whether the test is flaky. The project leaves the approver unnamed.',
+          confidence: 0.6,
+          citations: [timeoutSource],
+          assumptions: [],
           missing: 'Who approves quarantining a flaky test?',
           engine: 'claude-code:opus',
           resolvedFact: null,
@@ -292,26 +294,16 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
     ],
   ]);
   const mockAnswer = (slug: string, question: string): AskEntry => {
-    const p = needProject(slug);
+    const ids = new Set(projectRecordings(slug).map(r => r.session.id));
+    const p = scopeAskEvidence(needProject(slug), ids);
+    const eligible = projectWorkflows(slug).map(m => m.wf).filter(w => workflowSourcesInProject(w, ids));
     const words = new Set(question.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []);
-    const scored = p.facts
-      .filter((f) => f.status !== 'rejected')
-      .map((f) => ({ f, n: (`${f.question ?? ''} ${f.text}`.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []).filter((w) => words.has(w)).length }))
-      .filter((x) => x.n > 0)
+    const citations = gatherAskSources(p, eligible)
+      .filter(s => s.kind === 'fact')
+      .map(source => ({ source, n: (source.text.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []).filter(w => words.has(w)).length }))
+      .filter(x => x.n > 0)
       .sort((a, b) => b.n - a.n)
-      .slice(0, 3);
-    const citations = scored.map(({ f }, i) => {
-      const src = f.sources[0];
-      return {
-        id: `F${i + 1}`,
-        kind: 'fact' as const,
-        ref: { factId: f.id },
-        title: f.question ?? f.text.slice(0, 60),
-        text: f.text,
-        evidence: src ? `${src.speaker ? `${src.speaker}, ` : ''}“${src.recordingTitle}” (${src.recordedAt.slice(0, 10)})${src.quote ? ` – “${src.quote}”` : ''}` : null,
-        status: f.status === 'approved' ? ('approved' as const) : ('draft' as const),
-      };
-    });
+      .slice(0, 3).map(x => x.source);
     const drafts = citations.filter((c) => c.status === 'draft').length;
     return {
       id: `a-${Date.now().toString(36)}`,
@@ -319,9 +311,9 @@ export function createMockApi(options: { empty?: boolean } = {}): VLApi {
       by: settings.ownerName,
       question,
       answer: citations.length ? `${citations.map((c) => `${c.text} [${c.id}]`).join(' ')}${drafts ? ' Part of this comes from a draft nobody has reviewed yet.' : ''}` : 'The project’s knowledge and workflows don’t cover this.',
-      confidence: citations.length ? (drafts ? 0.6 : 0.85) : 0.1,
+      confidence: citations.length ? (drafts ? 0.6 : 0.85) : 0,
       citations,
-      assumptions: citations.length ? [] : [{ text: 'Nothing on file is close enough to go on.', confidence: 0.2 }],
+      assumptions: [],
       missing: citations.length ? null : question,
       engine: 'claude-code:opus',
       resolvedFact: null,

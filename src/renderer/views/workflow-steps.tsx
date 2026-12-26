@@ -11,7 +11,7 @@ import { confirmNode, unconfirmNode, updateEdgeLabel, updateNode, type NodePatch
 import type { Evidence, Workflow, WorkflowNode } from '../../core/schemas.ts';
 import type { LightboxItem } from '../components/dialog.tsx';
 import { IconAlert, IconLibrary, IconBranch, IconCheck, IconChevronDown, IconEye, IconTrash, IconUndo } from '../components/icons.tsx';
-import { Badge, Button, Confidence, Markup, QuietInput, cx } from '../components/ui.tsx';
+import { Button, Markup, QuietInput, cx } from '../components/ui.tsx';
 import { duration, percent, plainTitle, plural } from '../format.ts';
 import type { WorkflowDetail } from '../../shared/api.ts';
 import { frameUrl, useApp } from '../state.tsx';
@@ -29,11 +29,26 @@ export interface StepsCtx extends Pick<WorkflowDetail, 'project' | 'stepNotes'> 
   requestDelete: (nodeId: string) => void;
 }
 
-export function StepsTab({ items, orphans, ctx }: { items: StepItem[]; orphans: WorkflowNode[]; ctx: StepsCtx }) {
+export function StepsTab({ items, orphans, ctx, details, onDelete, low }: {
+  items: StepItem[];
+  orphans: WorkflowNode[];
+  ctx: StepsCtx;
+  details: ComponentChildren;
+  onDelete: () => void;
+  low: WorkflowNode[];
+}) {
   const { wf } = ctx;
+  const firstLow = low[0];
   return (
     <div class="steps-tab">
-      <About wf={wf} />
+      <div class="steps-overview">
+        <About wf={wf} onDelete={onDelete}>{details}</About>
+        {firstLow && <button type="button" class="link steps-check" title="Show the first step with limited evidence"
+          onClick={() => {
+            ctx.onSelect(firstLow.id);
+            document.getElementById('step-head-' + firstLow.id)?.focus();
+          }}><IconAlert size={14} />Check {plural(low.length, 'step')}</button>}
+      </div>
       {items.length ? <StepList items={items} ctx={ctx} /> : <p class="muted">This workflow has no steps yet.</p>}
       {orphans.length ? (
         <section class="orphans">
@@ -50,17 +65,12 @@ export function StepsTab({ items, orphans, ctx }: { items: StepItem[]; orphans: 
   );
 }
 
-function About({ wf }: { wf: Workflow }) {
-  if (!wf.whenToUse.length && !wf.parameters.length && !wf.rules.length) return null;
+function About({ wf, children, onDelete }: { wf: Workflow; children: ComponentChildren; onDelete: () => void }) {
   return (
     <details class="about">
-      <summary>
-        <span>When to use, rules and parameters</span>
-        <span class="muted small">
-          {plural(wf.parameters.length, 'parameter')} · {plural(wf.rules.length, 'rule')}
-        </span>
-      </summary>
+      <summary>Workflow details</summary>
       <div class="about-body">
+        {children}
         {wf.goal ? (
           <div class="about-row">
             <h4>Goal</h4>
@@ -105,6 +115,9 @@ function About({ wf }: { wf: Workflow }) {
             </dl>
           </div>
         ) : null}
+        <div>
+          <Button size="sm" variant="danger-quiet" icon={<IconTrash size={14} />} onClick={onDelete}>Delete workflow</Button>
+        </div>
       </div>
     </details>
   );
@@ -163,9 +176,9 @@ function StepList({ items, ctx }: { items: StepItem[]; ctx: StepsCtx }) {
 
 function lowReason(n: WorkflowNode): string {
   const shown = n.evidence.some((e) => e.kind === 'click' || e.kind === 'screen');
-  if (!n.evidence.length) return 'Nothing in the recording supports it.';
-  if (!shown) return 'It was only described, not shown on screen.';
-  return 'The evidence for it is weak.';
+  if (!n.evidence.length) return 'This step has no citation.';
+  if (!shown) return 'The recording only describes this step.';
+  return 'The recording provides limited evidence.';
 }
 
 function StepCard({ node: n, number, ctx }: { node: WorkflowNode; number: string; ctx: StepsCtx }) {
@@ -176,7 +189,7 @@ function StepCard({ node: n, number, ctx }: { node: WorkflowNode; number: string
   useEffect(() => {
     if (open && !ref.current?.contains(document.activeElement)) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }, [open]);
-  const kind = n.type === 'decision' ? 'Decide' : n.type === 'check' ? 'Check' : null;
+  const kind = n.type === 'decision' ? 'Decision' : n.type === 'check' ? 'Check' : null;
   const where = [n.app, n.screen].filter(Boolean).join(' · ');
   return (
     <div ref={ref} id={`step-${n.id}`} class={cx('step', `is-${n.type}`, open && 'is-open', low && 'is-low', problems.some((p) => p.severity === 'error') && 'is-problem')}>
@@ -184,24 +197,16 @@ function StepCard({ node: n, number, ctx }: { node: WorkflowNode; number: string
         <span class="step-num" title={number}>{number.length > 12 ? '…' + number.slice(-6) : number}</span>
         <span class="step-head-main">
           <span class="step-title" title={plainTitle(n.title)}>
-            {kind ? <span class="step-kind">{kind}</span> : null}
             <Markup text={n.title} />
           </span>
-          {where || n.target?.label ? (
-            <span class="step-sub">
-              {where ? <span class="step-where" title={where}>{where}</span> : null}
-              {n.target?.label ? (
-                <span class="target-chip" title="The control, exactly as labelled on screen">
-                  {n.target.label}
-                  {n.target.role ? <em>{n.target.role}</em> : null}
-                </span>
-              ) : null}
-            </span>
-          ) : null}
+          {(kind || where || low || n.confirmed) && <span class="step-sub">
+            {kind && <span class="step-kind">{kind}</span>}
+            {where && <span class="step-where" title={where}>{where}</span>}
+            {low && <span class="step-caution"><IconAlert size={13} /> Limited evidence</span>}
+            {n.confirmed && <span class="step-checked"><IconCheck size={13} /> Checked</span>}
+          </span>}
         </span>
         <span class="step-head-side">
-          {low ? <Badge tone="warning">Needs a look</Badge> : null}
-          <Confidence value={n.confidence} compact confirmed={n.confirmed} />
           <IconChevronDown size={16} class="step-chevron" />
         </span>
       </button>
@@ -277,14 +282,13 @@ function StepBody({ n, number, low, ctx }: { n: WorkflowNode; number: string; lo
           {' · '}{note.verify && <strong>Verify with owner · </strong>}{note.text}
         </p>)}
       </section>}
-      <EditStepAccess key={n.id} n={n} save={serviceUse => edit({serviceUse})}/>
       {low ? (
         <div class="confirm-bar">
           <IconEye size={16} />
           <div>
-            <strong>Not sure about this step ({percent(n.confidence)}).</strong> {lowReason(n)} Check it against the frames and edit it if needed, then confirm it.
+            <strong>Check this step before confirming.</strong> {lowReason(n)}
           </div>
-          <Button size="sm" variant="primary" icon={<IconCheck size={14} />} onClick={() => ctx.apply((w) => confirmNode(w, n.id))}>
+          <Button size="sm" icon={<IconCheck size={14} />} onClick={() => ctx.apply((w) => confirmNode(w, n.id))}>
             Confirm step
           </Button>
         </div>
@@ -300,7 +304,7 @@ function StepBody({ n, number, low, ctx }: { n: WorkflowNode; number: string; lo
           ))}
         </div>
       ) : n.type === 'action' || n.type === 'check' ? (
-        <p class="muted small no-frames">No screenshots for this step — it was described rather than shown.</p>
+        <p class="muted small no-frames">No screenshots are available for this step.</p>
       ) : null}
 
       <div class="fields">
@@ -350,6 +354,7 @@ function StepBody({ n, number, low, ctx }: { n: WorkflowNode; number: string; lo
         </Row>
       </div>
 
+      <EditStepAccess key={n.id} n={n} save={serviceUse => edit({serviceUse})}/>
       {n.evidence.length ? (
         <details class="evidence">
           <summary>
@@ -370,7 +375,7 @@ function StepBody({ n, number, low, ctx }: { n: WorkflowNode; number: string; lo
             ))}
           </ul>
         </details>
-      ) : null}
+      ) : !n.confirmed && <p class="muted small">{percent(n.confidence)} confidence</p>}
 
       <div class="step-actions">
         {n.confirmed ? (

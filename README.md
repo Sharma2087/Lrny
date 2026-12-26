@@ -1,32 +1,47 @@
 # <img src="assets/lrny.svg" width="38" alt=""> Lrny
 
-**Your AI. Your projects. Your knowledge.**
+**Teach your agents how this project works.**
 
-Lrny turns screen demos, meeting recordings and timed transcripts into visual workflows, reusable skills and project knowledge for **Claude Code, Codex and Cursor**. Show your agents how your team works, what to check and when to stop.
+Lrny turns screen demos and meetings into **visual workflows and reusable skills** for Codex, Claude Code and Cursor. Build a **project knowledge base** from the decisions people explain, the rules in your runbooks and the fixes you verify. Approve a lesson once and your agents can use it in the next conversation, even if you switch tools.
 
-**No Lrny account or subscription required.** Process recordings on your computer with local models or connect your own model server. Use the skills you approve with your existing agent account.
+**Keep using Codex or Claude Code on your existing plan.** Link your working folder once, then ask questions or plan an automation in your usual agent chat. Lrny needs no account or subscription of its own. Recording analysis is separate. [Run it on device with local models or choose a provider](#do-i-need-another-subscription).
 
-- **Local workspaces** — Link a project folder once. Lrny keeps approved workflows and rules in sync with your agents’ skill folders.
-- **ChatGPT and Claude Projects** — Export one reviewed Markdown file and upload it to your project. Replace it when the rules change.
+[MIT licensed](LICENSE) · macOS and Windows · Local files
 
-[MIT licensed](LICENSE) · macOS and Windows · Plain local files
+[Try the preview](#try-the-preview) · [Connect a project](#bring-it-to-your-agent) · [Test a skill](#how-we-evaluate-workflows) · [User guide (PDF)](docs/Lrny-User-Guide.pdf) · [Privacy](SECURITY.md)
 
-[Try the preview](#try-the-preview) · [Test a skill](#how-we-evaluate-workflows) · [Model options](#do-i-need-another-subscription) · [Agent setup](docs/AGENT_COMPATIBILITY.md) · [User guide (PDF)](docs/Lrny-User-Guide.pdf) · [Privacy](SECURITY.md)
+## What changes the next time you ask?
+
+A teammate shows you how to fix a failed build by raising its memory limit. In a meeting, the team adds a constraint. **Only change memory when the log confirms an out-of-memory failure.** A timeout takes a different path.
 
 ![A failed build branches into a confirmed memory failure, a timeout and an unclear cause. Each path has its own access requirements.](docs/guide/images/trace.png)
 
-*If the log only shows exit code 137, choose **Cause unclear**. The path stops at the job owner. A confirmed memory failure leads to different steps and different permissions.*
+Now try a new case in the chat where you work on that repository.
+
+> Build 511 timed out. Use our triage skill and project rules. Where should I look, what would you need to check it for me, and who can approve a change? Only explain the next step.
+
+With the workflow and rule in the project, look for a reply that explains the decision and identifies missing access.
+
+> Open the failed job in BuildBoard, then **Tests**. Check which test timed out. The memory rule requires a confirmed memory failure. I’d need read access to this job to check it for you. I can’t find a rule naming who approves quarantine. Who owns that decision?
+
+**Save the answer for the next case.** Ask “Who approves quarantine?” in **Project → Ask** in Lrny. When it comes back as an open question, confirm the rule with the team, enter “The test suite owner approves quarantine” and choose **Approve my answer**. Check the sync in **Agents**.
+
+**Try a different agent.** If you started in Codex, open the same linked folder in Claude Code. Ask “Who approves quarantine? Cite the project fact.” Check that the answer names the suite owner and the fact ID matches Lrny. Neither agent needs the other’s chat history.
+
+*This is an illustrative exchange. [Compare replies](#how-we-evaluate-workflows) to test your own agent.*
 
 ## Why use Lrny if your agent already records skills?
 
-For a stable task you repeat in one app, start with its recorder. Lrny earns its place when **the demo shows one case, the exceptions come up in meetings, and the next person uses a different agent.**
+A recording captures one route through a task. The person explaining the exception, the runbook defining access and the agent handling the next case may all be in different places. Lrny keeps those pieces together in your project.
 
-- **Test the exception before sharing.** Trace each branch, inspect the source and see which steps require a person. Compare two replies to the same new case, with and without the approved skill. [Try the failed-build example](#how-we-evaluate-workflows).
-- **Keep the reason with the procedure.** A later recording can reinforce a rule or flag a contradiction. Review the wording, speaker and timestamp when available. Approve a change once and sync it to linked workspaces.
-- **Use your existing tools.** The skill identifies the operation and target each branch needs. Ask your agent to compare those needs with its own tools and MCP connections. Reading a log and changing a job require different access.
-- **Choose what travels.** Process with local models, keep the source recordings in your library and sync approved skills as ordinary files. Screenshots, timelines and full transcripts are off by default. Check the approved wording for names and quoted details.
+| What you need | What you can do |
+| --- | --- |
+| **Explain a decision** | Ask in Lrny and open the cited step, speaker or passage when available. In your agent, ask for the approved project fact IDs behind its answer. |
+| **Guide someone through a screen** | Search **Step guide** by app, control or lesson. Open the graph or copy a request for your agent to walk you through that step. |
+| **Automate the right branch** | Trace a new case, compare required access with the tools available in your agent session, and identify which actions need confirmation. Your agent handles execution under its own permissions. |
+| **Keep a fix across chats and tools** | Review a lesson from a successful run or a changed rule from a document. Sync the approved files to the workspaces you choose. The project gains context without retraining a model. |
 
-Lrny prepares and checks instructions. Your agent handles execution under its own permissions. If you want a recorder that builds scheduled automations, see [Microsoft Skill Recorder](https://github.com/microsoft/skill-recorder). For a single-client walkthrough, see [OpenAI Record & Replay](https://learn.chatgpt.com/docs/extend/record-and-replay) and [Claude Cowork recording](https://support.claude.com/en/articles/12512198-how-to-create-custom-skills).
+Lrny can [record a permitted playback link in the background](#record-in-the-background). You decide when to capture, what to approve and where to share it. Scheduling and unattended execution belong to the tools you use to run the workflow.
 
 ## What should an agent remember from a meeting?
 
@@ -47,43 +62,36 @@ Follow the [meeting walkthrough](docs/MEETINGS.md) with a [sample transcript](do
 
 ## From a screen demo to a working skill
 
-1. **Show the task.** Start in **Project → Add recording** to keep the project selected, or **Library → Create skill** to choose any source. Record a window, import a video, capture a permitted playback link in the background or use an existing recording. Explain why you choose a branch and when you stop. A VTT or SRT transcript opens a separate meeting review.
+1. **Show the task.** Start in **Project → Add recording** to keep the project selected, or choose **Create skill** in Library. If you see your recordings or projects, select **Workflows** first. Record a window, import a video, capture a permitted playback link in the background or use an existing recording. Explain why you choose a branch and when you stop. A VTT or SRT transcript opens a separate meeting review.
 2. **Test the exceptions.** Open **Test skill** to see the paths, cited steps and missing access details. Select a path to trace it on the map. Compare its instructions with screenshots and spoken explanations. Expand **Access on this path** to see which actions require confirmation.
 3. **Fill the gaps.** Open **Automation** to see what the agent knows, what it assumes and where it needs your input. Check **Required access** for the systems and operations behind each step. A dry run can flag gaps without touching those systems.
 4. **Review the actual instructions.** Open **Preview skill → SKILL.md**. Check the trigger, inputs, verification steps and approval rules. Approve the workflow for a personal install or a linked project. Drafts stay out of agent exports.
 
 ## How a project gets more useful over time
 
-A demo teaches the agent **how to investigate a failed build**. A later engineering meeting explains **why the memory limit can only change after an out-of-memory error**. Keep the workflow and the rule together.
+Start with the material you already have. A project can have approved knowledge before you record its first workflow.
 
-- **See what a recording contributed.** Processing a recording filed in the project can propose new facts, add a source to a repeated rule or flag a conflicting account. Open the recording’s **Project** card to jump to each fact it cites. New and revised wording waits for review.
-- **Bring a runbook into the workflow.** In **Project → Knowledge → Add knowledge**, select passages from Markdown or text files. Keep a rule for the whole project or attach it to the exact step where it matters. Review the source before approving.
-- **Keep what worked.** For example, a green status can belong to the previous deployment. Save “Match the deployment ID before trusting the status” on the verification step. Enter it under **Successful run** or review a connected agent’s proposal in **Agent reports**. Only the approved lesson reaches linked agents. The check you used to verify it stays in Lrny.
-- **Find the right screen.** Open **Step guide** to search controls and approved lessons. Jump to the graph or copy a walkthrough request into your agent. [See how step guidance and feedback work](docs/REFERENCE.md#learn-from-documents-and-successful-runs).
-- **Ask a question.** In **Project → Ask**, try “Why did we change the memory limit?” Inspect the cited facts and steps, any assumptions and what the project still can't answer.
-- **Start with what the project already knows.** Open a workflow’s question count to see exact matches from approved project Q&A. Search a Markdown runbook locally or recheck one question against nearby speech and relevant facts. Review the excerpts and model destination first. You choose which answers become part of the skill.
-- **Take remaining questions to your agent.** On an approved workflow, choose **Ask project agent**. Save selected questions and, optionally, individual screenshots in a private folder. Ask your agent to read `QUESTIONS.md` in its project, then paste its cited suggestions back for review. [See the walkthrough](docs/REFERENCE.md#check-questions-against-a-project).
-- **Review a change.** If a later recording contradicts a rule, compare sources before deciding which version to keep. Review changed facts before sharing them.
-- **Give the agent context.** When the workflow and project knowledge sync to the same agent folder, the workflow points to the project's knowledge skill. It asks the agent to check relevant rules and risks, cite fact IDs and pause on conflicts.
+1. **Bring in a runbook.** In **Project → Knowledge → Add knowledge**, select passages from Markdown or text. Apply a rule to the whole project or to a step in an approved workflow. Lrny keeps the source location for review.
+2. **Capture what changed.** Process a recording in the project. It can propose a fact, add evidence to an existing rule or flag a disagreement. Open **Project facts** on the recording to check the wording against the source. When a document changes, select it again and compare revisions.
+3. **Close a gap.** In **Project → Ask**, check the cited evidence. If you know the missing rule, **Approve my answer** saves it as project knowledge. For workflow questions, check existing Q&A or recheck just one question. **Ask project agent** lets you take a selected set to your own agent with optional screenshots, then bring cited suggestions back for review. [Review workflow questions](docs/REFERENCE.md#check-questions-against-a-project).
+4. **Keep what worked.** A green status might belong to the previous deployment. Save “Match the deployment ID before trusting the status” on the verification step under **Successful run**. With the optional local MCP connection, an agent can propose a lesson under **Agent reports**. Check the observation, add a draft and approve the lesson. The private verification note stays in Lrny.
 
-After approving the workflow and linking your workspace, paste the starter prompt into a new chat and add a case like this one.
+![The step guide connects the deployment check to a reviewed lesson and offers a walkthrough in the current agent.](docs/guide/images/stepguide.png)
 
-> Build 511 timed out. Use the failed-build skill and the project rules. Explain which branch applies, cite the rule and list any missing access. Stop before changing settings, rerunning the job or posting a reply.
-
-A useful answer should point to the test results, explain why a timeout alone does not justify a memory change, and ask for the log if the agent cannot read it.
+A lesson belongs to a specific workflow version and step. When a workflow changes, review the lesson before applying it to the new version. [Learn how step guidance and feedback work](docs/REFERENCE.md#learn-from-documents-and-successful-runs).
 
 ## Bring it to your agent
 
-**Already have skills or MCP tools?** Keep them. Lrny adds a separate skill for the procedure and another for approved project knowledge. It leaves your hand-written skills alone and reports name conflicts. With the optional Lrny MCP connection, an agent can use `report_gap` to send an unanswered question back to the workflow owner. When the owner answers, the next person gets that context with the workflow.
+**Use the folder where you already work.** Lrny writes a separate skill for each approved workflow and a knowledge skill when you have approved project facts. The workflow points to the project rules when both sync to the same destination. Existing skills stay in place. Lrny reports name conflicts and skips copies you edited.
 
 | Destination | How to connect |
 | --- | --- |
-| **Claude Code** | Open **Project → Agents → Add a folder** and select the workspace. Enable `.claude/skills`. |
-| **Codex or Cursor** | Link the workspace and enable `.agents/skills`. Both clients can use the same local copy. |
+| **[Claude Code](https://code.claude.com/docs/en/skills)** | Open **Project → Agents → Add a folder** and select the workspace. Enable `.claude/skills`. |
+| **[Codex](https://developers.openai.com/codex/skills) or Cursor** | Link the workspace and enable `.agents/skills`. Both clients can use the same local copy. |
 | **ChatGPT or Claude Projects** | Preview a Markdown file of approved material, choose which source details to include, then save and upload it yourself. Replace it when the guidance changes. |
-| **MCP clients** | Use **Settings → Agents & integrations** for setup. The local server can expose approved material across the library. Use a linked folder or file for narrower access. |
+| **MCP clients** | Connect under **Settings → Agents & integrations**. With your permission, an agent can send missing workflow questions back with `report_gap` or [propose a lesson](docs/AGENT_COMPATIBILITY.md#step-guidance-and-feedback). The local server can expose approved material across the library. Use a linked folder or file for narrower access. |
 
-**Start in your own workspace.** From an approved workflow filed in a project, choose **Preview skill → Project agents**. Select the agent and skill in the linked folder, check the path and choose **Copy starter prompt**. Paste it into a new chat opened in that folder, then describe your case. Choose **Project knowledge only** to ask about rules and owners without selecting a procedure.
+**Try it in a fresh chat.** From an approved workflow filed in a project, choose **Preview skill → Project agents**. Select the agent and skill in the linked folder, check the path and choose **Copy starter prompt**. Paste it into a new chat opened in that folder, then describe your case. Choose **Project knowledge only** to ask about rules and owners without selecting a procedure.
 
 ![The linked workspace lists a draft held for review and the selected Codex or Cursor workflow with project knowledge.](docs/guide/images/project.png)
 
@@ -93,16 +101,16 @@ A useful answer should point to the test results, explain why a timeout alone do
 
 ## Do I need another subscription?
 
-**No. Lrny is free and open source.** Use approved skills with your existing agent account or subscription. Your agent’s usage limits and workspace policies still apply. In **Settings → Engines**, choose how Lrny processes recordings. Cloud providers may charge for this step.
+**No Lrny subscription is required.** Use approved skills with your existing agent account or subscription. Your agent’s usage limits and workspace policies still apply. In **Settings → Engines**, choose how Lrny processes recordings. Cloud providers may charge for this step.
 
 | Processing option | Setup and billing |
 | --- | --- |
 | **On-device models** | Download a speech model if you need transcription. Point **Read screenshots** and **Write workflows** at compatible models running on your computer. Turn on **Keep everything on this computer** under **Settings → Privacy & data**. No cloud subscription is required. |
-| **Your own model server** | Choose **Custom endpoint (OpenAI-compatible)** for either role. Enter the server URL and an API key if required. You can use different models for vision and reasoning. |
-| **Codex** | Choose **Codex (your sign-in)** to use your installed Codex CLI. The CLI can use an eligible ChatGPT sign-in where your plan and workspace allow it. API usage is billed separately. |
-| **Claude** | Choose **Anthropic API** with your own key or **Claude Code (cloud provider)** with a supported cloud account. You can use an exported skill in Claude Code with your existing subscription. Lrny does not use that subscription to process recordings. |
+| **Your own model server** | Choose **Custom endpoint** for either role. Enter the OpenAI-compatible base URL and an API key if required. You can use different models for vision and reasoning. |
+| **Codex** | Choose **Codex (your sign-in)** to use your installed Codex CLI. The [Codex CLI](https://learn.chatgpt.com/docs/non-interactive-mode) can reuse its saved sign-in where your plan and workspace allow it. OpenAI recommends [API keys for programmatic use](https://learn.chatgpt.com/docs/auth). API usage is billed separately. |
+| **Claude** | Choose **Anthropic API** with your own key or **Claude Code (cloud provider)** with a supported cloud account. You can use an exported skill in Claude Code with your existing subscription. Lrny does not use Claude subscription credentials to process recordings. See [Anthropic’s credential guidance](https://code.claude.com/docs/en/legal-and-compliance). |
 
-You can also review a VTT or SRT transcript manually without setting up a model. See [engine and account policies](docs/PROVIDER_POLICY.md) for provider requirements.
+Local-only mode applies to processing in Lrny. An agent that reads approved files follows its own data settings and may send context to its provider. You can also review a VTT or SRT transcript manually without setting up a model. See [engine and account policies](docs/PROVIDER_POLICY.md) for provider requirements.
 
 ## Try the preview
 
@@ -115,9 +123,11 @@ npm run preview
 
 Open [the local preview](http://127.0.0.1:5180/). Try **Triage a failed build → Trace path** to explore a screen demonstration, or **Meetings → Returns operations handover → Review next outcome** to review a spoken exception. The preview uses fictional data and a simulated backend. It needs no model account or recording permissions. Use the desktop app to process your own files.
 
+Try **Build reliability → Ask**. Open the cited answer about timeouts. Add a fictional approver to the open question and choose **Approve my answer**. Open the new fact and check **Agents** to see where it would go. The preview writes no files to your workspace.
+
 Compare **Cause unclear** with **OOMKilled** using **Try another branch**. A read-only diagnosis needs no permission to change a job or send a reply. See the [workflow quality checks](docs/WORKFLOW_QUALITY.md) for release and refund examples.
 
-In the Library, compare the branching map for **Triage a failed build** with the straight path for **Restart a stuck deploy**. Switch to **Compact list** to scan titles or filter by app. Choose **Dark** for true black, **Night** for warm charcoal, **Light** or **System** at the bottom of the sidebar. Turn on **Glass mode** below the theme menu and move **Transparency** right to reveal more of the background. The browser preview uses a sample backdrop. [See how Glass works on desktop](docs/REFERENCE.md#glass-mode).
+In Library, open a review under **Waiting for you** or expand the list to see the remaining groups. In **Workflows**, compare the branching map for **Triage a failed build** with the straight path for **Restart a stuck deploy**. Switch to **Compact list** to scan titles or filter by app. Choose **Dark** for true black, **Night** for warm charcoal, **Light** or **System** at the bottom of the sidebar. Turn on **Glass mode** below the theme menu and move **Transparency** right to reveal more of the background. The browser preview uses a sample backdrop. [See how Glass works on desktop](docs/REFERENCE.md#glass-mode).
 
 ![Lrny Library in Dark mode. The two workflow maps show where the build investigation branches and where the deployment restart follows a straight path.](docs/guide/images/library.png)
 
@@ -151,7 +161,7 @@ For live links or screen and window recordings with meeting audio, Lrny checks f
 
 In **Library → Recordings**, follow the current task count, time in the stage, completed stages and overall estimate. A long reasoning call can take time between updates.
 
-If processing stops, choose **Resume**. For example, if three of four tasks were drafted before a timeout, Lrny checks those drafts locally and requests only the missing one when the inputs still match. **Run summary** keeps the totals across retries. If a saved stage is missing or has changed, review the reason before choosing **Reprocess changes**. [What gets reused and when to reprocess](docs/REFERENCE.md#resuming-after-a-timeout).
+If processing stops, choose **Resume**. For example, if three of four tasks were drafted before a timeout, Lrny checks those drafts locally and requests only the missing one when the inputs still match. Under **Recording details**, **Run summary** keeps the totals across retries. If a saved stage is missing or has changed, review the reason before choosing **Reprocess changes**. [What gets reused and when to reprocess](docs/REFERENCE.md#resuming-after-a-timeout).
 
 Look for **Sound detected** during capture. After stopping, Lrny checks the saved video and samples the opening audio. If you need a speech model, you can download it beside the recording controls or save now and process later. Reopen an interrupted recording to check the result before processing. See [recording and recovery](docs/REFERENCE.md#recording-health-and-recovery).
 

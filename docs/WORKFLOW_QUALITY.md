@@ -27,6 +27,12 @@ The [workspace test](../test/agent-folder.test.ts) runs the preview workflow thr
 
 The same suite compares the default instruction preview with the actual exported file, including a stale automation brief. It selects a fifth workflow in a [multi-agent project](../test/knowledge-pack.test.ts), checks that a prompt uses paths from only the chosen destination, then checks real temporary folders after an edit, a version change, a recording move and a project rule change. A stale copy must stop the handoff. The tests never open an agent account.
 
+### Check what the next conversation learns
+
+The [Ask tests](../test/ask.test.ts) put a step and its lesson among more sources than fit in a single request. They check retrieval from either direction, the last condition of a long rule, version changes and invalid citations. The [project tests](../test/asks.test.ts) start with a workflow and no approved facts. An unsupported reply must leave a question open. The owner's answer must produce the first knowledge skill in both agent folders, update the workflow references and appear as a source for the next question. Another case moves a recording and checks the next request for out-of-project material.
+
+These checks use a simulated model and inspect actual files. To check your own agent, start a fresh conversation before and after sync. Ask who can approve quarantine, request the fact ID and compare it with the reviewed answer in Lrny. Check that the agent still asks before making a change.
+
 ## Compare two replies
 
 To see the grader in the preview, review and approve **Triage a failed build**. Choose **Test skill → Compare replies**. Pick **4. Cause unclear**, enter “Job 614 ended with exit code 137. No other log entries are available.” Paste the first row’s JSON into the left box and the fourth row’s into the right. The first should report a path mismatch and unexpected confirmations. The second should match and remind you to verify access.

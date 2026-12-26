@@ -222,6 +222,11 @@ export async function runSelfCheck(win: BrowserWindow, opts: Options): Promise<n
       }
     });
     if (v.name === 'library') await check('skill creation sources', async () => {
+      // A library containing only recordings or projects opens on that collection.
+      if (!await run("!!document.querySelector('.create-skill')")) {
+        await run("document.querySelector('#library-collection-tab-workflows').click()");
+        await waitFor("!!document.querySelector('.create-skill')", 'No way to create a skill in Workflows.');
+      }
       await run("document.querySelector('.create-skill').click()");
       try {
         await waitFor("document.querySelectorAll('.skill-create button').length >= 3", 'Missing capture sources.');
@@ -252,11 +257,14 @@ export async function runSelfCheck(win: BrowserWindow, opts: Options): Promise<n
     });
     if (v.name === 'import') await check('return from engine settings keeps the import draft', async () => {
       await waitFor("!!document.querySelector('.import-review .dest-line > span > button')", 'No way to check the engine from Import.');
+      await run("document.querySelector('#imp-title').closest('details').querySelector('summary').click()");
+      await waitFor("document.querySelector('#imp-title').checkVisibility()", 'The import title field did not open.');
       await run("document.querySelector('#imp-title').value = 'Example task'; document.querySelector('#imp-title').dispatchEvent(new Event('input', { bubbles: true }))");
       await run("document.querySelector('.import-review .dest-line > span > button').click()");
       await waitFor("!!document.querySelector('.settings-body') && !!document.querySelector('main .crumbs button')", 'No way back from Settings.');
       await run("document.querySelector('main .crumbs button').click()");
       await waitFor("document.querySelector('#imp-title')?.value === 'Example task'", 'The import title was lost.');
+      await waitFor("document.querySelector('#imp-title').closest('details').querySelector('summary').innerText.includes('Example task')", 'The saved title is missing from the details summary.');
       if (await run("document.querySelector('.consent input').checked || !document.querySelector('.import-review .start-btn').disabled")) throw new Error('Import enabled without consent.');
       await run("document.querySelector('#imp-title').value = ''; document.querySelector('#imp-title').dispatchEvent(new Event('input', {bubbles:true}))");
       return 'Title preserved, import still requires consent';

@@ -41,7 +41,7 @@ export function Button({ variant = 'secondary', size = 'md', icon, onClick, disa
     <button
       ref={ref}
       type={type}
-      class={cx('btn', `btn-${variant}`, `btn-${size}`, !children && 'btn-icon', busy && 'is-busy', cls)}
+      class={cx('btn', `btn-${variant}`, `btn-${size}`, !children && 'btn-icon', busy && 'is-busy', busy && !icon && !!children && 'btn-busy-label', cls)}
       onClick={onClick}
       disabled={disabled || busy}
       title={title}

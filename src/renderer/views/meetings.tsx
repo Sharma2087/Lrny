@@ -12,7 +12,7 @@ import { Dialog } from '../components/dialog.tsx';
 import { IconArrowRight, IconBranch, IconBulb, IconCheckCircle, IconChevronLeft, IconClock, IconFile, IconLock, IconPlus, IconZap } from '../components/icons.tsx';
 import { duration, plural, when } from '../format.ts';
 import { useApp } from '../state.tsx';
-import { ProjectPicker } from './project-pick.tsx';
+import { ProjectPicker, useProjectCreation } from './project-pick.tsx';
 
 export function MeetingIntake({ recording, file, onClose }: { recording?: string; file?: File; onClose: () => void }) {
   const { api, navigate, attempt } = useApp();
@@ -47,6 +47,7 @@ export function MeetingIntake({ recording, file, onClose }: { recording?: string
 
 export function MeetingsView({ id }: { id?: string }) {
   const { api, navigate } = useApp();
+  const [limit, setLimit] = useState(20);
   const [list, setList] = useState<MeetingListEntry[] | null>(null);
   const [meeting, setMeeting] = useState<MeetingReview | null>(null);
   const [error, setError] = useState('');
@@ -66,11 +67,22 @@ export function MeetingsView({ id }: { id?: string }) {
       icon={<IconChevronLeft size={14} />}
       onClick={() => navigate({ view: 'meetings' })}>Meeting reviews</Button></div>}
     {error ? <Notice tone="danger" title={error} actions={<Button onClick={() => setReload(n => n + 1)}>Reload</Button>} /> : id ? meeting?.id === id ? <MeetingWorkspace key={id} meeting={meeting} onChange={updated => setMeeting(current => current?.id === updated.id ? updated : current)} /> : <Loading /> : <>
-      <header class="page-head"><div><h1>Meeting reviews</h1><p class="page-sub">Turn a transcript into procedures and decisions for your projects.</p></div>
+      <header class="page-head"><div><h1>Meeting reviews</h1><p class="page-sub">Import a VTT or SRT transcript. You choose which decisions and procedures to share.</p></div>
         <Button variant="primary" icon={<IconPlus size={15} />} onClick={() => setIntake(true)}>Import transcript</Button></header>
-      {list === null ? <Loading /> : <Card title="Private reviews">
-        {list.length ? <div class="meeting-list">{list.map(row => <button class="meeting-row" key={row.id} onClick={() => navigate({ view: 'meetings', id: row.id })}><IconFile size={17} /><span><strong>{row.title}</strong><small>{when(row.createdAt)}</small></span><IconArrowRight size={15} /></button>)}</div> : <p class="muted">Choose a meeting transcript to begin. You decide which outcomes reach a project.</p>}
-      </Card>}
+      {list === null ? <Loading /> : list.length > 0 ? <section aria-labelledby="private-reviews">
+        <h2 id="private-reviews">Private reviews</h2>
+        <div class="meeting-list">{list.slice(0, limit).map(row => (
+          <button class="meeting-row" key={row.id} onClick={() => navigate({ view: 'meetings', id: row.id })}>
+            <IconFile size={17} />
+            <span><strong>{row.title || 'Untitled meeting'}</strong><small>{when(row.createdAt)}</small></span>
+            <IconArrowRight size={15} />
+          </button>
+        ))}</div>
+        {list.length > limit && <div class="collection-more">
+          <Button size="sm" onClick={() => setLimit(n => n + 20)}>Show {Math.min(20, list.length - limit)} more</Button>
+          <span class="muted small">{limit} of {list.length}</span>
+        </div>}
+      </section> : <p class="muted">Reviews stay private. Save individual outcomes to a project when they’re ready.</p>}
     </>}
     {intake && <MeetingIntake onClose={() => setIntake(false)} />}
   </div>;
@@ -83,7 +95,7 @@ function OutcomeRow({ item, cue, disabled, onOpen }: { item: MeetingItem; cue: T
   return <button type="button" class="meeting-row outcome-row" data-kind={item.kind} disabled={disabled} onClick={onOpen}>
     <Icon size={17} class="outcome-icon" />
     <span><strong>{item.title || 'Untitled outcome'}</strong>
-      <small>{outcomeLabels[item.kind]}{cue && <> · <span class="cue-time">{duration(cue.start)}</span>{cue.speaker && ' · ' + cue.speaker}</>}</small></span>
+      <small class="outcome-source"><span>{outcomeLabels[item.kind]}</span>{cue && <><span class="cue-time">{duration(cue.start)}</span>{cue.speaker && <span>{cue.speaker}</span>}</>}</small></span>
     {item.question?.trim() && !item.answer.trim() && <StateBadge tone="warning">Question open</StateBadge>}
     <IconArrowRight size={15} />
   </button>;
@@ -169,7 +181,7 @@ function MeetingWorkspace({ meeting: m, onChange }: { meeting: MeetingReview; on
   const projectTitle = (slug: string) => library?.projects.find(p => p.slug === slug)?.title ?? slug;
   return <>
     <header class="page-head"><div class="page-head-main"><h1>{m.title}</h1>
-      <p class="page-sub meeting-meta"><IconLock size={13} /> Private review · {duration(cues.at(-1)?.end)} · {plural(cues.length, 'transcript passage')}</p></div></header>
+      <p class="page-sub meeting-meta"><span><IconLock size={13} /> Private review</span><span>{duration(cues.at(-1)?.end)}</span><span>{plural(cues.length, 'transcript passage')}</span></p></div></header>
     <Card title="Review for your projects" actions={<Button
       size="sm"
       disabled={analyzing}
@@ -289,7 +301,14 @@ function OutcomeEditor({ item, cues, busy, initialProject, onAside, onClose, onS
   const [showContext, setShowContext] = useState(false);
   const evidence = surroundingPassages(form.cues, cues.length);
   const hasContext = evidence.some(row => !row.cited);
-  return <><Dialog
+  const creation = useProjectCreation(setProject);
+  const passagePicker = addCue && <CuePicker cues={cues} selected={form.cues} onClose={() => setAddCue(false)}
+    onSelect={i => {
+      patch({ cues: [...form.cues, i].sort((a, b) => a - b) });
+      setAddCue(false);
+    }} />;
+  return <Dialog
+    next={creation.dialog || passagePicker}
     wide
     title={item.title || 'Draft an outcome'}
     onClose={() => { if (!busy) onClose(); }}
@@ -339,17 +358,9 @@ function OutcomeEditor({ item, cues, busy, initialProject, onAside, onClose, onS
       <div class="meeting-detail form">
         {form.question && <div class="meeting-clarify" data-answered={!!form.answer.trim()}><h3>{form.question}</h3><Field label="Reviewer answer or stop condition" htmlFor="outcome-answer"><TextArea id="outcome-answer" value={form.answer} onInput={answer => patch({ answer })} /></Field></div>}
         {form.kind !== 'action' && <div class="meeting-route">
-          <Field label="Destination project" htmlFor="outcome-project"><ProjectPicker id="outcome-project" value={project} onChange={setProject} /></Field>
+          <Field label="Destination project" htmlFor="outcome-project"><ProjectPicker onNew={creation.start} id="outcome-project" value={project} onChange={setProject} /></Field>
           {(problem || !project) && <p class="muted small">{problem || 'Choose a destination project to preview this handoff.'}</p>}
-        </div>}</div></div></Dialog>
-    {addCue && <CuePicker
-      cues={cues}
-      selected={form.cues}
-      onClose={() => setAddCue(false)}
-      onSelect={i => {
-        patch({ cues: [...form.cues, i].sort((a, b) => a - b) });
-        setAddCue(false);
-      }} />}</>;
+        </div>}</div></div></Dialog>;
 }
 
 export function FilePreview({ file, heading, note, action, busy, onClose, onCommit }: { file: HandoffPreview; heading: string; note: string; action: string; busy: boolean; onClose: () => void; onCommit: () => void }) {

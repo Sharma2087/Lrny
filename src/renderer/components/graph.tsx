@@ -200,6 +200,7 @@ export function WorkflowGraph({
   const laid = useMemo(() => layoutWorkflow(wf), [wf.nodes, wf.edges]);
   const box = useRef<HTMLDivElement>(null);
   const [avail, setAvail] = useState(400);
+  const framed = useRef<{ width: number; slug: string } | null>(null);
   const [zoom, setZoom] = useState<number | 'fit' | 'auto'>('auto');
   const arrowId = `arrow-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
@@ -279,13 +280,17 @@ export function WorkflowGraph({
     const y = node.y * scale + 12;
     const offX = Math.abs(mid - el.scrollLeft - el.clientWidth / 2) + node.w * scale / 2 + 8 > el.clientWidth / 2;
     const offY = Math.abs(y - el.scrollTop - el.clientHeight / 2) + node.h * scale / 2 + 12 > el.clientHeight / 2;
-    if (!active && !offX) return;
+    // The small start node can fit at the edge while half the first action is cut off.
+    // Center the entry path on open and resize, but keep a manual pan across unrelated updates.
+    const entering = framed.current?.slug !== wf.slug || framed.current.width !== el.clientWidth;
+    framed.current = { width: el.clientWidth, slug: wf.slug };
+    if (!active && !offX && !entering) return;
     el.scrollTo({
-      left: offX || frameFork ? mid - el.clientWidth / 2 : el.scrollLeft,
+      left: entering || offX || frameFork ? mid - el.clientWidth / 2 : el.scrollLeft,
       top: active && (offY || tracing) ? y - el.clientHeight * (trace?.complete ? 0.7 : 0.34) : el.scrollTop,
       behavior: !active || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
-  }, [active, scale, avail, tracing, trace?.complete, laid, trace?.choices, targets]);
+  }, [active, scale, avail, wf.slug, tracing, trace?.complete, laid, trace?.choices, targets]);
 
   const traced = (e: LaidEdge) => trace ? trace.taken.has(e.id) : e.from === selected;
   const adjacent = new Set(choices.map(e => e.to));

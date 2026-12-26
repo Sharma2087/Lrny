@@ -24,7 +24,11 @@ you can't know where its agent sends things), before anything is sent, and Setti
 
 **Ask** (a project's Ask tab, or `visuallearner ask`) sends the question, project title and description, and selected
 project sources to the **reasoning** engine. Sources can include labelled drafts, workflow steps, owner answers,
-speaker names and quoted evidence. The tab names the destination before you send. The request goes
+speaker names and quoted evidence. Workflows must belong entirely to the project. After a recording moves, its
+reviewed decisions can remain, but the next question omits its source quotes, speaker attribution and private
+conflict details. Earlier local answers retain the citations saved at the time. Document and run drafts stay out of
+Ask. Approving your own answer adds project knowledge that can sync to linked workspaces.
+The tab names the destination before you send. The request goes
 through the same gate as processing, is listed in `sent.jsonl` in the project's folder, and is refused under "Keep
 everything on this computer" unless that engine is local. A project with nothing on file is not sent anywhere. The
 app hands the question to its processing child in a file only your account can read, removed afterwards, never on a

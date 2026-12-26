@@ -1,12 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Rahul Sharma
 // SPDX-License-Identifier: MIT
 
-// Project: one knowledge base built from every recording filed under it. Editable name and description, the counts,
-// and three tabs — Knowledge (facts to review), Questions (for the owner, and unanswered ones from meetings) and
-// Recordings (with the workflows made from them).
+// Project sections share the recording, review and agent folder actions below.
 import { ReturnLink } from '../components/return-link.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { inboxTotal, listInbox, type InboxKind } from '../../core/inbox.ts';
+import { awaitsFactReview } from '../../core/guided-review.ts';
 import { flowItems } from '../../core/answer-items.ts';
 import { FactReviewFlow } from './fact-review.tsx';
 import { factCounts, readyFacts, readySnapshot } from '../../core/knowledge.ts';
@@ -41,7 +39,7 @@ function folderNeedsAttention(link: AgentFolderLink): boolean {
 }
 
 export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, factId, askId }: { slug: string; tab: ProjectTab; skill?: string; factId?: string; askId?: string; flow?: 'review' | 'answer'; scope?: FactScope | AnswerScope }) {
-  const { api, navigate, attempt, notify, labels, processing, library } = useApp();
+  const { api, navigate, attempt, notify, labels, processing } = useApp();
   const [detail, showDetail] = useState<ProjectDetail | null>(null);
   const request = useRef(0);
   const setDetail = (data: ProjectDetail) => {
@@ -93,20 +91,14 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
   }
 
   const p = detail.project;
-  const counts = factCounts(p);
-  const factInbox = listInbox([], [p]);
-  const reviewCount = inboxTotal(factInbox);
-  const workflowSlugs = new Set(detail.workflows.map(w => w.slug));
-  const projectInbox = [...factInbox, ...(library?.inbox ?? []).filter(item => item.route.view === 'workflow' && workflowSlugs.has(item.route.slug))];
-  const countKind = (kind: InboxKind) => inboxTotal(projectInbox.filter(item => item.kind === kind));
-  const ordinaryQuestions = countKind('questions');
-  const assumptions = countKind('assumptions');
-  const drafts = countKind('facts');
-  const flagged = countKind('flagged');
-  const openFacts = (what: FactScope) => navigate({ view: 'project', slug, tab: 'knowledge', flow: 'review', scope: what });
+  const waiting = p.facts.filter(awaitsFactReview);
+  const reviewCount = waiting.length;
+  const flagged = waiting.some(f => f.flags.length > 0);
+  const folderIssues = detail.agentFolders.filter(folderNeedsAttention).length;
+  const openFacts = (scope?: FactScope) => navigate({ view: 'project', slug, tab: 'knowledge', flow: 'review', scope });
   const openAnswers = (what: AnswerScope) => navigate({ view: 'project', slug, tab: what === 'questions' ? 'questions' : 'automation', flow: 'answer', scope: what });
   // Until the person picks a filter: what needs review, if anything does.
-  const shownFilter: FactFilter = factId ? 'all' : filter ?? (flagged ? 'flagged' : drafts ? 'review' : 'all');
+  const shownFilter: FactFilter = factId ? 'all' : filter ?? (flagged ? 'flagged' : reviewCount ? 'review' : 'all');
   const go = (t: ProjectTab) => navigate({ view: 'project', slug, tab: t }, { replace: true });
   const showFacts = (f: FactFilter) => {
     setRecent([]);
@@ -177,6 +169,8 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
     };
     return flowItems({ needs: questions.map(q => q.question), assumed: r.assumed }, r.slug, stepOf, r.title);
   }).sort((a, b) => Number(Boolean(a.assumption)) - Number(Boolean(b.assumption)) || (a.assumption?.confidence ?? 0) - (b.assumption?.confidence ?? 0));
+  const assumptions = flow.filter(item => item.assumption).length;
+  const ordinaryQuestions = flow.length - assumptions;
   const answerItem = async (item: FlowItem, text: string): Promise<boolean> => {
     const d = await attempt(
       () =>
@@ -208,7 +202,7 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
     const d = await attempt(() => api.resolveAsk(slug, askId, answer), 'Try again in a moment; your text is still in the box.');
     if (!d) return false;
     setDetail(d);
-    notify({ kind: 'success', message: 'Added as approved knowledge, with your name and today’s date. Agents can use it now.' });
+    notify({ kind: 'success', message: 'Answer approved. Check Agents for workspace sync status.' });
     return true;
   };
   const folderChange = async (key: string, run: () => Promise<ProjectDetail>, fix: string): Promise<ProjectDetail | null> => {
@@ -253,17 +247,6 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
     return true;
   };
 
-  const countItems: { label: string; value: number; tone?: string; onClick: () => void; title: string }[] = [
-    { label: 'Approved', value: counts.approved, onClick: () => showFacts('approved'), title: 'Facts agents can see' },
-    { label: 'Draft facts', value: drafts, tone: drafts ? 'warning' : undefined, onClick: () => drafts ? openFacts('drafts') : showFacts('review'), title: 'Review unflagged drafts' },
-    { label: 'Flagged', value: flagged, tone: flagged ? 'danger' : undefined, onClick: () => flagged ? openFacts('flagged') : showFacts('flagged'), title: 'Contradictions and changes to settle' },
-    { label: 'Possibly stale', value: counts.stale, tone: counts.stale ? 'warning' : undefined, onClick: () => showFacts('approved'), title: 'Approved, but not confirmed for 120 days' },
-    { label: 'Recordings', value: detail.recordings.length, onClick: () => go('recordings'), title: 'Recordings filed under this project' },
-    { label: 'Workflows', value: detail.workflows.length, onClick: () => go('recordings'), title: 'Workflows made from those recordings' },
-    { label: 'Open questions', value: ordinaryQuestions, tone: ordinaryQuestions ? 'accent' : undefined, onClick: () => ordinaryQuestions ? openAnswers('questions') : go('questions'), title: 'Questions that need your answer' },
-    { label: 'Assumptions', value: assumptions, tone: assumptions ? 'warning' : undefined, onClick: () => assumptions ? openAnswers('assumptions') : go('automation'), title: 'Assumptions waiting for confirmation' },
-  ];
-
   return (
     <div class="page project-page">
       {askUnlink ? (
@@ -295,46 +278,36 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
             <QuietInput value={p.title} label="Project name" onCommit={(v) => void update({ title: v })} />
           </h1>
           <div class="pj-desc">
-            <QuietInput value={p.description} multiline label="Project description" placeholder="Add a description: what this project covers and who it’s for" onCommit={(v) => void update({ description: v })} />
+            <QuietInput value={p.description} multiline label="Project description" placeholder="Add a project description" onCommit={(v) => void update({ description: v })} />
           </div>
         </div>
         <div class="page-actions">
-          {reviewCount > 0 && <Button variant={tab === 'knowledge' ? 'primary' : 'secondary'} icon={<IconCheck size={15} />} onClick={() => navigate({ view: 'project', slug, tab: 'knowledge', flow: 'review' })}>Review facts <span class="und-count">{reviewCount}</span></Button>}
-          <Button variant={reviewCount ? 'secondary' : 'primary'} icon={<IconPlus size={15} />} onClick={() => setAddRecording(true)}>Add recording</Button>
-          <Button variant="ghost" icon={<IconFolder size={15} />} label={labels.reveal} title={labels.reveal} onClick={() => void attempt(() => api.revealPath(detail.dir), `Open ${labels.fileManager} and go to ${detail.dir}.`)}>
-          </Button>
+          <Button variant={tab === 'recordings' || (tab === 'automation' && !detail.readiness.length) ? 'primary' : 'secondary'} icon={<IconPlus size={15} />} onClick={() => setAddRecording(true)}>Add recording</Button>
+          <Button variant="ghost" icon={<IconFolder size={15} />} label={labels.reveal} title={labels.reveal} onClick={() => void attempt(() => api.revealPath(detail.dir), `Open ${labels.fileManager} and go to ${detail.dir}.`)} />
           <Button variant="ghost" icon={<IconTrash size={15} />} label="Delete project" title="Delete project" onClick={() => setAskDelete(true)} />
         </div>
       </header>
 
-      <div class="pj-counts">
-        {countItems.map((c) => (
-          <button key={c.label} type="button" class={cx('pj-count', c.tone && `tone-${c.tone}`)} title={c.title} onClick={c.onClick}>
-            <span class="pj-count-value">{c.value}</span>
-            <span class="pj-count-label">{c.label}</span>
-          </button>
-        ))}
-      </div>
-
       <div class="pj-tabs">
         <Tabs
           label="Project sections"
+          panelId="project-panel"
           value={tab}
           onChange={go}
           tabs={[
-            { value: 'knowledge', label: 'Knowledge', count: reviewCount },
+            { value: 'knowledge', label: <span title={reviewCount ? plural(reviewCount, 'fact to review', 'facts to review') : undefined}>Knowledge</span>, count: reviewCount || undefined },
             { value: 'ask', label: 'Ask' },
-            { value: 'questions', label: 'Questions', count: ordinaryQuestions },
-            { value: 'automation', label: 'Automation', count: assumptions },
-            { value: 'agents', label: 'Agents', count: detail.agentFolders.length },
-            { value: 'recordings', label: 'Recordings', count: detail.recordings.length },
+            { value: 'questions', label: <span title={ordinaryQuestions ? plural(ordinaryQuestions, 'open question') : undefined}>Questions</span>, count: ordinaryQuestions || undefined },
+            { value: 'automation', label: <span title={assumptions ? plural(assumptions, 'assumption to check', 'assumptions to check') : undefined}>Automation</span>, count: assumptions || undefined },
+            { value: 'agents', label: <span title={folderIssues ? plural(folderIssues, 'folder needs attention', 'folders need attention') : undefined}>Agents</span>, count: folderIssues || undefined },
+            { value: 'recordings', label: 'Recordings' },
           ]}
         />
       </div>
 
-      <div role="tabpanel" class="pj-panel">
+      <div id="project-panel" role="tabpanel" aria-labelledby={`project-panel-tab-${tab}`} class="pj-panel">
         {tab === 'knowledge' ? (
-          <ProjectKnowledge detail={detail} recent={recent} saved={(d, added) => {
+          <ProjectKnowledge detail={detail} recent={recent} reviewCount={reviewCount} onStart={openFacts} saved={(d, added) => {
             setDetail(d);
             if (added.length) {
               setRecent(ids => [...new Set([...ids.filter(id => d.project.facts.some(f => f.id === id && f.status === 'draft')), ...added])]);
@@ -343,11 +316,7 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
             }
           }} factId={factId} filter={shownFilter} onFilter={value => { setRecent([]); setFilter(value); if (factId) go('knowledge'); }} onReview={review} onApproveReady={() => void approveReady()} approvingReady={busy === 'ready'} />
         ) : null}
-        {(tab === 'agents' || tab === 'knowledge') && <ProjectHandoffs key={slug} detail={detail} onFolders={() => {
-          go('agents');
-          requestAnimationFrame(() => document.getElementById('code-folders')?.focus());
-        }} />}
-        {tab === 'questions' ? <QuestionsTab detail={detail} items={flow} onAnswer={answer} onDismiss={dismiss} /> : null}
+        {tab === 'questions' ? <QuestionsTab detail={detail} items={flow} onStart={() => openAnswers('questions')} onAnswer={answer} onDismiss={dismiss} /> : null}
         {tab === 'ask' ? (
           <AskTab
             detail={detail}
@@ -384,12 +353,12 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
             onOpenSettings={() => navigate({ view: 'settings', section: 'agents' })}
           />
         ) : null}
-        {tab === 'automation' ? <AutomationOverview detail={detail} items={flow} onStart={() => setFlowOpen(true)} onOpen={(s) => navigate({ view: 'workflow', slug: s, tab: 'automation' })} /> : null}
+        {tab === 'automation' ? <AutomationOverview detail={detail} items={flow} assumptions={assumptions} onAssumptions={() => openAnswers('assumptions')} onStart={() => setFlowOpen(true)} onOpen={(s) => navigate({ view: 'workflow', slug: s, tab: 'automation' })} /> : null}
         {tab === 'recordings' ? (
           <div class="stack-lg">
             <section class="section">
               <div class="section-head">
-                <h2>Recordings</h2>
+                <h2>Recordings <span class="section-count">{detail.recordings.length}</span></h2>
               </div>
               {detail.recordings.length ? (
                 <div class="rec-list">
@@ -406,7 +375,7 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
             {detail.workflows.length ? (
               <section class="section">
                 <div class="section-head">
-                  <h2>Workflows</h2>
+                  <h2>Workflows <span class="section-count">{detail.workflows.length}</span></h2>
                 </div>
                 <div class="card-grid">
                   {detail.workflows.map((w) => (
@@ -417,6 +386,10 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
             ) : null}
           </div>
         ) : null}
+        {(tab === 'agents' || tab === 'knowledge') && <ProjectHandoffs key={slug} detail={detail} onFolders={() => {
+          go('agents');
+          requestAnimationFrame(() => document.getElementById('code-folders')?.focus());
+        }} />}
       </div>
 
       {packOpen && <ProjectFileExport project={slug} onClose={() => setPackOpen(false)} />}
@@ -463,11 +436,13 @@ export function ProjectView({ slug, tab, skill, flow: requestedFlow, scope, fact
 function QuestionsTab({
   detail,
   items,
+  onStart,
   onAnswer,
   onDismiss,
 }: {
   detail: ProjectDetail;
   items: FlowItem[];
+  onStart: () => void;
   onAnswer: (q: ProjectQuestion, answer: string) => Promise<boolean>;
   onDismiss: (q: ProjectQuestion) => Promise<boolean>;
 }) {
@@ -479,10 +454,11 @@ function QuestionsTab({
   return (
     <div class="knowledge">
       <section>
-        <h3 class="subhead">
-          <IconChat size={14} /> For you to answer
-        </h3>
-        <p class="muted small">From dry runs, agents and reviewers of this project’s workflows. Your answer becomes Q&amp;A knowledge on the workflow, so agents can follow it.</p>
+        <div class="section-head">
+          <h2>Workflow questions</h2>
+          {open.size > 0 && <Button variant="primary" onClick={onStart}>Answer questions</Button>}
+        </div>
+        {open.size > 0 && <p class="muted">Your answers stay with each workflow. Agents can use them once the workflow is approved.</p>}
         <OwnerQuestionList
           questions={owner}
           keyOf={q => byQuestion.get(q)!.slug + ':' + q.id}
@@ -516,9 +492,8 @@ function QuestionsTab({
         />
       </section>
       <section>
-        <h3 class="subhead">
-          <IconChat size={14} /> Asked in meetings, not answered
-        </h3>
+        <h2>Unanswered meeting questions</h2>
+        {detail.unanswered.length > 0 && <p class="muted">Check the transcript or ask the owner to verify each answer.</p>}
         {detail.unanswered.length ? (
           detail.unanswered.map((u, i) => (
             <article key={i} class="k-card">
@@ -529,11 +504,10 @@ function QuestionsTab({
                 <span class="k-time">{duration(u.t)}</span>
               </div>
               <p class="k-question">{u.question}</p>
-              <p class="k-answer muted">No verified answer. Check the transcript or ask the owner.</p>
             </article>
           ))
         ) : (
-          <p class="muted">Every question asked in this project’s recordings got an answer.</p>
+          <p class="muted">No unanswered questions from recordings.</p>
         )}
       </section>
       {detail.questions.some((q) => q.question.status === 'dismissed') ? (
@@ -546,92 +520,49 @@ function QuestionsTab({
 const VERDICT_LABEL: Record<ProjectDetail['readiness'][number]['verdict'], string> = { ready: 'Ready for an agent', 'needs-answers': 'Needs answers', 'not-ready': 'Not ready', unknown: 'Not rehearsed yet' };
 
 /** Where each of the project's workflows stands for an agent, and one button to settle what is open across all of them. */
-function AutomationOverview({ detail, items, onStart, onOpen }: { detail: ProjectDetail; items: FlowItem[]; onStart: () => void; onOpen: (slug: string) => void }) {
+function AutomationOverview({ detail, items, assumptions, onAssumptions, onStart, onOpen }: {
+  detail: ProjectDetail;
+  items: FlowItem[];
+  assumptions: number;
+  onAssumptions: () => void;
+  onStart: () => void;
+  onOpen: (slug: string) => void;
+}) {
   const u = detail.understanding;
   if (!detail.readiness.length) {
     return (
       <EmptyState art={<IconChat size={26} />} title="No workflows in this project yet">
-        File a recording under this project and process it. Each workflow it yields gets an automation brief and a dry run, and shows up here with what an agent knows, what it assumes and what it needs from you.
+        Add a recording and process it to see where an agent can follow the workflow and where it needs your help.
       </EmptyState>
     );
   }
-  const title = u.readyWorkflows === u.workflows ? 'Every workflow is ready for an agent' : `${u.readyWorkflows} of ${plural(u.workflows, 'workflow')} ${u.readyWorkflows === 1 ? 'is' : 'are'} ready for an agent`;
+  const questions = items.length - assumptions;
+  const title = u.readyWorkflows === u.workflows ? 'Every workflow is ready for an agent' : `${u.readyWorkflows} of ${plural(u.workflows, 'workflow')} ready for an agent`;
   return (
     <div class="pa">
-      <section class={cx('und', u.readyWorkflows === u.workflows && 'is-ready')} aria-label="Where this project stands">
-        <div class="und-head">
-          <div class="und-headline">
-            <h3 class="und-title">{title}</h3>
-            <p class="muted small">
-              {items.length
-                ? `${plural(items.length, 'answer')} from you would settle what is open. Until then agents go on the assumptions, and stop where there is none.`
-                : 'Nothing is open: agents have what they need.'}
-            </p>
-          </div>
-          {items.length ? (
-            <Button variant="primary" icon={<IconChat size={15} />} onClick={onStart}>
-              Answer now <span class="und-count">{items.length}</span>
+      <section class="section" aria-label="Project readiness">
+        <div class="section-head">
+          <h2>{title}</h2>
+          {items.length > 0 && (
+            <Button variant="primary" icon={<IconChat size={15} />} onClick={questions ? onStart : onAssumptions}>
+              {questions ? 'Answer now' : 'Confirm assumptions'}
             </Button>
-          ) : null}
+          )}
         </div>
-        {u.steps.total ? <ReadinessBar steps={u.steps} /> : null}
-        <div class="und-cols">
-          <div class="und-col is-known">
-            <h4 class="und-col-title">
-              <span class="und-glyph" aria-hidden="true">
-                ✓
-              </span>
-              What we know
-            </h4>
-            <ul class="und-list">
-              <li>
-                <strong>{u.facts.approved}</strong> approved {u.facts.approved === 1 ? 'fact' : 'facts'}, each with who said it and when
-              </li>
-              <li>
-                <strong>{u.steps.ready}</strong> of {plural(u.steps.total, 'step')} clear to an agent
-              </li>
-              {u.answers ? (
-                <li>
-                  <strong>{u.answers}</strong> {u.answers === 1 ? 'answer' : 'answers'} from you, kept on their steps
-                </li>
-              ) : null}
-            </ul>
-          </div>
-          <div class="und-col is-assumed">
-            <h4 class="und-col-title">
-              <span class="und-glyph" aria-hidden="true">
-                ≈
-              </span>
-              What is assumed
-            </h4>
-            <ul class="und-list">
-              <li>{u.assumed ? <><strong>{u.assumed}</strong> {u.assumed === 1 ? 'assumption' : 'assumptions'} agents go on until you confirm or correct {u.assumed === 1 ? 'it' : 'them'}</> : <span class="muted">Nothing is being guessed.</span>}</li>
-              {u.facts.drafts ? (
-                <li>
-                  <strong>{u.facts.drafts}</strong> {u.facts.drafts === 1 ? 'fact' : 'facts'} heard in recordings, not reviewed yet (agents don’t get {u.facts.drafts === 1 ? 'it' : 'them'})
-                </li>
-              ) : null}
-            </ul>
-          </div>
-          <div class="und-col is-needs">
-            <h4 class="und-col-title">
-              <span class="und-glyph" aria-hidden="true">
-                ?
-              </span>
-              What is needed from you
-            </h4>
-            <ul class="und-list">
-              <li>{u.needs ? <><strong>{u.needs}</strong> open {u.needs === 1 ? 'question' : 'questions'}</> : <span class="muted">No open questions.</span>}</li>
-              {u.facts.flagged ? (
-                <li>
-                  <strong>{u.facts.flagged}</strong> flagged {u.facts.flagged === 1 ? 'fact' : 'facts'} to settle under Knowledge
-                </li>
-              ) : null}
-            </ul>
-          </div>
-        </div>
+        {items.length > 0 && (
+          <p>
+            {questions > 0 && `Agents need your help with ${plural(questions, 'open question')}. `}
+            {assumptions > 0 && <>Agents rely on {plural(assumptions, 'assumption')} until you check {assumptions === 1 ? 'it' : 'them'}. </>}
+            {questions > 0 && assumptions > 0 && <LinkButton onClick={onAssumptions}>Confirm assumptions</LinkButton>}
+          </p>
+        )}
+        {u.steps.total > 0 && <ReadinessBar steps={u.steps} />}
+        <p class="muted small">
+          {plural(u.facts.approved, 'approved fact')} · {plural(u.answers, 'saved answer')}
+          {u.facts.drafts > 0 && ` · ${plural(u.facts.drafts, 'draft fact')} hidden from agents`}
+          {u.facts.flagged > 0 && ` · Review ${plural(u.facts.flagged, 'flagged fact')} in Knowledge`}
+        </p>
       </section>
-
       <div class="pa-list">
         {detail.readiness.map((r) => (
           <div key={r.slug} class="pa-row">
@@ -643,7 +574,7 @@ function AutomationOverview({ detail, items, onStart, onOpen }: { detail: Projec
                 <StatusBadge status={r.status} />
               </span>
               <span class="muted small">
-                {r.rehearsed ? [r.assumed.length ? plural(r.assumed.length, 'assumption') : null, r.open ? plural(r.open, 'open question') : null, r.answers ? plural(r.answers, 'answer') : null].filter(Boolean).join(' · ') || 'Nothing open' : 'Open it and write the brief to rehearse it.'}
+                {r.rehearsed ? [r.assumed.length ? plural(r.assumed.length, 'assumption') : null, r.open ? plural(r.open, 'open question') : null, r.answers ? plural(r.answers, 'answer') : null].filter(Boolean).join(' · ') || 'Nothing open' : 'Open the workflow to write a brief and run a rehearsal.'}
               </span>
             </div>
             <ReadinessBar steps={r.steps} compact />
@@ -658,7 +589,7 @@ function AutomationOverview({ detail, items, onStart, onOpen }: { detail: Projec
 const FOLDER_OPTIONS: { key: keyof AgentFolderOptions; label: string; hint: string }[] = [
   { key: 'claude', label: 'Claude Code', hint: '.claude/skills' },
   { key: 'agents', label: 'Codex and Cursor', hint: '.agents/skills' },
-  { key: 'memory', label: 'List them in AGENTS.md and CLAUDE.md', hint: 'a small marked block; the rest of each file is left alone' },
+  { key: 'memory', label: 'List them in AGENTS.md and CLAUDE.md', hint: 'only the marked block changes' },
   { key: 'screenshots', label: 'Include workflow evidence', hint: 'cited screenshots, timeline and transcript, which can cover a full recording' },
 ];
 
@@ -687,7 +618,7 @@ function FolderStarter({ project, requested, link, workflows, busy }: {
     if (copied) notify({ kind: 'success', message: 'Starter prompt copied. Paste it into a new chat in this folder and add your case.' });
   };
   return <div class="af-start">
-    <p class="small">Paste into a new chat in this folder and add your case. The prompt asks for a plan before any action.</p>
+    <p class="small">Paste the starter prompt into a new chat in this folder. It asks the agent for a plan before taking action.</p>
     <div class="af-start-row">
       {roots.length > 1 ? <Select label="Agent for starter prompt" value={root.option} disabled={locked}
         options={roots.map(r => ({ value: r.option, label: r.label }))}
@@ -748,25 +679,26 @@ function AgentsTab({
     <div class="stack-lg">
       <section class="section">
         <div class="section-head">
-          <h2 id="code-folders" tabIndex={-1}>Code folders</h2>
+          <h2 id="code-folders" tabIndex={-1}>Code folders {links.length > 0 && <span class="section-count">{links.length}</span>}</h2>
           <div class="section-actions">
             {links.length ? (
-              <Button size="sm" variant="ghost" icon={<IconRefresh size={13} />} disabled={!!busy} busy={busy === 'sync'} onClick={onSync}>
+              <Button variant="primary" icon={<IconRefresh size={15} />} disabled={!!busy} busy={busy === 'sync'} onClick={onSync}>
                 Sync now
               </Button>
             ) : null}
-            <Button size="sm" variant={links.length ? 'secondary' : 'primary'} icon={<IconPlus size={13} />} disabled={!!busy} busy={busy === 'add'} onClick={onAdd}>
+            <Button variant={links.length ? 'secondary' : 'primary'} icon={<IconPlus size={15} />} disabled={!!busy} busy={busy === 'add'} onClick={onAdd}>
               Add a folder…
             </Button>
           </div>
         </div>
         <p class="muted af-intro">
-          Link the workspace you open in your agent. Only approved workflows and project knowledge sync here. Anyone with access can read cited names and passages, and their agent may send them to its model.
+          Only approved workflows and knowledge sync to linked folders. Anyone with access can read cited names and passages. Their agents may send them to a model.
         </p>
         {links.length ? (
           <div class="af-list">
             {links.map((l) => {
               const attention = folderNeedsAttention(l);
+              const destinations = [l.options.claude && 'Claude Code', l.options.agents && 'Codex and Cursor'].filter(Boolean).join(', ');
               const written = l.counts.workflows + l.counts.knowledge > 0;
               const drafts = l.skipped.filter(s => s.reason === 'not approved yet');
               const status = attention ? 'Review skipped items' : !l.syncedAt ? 'Pending' : written ? 'Files synced' : !l.options.agents && !l.options.claude ? 'Sync off' : drafts.length ? 'Awaiting approval' : 'Linked';
@@ -783,33 +715,27 @@ function AgentsTab({
                       <Button size="sm" variant="ghost" icon={<IconFolder size={13} />} onClick={() => onReveal(l.path)}>
                         {revealLabel}
                       </Button>
-                      {decisions ? (
-                        <Button size="sm" variant="ghost" disabled={!!busy} busy={busy === `adr:${l.path}`} onClick={() => onDecisions(l.path)} title={`Writes the ${plural(decisions, 'approved decision')} as ADR files in docs/adr: context, who decided, the quote, and what it replaced`}>
-                          Write decision records
-                        </Button>
-                      ) : null}
-                      <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => onUnlink(l.path)}>
-                        Unlink
-                      </Button>
                     </div>
                   </div>
                   {l.error ? (
-                    <Notice tone="warning" title="The last sync didn’t work">
+                    <Notice tone="warning" title="The last sync didn’t work" fix="Check the folder and choose Sync now to retry.">
                       {l.error}
                     </Notice>
                   ) : (
                     <p class="af-status">
                       <StateBadge tone={attention ? 'warning' : written && l.syncedAt ? 'success' : 'neutral'}>{status}</StateBadge>
-                      {l.syncedAt ? when(l.syncedAt) + ' · ' : ''}{wrote(l)}
+                      <span>{wrote(l)}</span>
+                      {l.syncedAt && <time dateTime={l.syncedAt}>{when(l.syncedAt)}</time>}
                     </p>
                   )}
                   {review ? (
                     <div class="af-hold">
-                      <span>Draft kept in Lrny · {review.title}</span>
-                      <LinkButton onClick={() => navigate({ view: 'workflow', slug: review.slug, tab: 'steps', flow: 'review' })}>Review workflow</LinkButton>
+                      <span>Draft kept in Lrny</span>
+                      <strong>{review.title}</strong>
+                      <Button size="sm" variant="ghost" onClick={() => navigate({ view: 'workflow', slug: review.slug, tab: 'steps', flow: 'review' })}>Review workflow</Button>
                     </div>
                   ) : l.skipped.length ? (
-                    <details class="about af-skipped">
+                    <details class="about af-skipped" open={attention}>
                       <summary>
                         <span>{drafts.length === l.skipped.length ? plural(drafts.length, 'draft') + ' kept in Lrny' : plural(l.skipped.length, 'item') + ' skipped'}</span>
                       </summary>
@@ -823,21 +749,36 @@ function AgentsTab({
                       </ul>
                     </details>
                   ) : null}
-                  <div class="af-options">
-                    {FOLDER_OPTIONS.map((o) => (
-                      <Checkbox key={o.key} checked={l.options[o.key]} disabled={!!busy} onChange={(v) => onOption(l.path, { [o.key]: v })}>
-                        {o.label} <span class="muted small">— {o.hint}</span>
-                      </Checkbox>
-                    ))}
-                  </div>
+                  <details class="about af-skipped">
+                    <summary>
+                      <span>Sync settings</span>
+                      <small>{destinations || 'No destinations enabled'}</small>
+                    </summary>
+                    <div class="af-options">
+                      {FOLDER_OPTIONS.map((o) => (
+                        <Checkbox key={o.key} checked={l.options[o.key]} disabled={!!busy} onChange={(v) => onOption(l.path, { [o.key]: v })}>
+                          {o.label} <span class="muted small">— {o.hint}</span>
+                        </Checkbox>
+                      ))}
+                    </div>
+                    <div class="af-actions">
+                      {decisions > 0 && (
+                        <Button size="sm" variant="ghost" disabled={!!busy} busy={busy === `adr:${l.path}`} onClick={() => onDecisions(l.path)} title={`Writes ${plural(decisions, 'approved decision')} in docs/adr with context, who decided, the quote and what it replaced`}>
+                          Write decision records
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => onUnlink(l.path)}>Unlink</Button>
+                    </div>
+                  </details>
+                  {l.options.screenshots && <p class="small">Workflow evidence is enabled. Screenshots, timeline and transcript may cover a full recording.</p>}
                   <FolderStarter key={skill} project={project} requested={skill} link={l} workflows={workflows} busy={!!busy}/>
                 </article>
               );
             })}
           </div>
         ) : (
-          <EmptyState art={<IconFolder size={26} />} title="Not saved into any code folder yet">
-            Add a folder to sync skills. Then copy a starter prompt and paste it into a chat in that workspace to check the plan and missing access.
+          <EmptyState art={<IconFolder size={26} />} title="No linked folders">
+            Add the folder you open in your agent. After the first sync, you can copy a starter prompt to check the agent’s plan and access.
           </EmptyState>
         )}
       </section>
@@ -860,8 +801,8 @@ function AgentsTab({
           </article>
           <article class="af-card is-row">
             <div>
-              <div class="fact-title">Live, over MCP</div>
-              <p class="muted small">A connected client can request approved workflows and project facts across this library. For access to just this project, use its workspace skills or its exported file.</p>
+              <div class="fact-title">Live access with MCP</div>
+              <p class="muted small">MCP clients can request approved workflows and facts across the library. To share only this project, use a linked folder or export a file.</p>
             </div>
             <Button size="sm" variant="ghost" onClick={onOpenSettings}>
               Open Settings

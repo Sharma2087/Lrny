@@ -11,6 +11,7 @@ import { startHealth, recordHealth, jobFor, trackCapture, trackProcessing, previ
 import { mkdir } from 'node:fs/promises';
 import { release, userInfo } from 'node:os';
 import { join } from 'node:path';
+import { videoExtensions, transcriptExtensions } from '../shared/import-formats.ts';
 import { windowGlass } from '../shared/glass.ts';
 import { speechReadiness } from '../shared/speech.ts';
 import { listSpeechModels } from '../core/asr/models.ts';
@@ -310,7 +311,7 @@ async function main(): Promise<void> {
 
   const api: Omit<VLApi, 'platform' | 'on' | 'pathForFile'> = {
     ...meetingApi(getLibrary, () => settings, async () => {
-      const result = await dialog.showOpenDialog({ title: 'Choose a meeting transcript', properties: ['openFile'], filters: [{ name: 'Timed transcripts', extensions: ['vtt', 'srt'] }] });
+      const result = await dialog.showOpenDialog({ title: 'Choose a meeting transcript', properties: ['openFile'], filters: [{ name: 'Timed transcripts', extensions: transcriptExtensions }] });
       return result.canceled ? null : result.filePaths[0] ?? null;
     }, () => broadcast('library-changed', { reason: 'meeting-handoff' })),
     listLibrary: snapshot,
@@ -417,7 +418,7 @@ async function main(): Promise<void> {
     pickFile: async (kind) => {
       const r = await dialog.showOpenDialog(mainWindow ?? (undefined as unknown as BrowserWindow), {
         properties: ['openFile'],
-        filters: kind === 'video' ? [{ name: 'Videos', extensions: ['mp4', 'mov', 'webm', 'mkv', 'm4v'] }] : [{ name: 'Transcripts', extensions: ['vtt', 'srt'] }],
+        filters: kind === 'video' ? [{ name: 'Videos', extensions: videoExtensions }] : [{ name: 'Transcripts', extensions: transcriptExtensions }],
       });
       return r.canceled ? null : (r.filePaths[0] ?? null);
     },

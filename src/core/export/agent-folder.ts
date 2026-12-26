@@ -59,7 +59,7 @@ export interface AgentFolderSyncInput {
 export interface AgentFolderSyncResult {
   folder: string;
   written: { path: string; rel: string; kind: 'workflow' | 'knowledge' | 'memory'; slug: string | null }[];
-  /** Folder-relative paths (forward slashes) of everything written: store this and pass it back as `previouslyWritten`. */
+  /** Folder-relative paths of managed copies, including skipped copies retained for retry: store this and pass it back as `previouslyWritten`. */
   writtenRel: string[];
   removed: string[];
   skipped: { what: string; reason: string }[];
@@ -348,11 +348,15 @@ export async function verifyFolderSkill(base: Base, rel: string, project: string
   return dir;
 }
 
+function isRootSkill(root: Root, rel: string): boolean {
+  return rel.startsWith(root.rel + '/') && isSafeSegment(rel.slice(root.rel.length + 1));
+}
+
 /** Removes a skill folder this installation wrote earlier, if it is still a real folder in a skills root with our marker for this project. */
 async function removeSkill(base: Base, rel: string, projectSlug: string): Promise<boolean> {
-  const root = ROOTS.find((r) => rel.startsWith(`${r.rel}/`));
-  const name = root ? rel.slice(root.rel.length + 1) : '';
-  if (!root || !isSafeSegment(name) || (await blocked(base, rel))) return false;
+  const root = ROOTS.find(r => isRootSkill(r, rel));
+  if (!root || await blocked(base, rel)) return false;
+  const name = rel.slice(root.rel.length + 1);
   const dest = abs(base, rel);
   const marker = await readFolderMarker(dest);
   if (!marker || marker.slug !== name || marker.project !== projectSlug) return false;
@@ -411,12 +415,20 @@ export async function syncAgentFolder(input: AgentFolderSyncInput): Promise<Agen
   const result: AgentFolderSyncResult = { folder: base.folder, written: [], writtenRel: [], removed: [], skipped: [] };
   const skip = (what: string, reason: string) => void result.skipped.push({ what, reason });
 
+  const previous = new Set((input.previouslyWritten ?? []).map(normalRel).filter(rel =>
+    MEMORY_FILES.some(file => rel === file.name) || ROOTS.some(root => isRootSkill(root, rel))));
+  const deferred: string[] = [];
   const roots: Root[] = [];
   for (const root of ROOTS) {
-    if (!options[root.option]) continue;
+    const tracked = [...previous].filter(rel => isRootSkill(root, rel));
+    if (!options[root.option] && !tracked.length) continue;
     const reason = await blocked(base, root.rel);
-    if (reason) skip(root.rel, reason);
-    else roots.push(root);
+    if (reason) {
+      // The whole root is unavailable, even for cleanup. Retain prior paths for a later
+      // sync without counting them as published or offering them to a starter prompt.
+      skip(root.rel, reason);
+      deferred.push(...tracked);
+    } else if (options[root.option]) roots.push(root);
   }
 
   // Knowledge first: it is also first in the memory block.
@@ -484,7 +496,6 @@ export async function syncAgentFolder(input: AgentFolderSyncInput): Promise<Agen
     }
   }
 
-  const previous = new Set((input.previouslyWritten ?? []).map(normalRel));
   const placed = new Map<Item, Root[]>();
   for (const item of items) {
     for (const root of roots) {
@@ -504,7 +515,7 @@ export async function syncAgentFolder(input: AgentFolderSyncInput): Promise<Agen
     }
   }
 
-  const current = new Set([...result.written.map((w) => w.rel), ...result.skipped.map(s => s.what)]);
+  const current = new Set([...deferred, ...result.written.map((w) => w.rel), ...result.skipped.map(s => s.what)]);
   for (const rel of previous) {
     if (current.has(rel)) continue;
     try {
@@ -529,7 +540,7 @@ export async function syncAgentFolder(input: AgentFolderSyncInput): Promise<Agen
     else if (block !== null) result.written.push({ path: abs(base, file.name), rel: file.name, kind: 'memory', slug: null });
   }
 
-  result.writtenRel = [...new Set([...result.written.map(w => w.rel), ...result.skipped.map(s => s.what).filter(rel => previous.has(rel))])];
+  result.writtenRel = [...new Set([...result.written.map(w => w.rel), ...deferred, ...result.skipped.map(s => s.what).filter(rel => previous.has(rel))])];
   return result;
 }
 

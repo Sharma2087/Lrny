@@ -26,11 +26,12 @@ export function useEngineRouting(): Record<string, string> {
   return env;
 }
 
-export function DestinationLine({ class: cls, audio = true, onReady }: { class?: string; audio?: boolean; onReady?: (ready:boolean) => void }) {
+/** A supplied transcript can fail to parse. Show the fallback destination without requiring a model up front. */
+export function DestinationLine({ class: cls, audio = true, onReady }: { class?: string; audio?: boolean | 'fallback'; onReady?: (ready:boolean) => void }) {
   const { api, navigate, attempt } = useApp();
   const [models, setModels] = useState<SpeechModelInfo[] | null>(null);
   useEffect(() => {
-    if (!audio) return;
+    if (audio !== true) return;
     let live = true;
     const pending = new Map<string, SpeechModelInfo>();
     const off = api.on('download-progress', m => {
@@ -60,10 +61,10 @@ export function DestinationLine({ class: cls, audio = true, onReady }: { class?:
     else message = `Processing sends screenshots and the transcript to ${where}.`;
   }
   const server = audio && settings?.speechModel === CUSTOM_SPEECH;
-  const readiness = audio && settings && models ? speechReadiness(settings, models) : null;
+  const readiness = audio === true && settings && models ? speechReadiness(settings, models) : null;
   const model = readiness?.selected;
   useEffect(() => {
-    if (!audio || readiness || failed) onReady?.(!audio || !!readiness?.ready);
+    if (audio !== true || readiness || failed) onReady?.(audio !== true || !!readiness?.ready);
   }, [audio, failed, readiness?.ready, onReady]);
   const locked = (local && !server) || blocked;
   return (
@@ -71,18 +72,21 @@ export function DestinationLine({ class: cls, audio = true, onReady }: { class?:
       {locked ? <IconLock size={13} /> : <IconZap size={13} />}
       <span>
         {readiness && !readiness.ready && <span class="speech-disclosure model-readiness">
-          <strong>{onReady ? 'Transcription needs a model.' : 'Record now, transcribe later.'}</strong>{' '}
+          <strong>{model ? 'Transcription needs a model.' : 'Transcription needs setup.'}</strong>{' '}
           {model?.downloading ? `Downloading ${model.name} · ${Math.round(model.receivedBytes / model.sizeBytes * 100)}%` :
-            model ? <><button class="link" type="button"
+            model ? <button class="link" type="button"
               onClick={() => void attempt(() => api.downloadSpeechModel(model.id), 'Check disk space and your connection.')}>
-              {model.error ? 'Retry download' : 'Download'} {model.name} ({bytes(model.sizeBytes)})</button></> :
-            <>Set up transcription before processing. <button class="link" type="button" onClick={() => navigate({ view:'settings', section:'recording' })}>Speech settings</button></>}
-          {' '}{onReady ? 'Wait for the model to include speech. If you process now, spoken steps may be missing.' : 'If it’s missing when you finish, Lrny saves the video and waits.'}
+              {model.error ? 'Retry download' : 'Download'} {model.name} <span class="model-size">({bytes(model.sizeBytes)})</span></button> :
+            <button class="link" type="button" onClick={() => navigate({ view:'settings', section:'recording' })}>Speech settings</button>}
+          {' '}{onReady ? 'Wait for the model to include speech. If you process now, spoken steps may be missing.' : 'You can save the video now and process it later.'}
         </span>}
-        {server && settings && model && <span class="speech-disclosure">
+        {audio === 'fallback' && !server && <span class="speech-disclosure">If Lrny can’t read the transcript, it will try to transcribe the audio.</span>}
+        {server && settings && (model || audio === 'fallback') && <span class="speech-disclosure">
           {settings.localOnly || !settings.speechServer
             ? 'The custom speech server is unavailable. Choose a downloaded model for transcription.'
-            : 'For transcription, your local server receives unmasked audio and could forward it.'}{' '}
+            : audio === 'fallback'
+              ? 'If Lrny can’t read the transcript, your local speech server may receive unmasked audio and could forward it.'
+              : 'For transcription, your local server receives unmasked audio and could forward it.'}{' '}
           <button type="button" class="link" onClick={() => navigate({ view: 'settings', section: 'recording' })}>Speech settings</button>
         </span>}
         {message}{' '}

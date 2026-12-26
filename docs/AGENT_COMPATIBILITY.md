@@ -10,6 +10,8 @@ Local skill locations reviewed against official documentation on 13 December 202
 | ChatGPT Projects and Work | Add the approved Markdown to the intended hosted project’s sources, then ask a new project chat to use it. A downloaded Markdown snapshot needs replacing after a change. In Work, an explicitly attached local project folder can supply files under the active permissions. Continuing a conversation across devices does not upload the whole folder. Tenant policy controls remote access to local equipment. [OpenAI Projects](https://learn.chatgpt.com/docs/projects) · [Workspace control boundaries](https://learn.chatgpt.com/docs/enterprise/roles-and-workspace-permissions) |
 | Claude Projects | Add the reviewed Markdown to *Project knowledge*. New chats in that project can use those sources. The creator controls the project audience subject to the organization’s settings. A file added to knowledge supplies context. Installing a custom skill in Claude is a separate user action. [Claude project knowledge and sharing](https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects) · [Custom Claude skills](https://support.claude.com/en/articles/12512198-how-to-create-custom-skills) |
 
+Use your existing account in the agent where you work. Linking a folder writes local files. The agent decides what it loads and what it sends to its model. Lrny can process the original recording with a different engine, including local models. Review [processing and account options](../README.md#do-i-need-another-subscription) before choosing.
+
 ### Choose what the agent should receive
 
 - **A workflow and the rules behind it.** Use **Project → Agents → Sync now**. Check for skipped items. When both skills sync to the same agent folder, the workflow names the project knowledge skill’s `SKILL.md`. That file links to `references/KNOWLEDGE.md` for the full set of approved facts, risks and sources. Ask the agent to cite relevant fact IDs, flag conflicting rules and check access for the chosen steps. Later approvals can update linked skills.
@@ -22,6 +24,8 @@ Local skill locations reviewed against official documentation on 13 December 202
 2. The checkboxes control which folders receive files. The selectors below them choose what to reference in this prompt. Select **Claude Code** or **Codex or Cursor**, then a workflow or **Project knowledge only**. A single available option appears as text. Check the path and whether the project rules are included.
 3. Choose **Copy starter prompt**. Lrny checks the selected files, workflow version, source membership and any included knowledge against the project. If it cannot verify the copy, use **Sync now** and inspect the skipped items. Keep a teammate’s edits and resolve them together before retrying. Check the destination again if files changed after copying.
 4. Paste into a new chat in that folder and add an example. The prompt names the exact relative file and asks for a plan without calling an external service. It omits the absolute path and recording text. The files the agent reads may still contain quoted evidence. Ask which file it read and check the answer.
+
+If a skill folder becomes unavailable, Lrny leaves it out of new starter prompts. Restore the original folder and use **Sync now**. Lrny rechecks which copies it owns and whether they were edited before updating them. Review anything skipped.
 
 **Files synced** confirms the last write. Skill discovery, tool access and execution happen in the client. When two skills share a name, an explicit file path can disambiguate them if your client permits workspace reads. Follow workspace policy if the skill or file is disabled. [Claude Code skill precedence](https://code.claude.com/docs/en/skills) · [Codex skill scopes](https://learn.chatgpt.com/docs/build-skills)
 
@@ -44,7 +48,9 @@ The local rehearsal exposed two synthetic read tools to Codex and Claude Code. B
 
 ### Step guidance and feedback
 
-For “Where do I check this?”, start with the linked project knowledge skill. Its `references/GUIDE.md` lists approved steps, branches, controls, expected results, access requirements and links by fact ID to `references/KNOWLEDGE.md`. It appears on sync when the project has an approved fact and eligible steps. Verify the branch against the current workflow graph. A folder-only agent can read those files. It cannot submit a report through the folder.
+For “Where do I check this?”, open **Step guide → Copy prompt** in Lrny. Paste it into the agent chat for the linked workspace. Even before you approve any project facts, a synced workflow has `SKILL.md`, `workflow.json` and `references/access.json`. Check the project, revision, step and branch. If the copy is unavailable or mismatched, sync again before following it.
+
+When the project also has an approved knowledge skill, use that for rules and exceptions. Its `references/GUIDE.md` lists approved steps, branches, controls, expected results, access requirements and links by fact ID to `references/KNOWLEDGE.md`. It appears on sync when the project has an approved fact and eligible steps. Verify the branch against the current workflow graph. A folder-only agent can read those files. It cannot submit a report through the folder.
 
 With the optional local Lrny MCP server, use `get_project_knowledge` with `project`, `includeGuide: true` and optional search words in `query`. The index returns up to 40 matching steps. For one step, pass the exact identifiers from the approved workflow. This example uses fictional IDs.
 
@@ -53,6 +59,8 @@ With the optional local Lrny MCP server, use `get_project_knowledge` with `proje
 ```
 
 This focused lookup returns the step and its approved lessons. It rejects a different version or project. Check project-wide rules separately. Use `check_workflow_access` with the session’s actual capabilities. Ask which connection and scope to use if they are unclear. A walkthrough should explain what to do without performing the action.
+
+For an unanswered workflow question, use `report_gap` with permission. In Lrny, check what is missing and answer the workflow question. To keep an answer as a project rule, use **Approve my answer** on an open question in **Project → Ask**. These are separate ways to contribute.
 
 After a successful run, ask the user before submitting a short lesson through `report_workflow_result`. Keep tool approval enabled in the host. Example arguments follow.
 

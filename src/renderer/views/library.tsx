@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 // Library: workflow cards, projects and recordings, with empty states that teach what to do first.
-import { inboxAction, inboxTotal, inboxMessage, type InboxItem } from '../../core/inbox.ts';
+import { inboxAction, inboxTotal, type InboxItem } from '../../core/inbox.ts';
 import { useEffect, useState } from 'preact/hooks';
 import type { LibraryCollection } from '../../shared/routes.ts';
 import type { InstallTarget } from '../../core/schemas.ts';
 import type { ProcessingState, ProjectSummary, RecordingSummary, WorkflowSummary } from '../../shared/api.ts';
 import { WorkflowThumbnail } from '../components/graph.tsx';
 import { IconClock, IconTiles, IconRows, IconChat, IconBulb, IconCheckCircle, IconChevronRight, IconFilm, IconFlag, IconFolder, IconImport, IconPlus, IconRecord, IconSearch } from '../components/icons.tsx';
-import { Badge, Button, Confidence, EmptyState, Loading, Notice, StateBadge, StatusBadge, Tabs, cx } from '../components/ui.tsx';
+import { Badge, Button, EmptyState, Loading, Notice, StateBadge, StatusBadge, Tabs } from '../components/ui.tsx';
 import { duration, plural, sourceLabel, when } from '../format.ts';
 import { useApp } from '../state.tsx';
 import { NewProjectDialog, ProjectChip } from './project-pick.tsx';
@@ -28,6 +28,7 @@ export function LibraryView({ query, setQuery }: { query: string; setQuery: (val
     setCompact(list);
     try { localStorage.setItem('vl.workflowView', list ? 'list' : 'grid'); } catch { /* Session only. */ }
   }
+  const [page, setPage] = useState({ key: '', limit: 24 });
   const [creatingSkill, setCreatingSkill] = useState(false);
   const [creating, setCreating] = useState(false);
 
@@ -48,30 +49,28 @@ export function LibraryView({ query, setQuery }: { query: string; setQuery: (val
   const shown = q ? workflows.filter((w) => `${w.title} ${w.summary} ${w.apps.join(' ')}`.toLowerCase().includes(q)) : workflows;
   const empty = recordings.length === 0 && workflows.length === 0 && projects.length === 0;
   const collection: LibraryCollection = (route.view === 'library' && route.collection) || (workflows.length ? 'workflows' : recordings.length ? 'recordings' : 'projects');
+  const key = collection + '/' + (collection === 'workflows' ? q : '');
+  const limit = key === page.key ? page.limit : 24;
+  const total = collection === 'workflows' ? shown.length : collection === 'recordings' ? recordings.length : projects.length;
   const chooseCollection = (value: LibraryCollection) => navigate({ view: 'library', collection: value });
   const projectTitle = (slug: string | null) => (slug ? (projects.find((p) => p.slug === slug)?.title ?? null) : null);
 
   return (
     <div class="page library-page">
       <header class="page-head">
-        <div>
+        <div class="title-row">
           <h1>Library</h1>
-          <p class="page-sub">
-            <button type="button" class="link is-quiet" title={labels.reveal} onClick={() => void attempt(() => api.revealPath(library.library), `Open ${labels.fileManager} and go to ${library.library}.`)}>
-              <IconFolder size={13} /> {library.library.replace(/^\/Users\/[^/]+/, '~')}
-            </button>
-          </p>
+          <Button variant="ghost" size="sm" icon={<IconFolder size={16}/>} label={labels.reveal}
+            title={labels.reveal + '\n' + library.library.replace(/^\/Users\/[^/]+/, '~')}
+            onClick={() => void attempt(() => api.revealPath(library.library), `Open ${labels.fileManager} and go to ${library.library}.`)} />
         </div>
         <div class="page-actions">
-          {!empty && <>
-            <Button icon={<IconImport size={15} />} onClick={() => navigate({ view: 'import' })}>
-              Import video
-            </Button>
-            <Button icon={<IconRecord size={15} />} onClick={() => navigate({ view: 'record', mode: 'screen' })}>
-              Record a task
-            </Button>
-          </>}
-          <Button variant="primary" icon={<IconPlus size={15}/>} class="create-skill" onClick={() => setCreatingSkill(true)}>Create skill</Button>
+          {!empty && collection === 'recordings' ? <>
+            <Button icon={<IconImport size={15} />} onClick={() => navigate({ view: 'import' })}>Import video</Button>
+            <Button variant="primary" icon={<IconRecord size={15} />} onClick={() => navigate({ view: 'record', mode: 'screen' })}>Record a task</Button>
+          </> : !empty && collection === 'projects' ?
+            <Button variant="primary" icon={<IconPlus size={15} />} onClick={() => setCreating(true)}>New project</Button> :
+            <Button variant={empty ? 'secondary' : 'primary'} icon={<IconPlus size={15}/>} class="create-skill" onClick={() => setCreatingSkill(true)}>Create skill</Button>}
         </div>
       </header>
       {creatingSkill && <CreateSkill onClose={() => setCreatingSkill(false)}/>}
@@ -100,20 +99,19 @@ export function LibraryView({ query, setQuery }: { query: string; setQuery: (val
                 <button type="button" title="Compact list" aria-label="Compact list" aria-pressed={compact} onClick={() => chooseView(true)}><IconRows size={15}/></button>
               </div>
             </div>}
-            {collection === 'projects' && projects.length > 0 && <Button size="sm" variant="ghost" icon={<IconPlus size={14} />} onClick={() => setCreating(true)}>New project</Button>}
           </div>
           {collection === 'workflows' && <div role="tabpanel" id="library-collection" aria-labelledby="library-collection-tab-workflows">
             {workflows.length === 0 ? (
               <EmptyState title="No workflows yet">
                 {recordings.some((r) => r.status === 'processing')
-                  ? 'A recording is being processed — its workflows appear here when it finishes.'
-                  : 'Choose Create skill to start with a new or saved recording. Process it to see your draft workflows here.'}
+                  ? 'Your workflows will appear here when processing finishes.'
+                  : 'Choose Create skill to start from a new or saved recording.'}
               </EmptyState>
             ) : shown.length === 0 ? (
               <p class="muted">No workflow matches “{query}”. <button type="button" class="link" onClick={() => setQuery('')}>Clear filter</button></p>
             ) : (
               <div class={compact ? 'workflow-list' : 'card-grid'}>
-                {shown.map((w) => (
+                {shown.slice(0, limit).map((w) => (
                   <WorkflowCard key={w.slug} w={w} compact={compact} onOpen={() => navigate({ view: 'workflow', slug: w.slug, tab: 'steps' })} />
                 ))}
               </div>
@@ -121,19 +119,12 @@ export function LibraryView({ query, setQuery }: { query: string; setQuery: (val
           </div>}
           {collection === 'projects' && <div role="tabpanel" id="library-collection" aria-labelledby="library-collection-tab-projects">
             {projects.length === 0 ? (
-              <EmptyState
-                title="Create your first project"
-                actions={
-                  <Button icon={<IconPlus size={15} />} onClick={() => setCreating(true)}>
-                    New project
-                  </Button>
-                }
-              >
-                Group related recordings and review their decisions and facts together.
+              <EmptyState title="Create your first project">
+                Group recordings, workflows and decisions in a shared knowledge base.
               </EmptyState>
             ) : (
-              <div class="card-grid">
-                {projects.map((p) => (
+              <div class="project-list">
+                {projects.slice(0, limit).map((p) => (
                   <ProjectCard key={p.slug} p={p} onOpen={() => navigate({ view: 'project', slug: p.slug, tab: 'knowledge' })} />
                 ))}
               </div>
@@ -144,11 +135,15 @@ export function LibraryView({ query, setQuery }: { query: string; setQuery: (val
               <EmptyState title="No recordings">Workflows stay after their recordings are deleted. Record or import a new one any time.</EmptyState>
             ) : (
               <div class="rec-list">
-                {recordings.map((r) => (
+                {recordings.slice(0, limit).map((r) => (
                   <RecordingRow key={r.id} r={r} p={processing[r.id] ?? null} projectTitle={projectTitle(r.project)} onOpen={() => navigate({ view: 'recording', id: r.id })} />
                 ))}
               </div>
             )}
+          </div>}
+          {total > limit && <div class="collection-more">
+            <Button size="sm" onClick={() => setPage({ key, limit: limit + 24 })}>Show {Math.min(24, total - limit)} more</Button>
+            <span class="muted small">{limit} of {total}</span>
           </div>}
         </section>
       )}
@@ -169,15 +164,15 @@ export function LibraryView({ query, setQuery }: { query: string; setQuery: (val
 function WaitingForYou({ items }: { items: InboxItem[] }) {
   const { navigate } = useApp();
   const [expanded, setExpanded] = useState(false);
-  if (!items.length) return <p class="inbox-clear"><IconCheckCircle size={16} /> {inboxMessage(items)}</p>;
+  if (!items.length) return null;
   const icons = { workflow: IconCheckCircle, questions: IconChat, assumptions: IconBulb, flagged: IconFlag, facts: IconCheckCircle };
-  const visible = expanded ? items : items.slice(0, 3);
+  const visible = expanded ? items : items.slice(0, 2);
   return (
     <section class="inbox" aria-labelledby="inbox-title">
       <div class="section-head">
         <h2 id="inbox-title">Waiting for you <span class="section-count">{inboxTotal(items)}</span></h2>
-        {items.length > 3 && <button type="button" class="link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          {expanded ? 'Show less' : 'Show all groups (' + items.length + ')'}
+        {items.length > 2 && <button type="button" class="link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Show less' : 'Show ' + (items.length - 2) + ' more'}
         </button>}
       </div>
       <ul class="inbox-list">
@@ -187,7 +182,7 @@ function WaitingForYou({ items }: { items: InboxItem[] }) {
             <button class="inbox-row" type="button" onClick={() => navigate(item.route)}>
               <Icon size={15} class={item.kind === 'flagged' ? 'inbox-flag' : ''} />
               <strong>{inboxAction(item)}</strong><span class="inbox-subject">{item.title}</span>
-              <span class="inbox-count">{item.count}</span><IconChevronRight size={13} />
+              <span class="inbox-count">{item.count > 1 ? item.count : null}</span><IconChevronRight size={13} />
             </button>
           </li>;
         })}
@@ -196,60 +191,44 @@ function WaitingForYou({ items }: { items: InboxItem[] }) {
   );
 }
 
-export function ProjectCard({ p, onOpen }: { p: ProjectSummary; onOpen: () => void }) {
+function ProjectCard({ p, onOpen }: { p: ProjectSummary; onOpen: () => void }) {
   const { library } = useApp();
-  const f = p.facts;
   const waiting = inboxTotal((library?.inbox ?? []).filter(item => item.route.view === 'project' && item.route.slug === p.slug));
   return (
-    <button type="button" class="wf-card pj-card" onClick={onOpen}>
-      <div class="wf-card-top">
-        {waiting ? <StateBadge tone="warning">{plural(waiting, 'fact')} to review</StateBadge>
-          : f.total ? <StateBadge tone="success">Facts reviewed</StateBadge> : <Badge>No facts yet</Badge>}
-      </div>
-      <h3 class="wf-card-title">{p.title}</h3>
-      <p class="wf-card-summary">{p.description || <span class="muted">No description</span>}</p>
-      <div class="wf-card-meta">
-        <span>{f.approved} approved</span>
-        {f.stale ? (
-          <span class="is-warn" title="Approved, but nothing has confirmed them for 120 days">
-            {f.stale} possibly stale
-          </span>
-        ) : null}
-      </div>
-      <div class="wf-card-foot">
-        <span class="muted small">
-          {plural(p.recordings, 'recording')} · {plural(p.workflows, 'workflow')}
+    <button type="button" class="project-row" onClick={onOpen}>
+      <IconFolder size={19} />
+      <span class="project-row-body">
+        <strong>{p.title}</strong>
+        {p.description && <span class="small">{p.description}</span>}
+        <span class="wf-card-meta">
+          {!!p.recordings && <span>{plural(p.recordings, 'recording')}</span>}
+          {!!p.workflows && <span>{plural(p.workflows, 'workflow')}</span>}
+          {!!p.facts.approved && <span>{plural(p.facts.approved, 'approved fact')}</span>}
+          {!!p.facts.stale && <span class="is-warn" title="No confirmation in 120 days">{p.facts.stale} possibly stale</span>}
         </span>
-        <span class="muted small">{when(p.updatedAt)}</span>
-      </div>
+      </span>
+      {!!waiting && <StateBadge tone="warning">{waiting} to review</StateBadge>}
+      <IconChevronRight size={16} />
     </button>
   );
 }
 
 export function WorkflowCard({ w, onOpen, compact }: { w: WorkflowSummary; onOpen: () => void; compact?: boolean }) {
+  const installed = w.installedTo.map(t => TARGET_LABEL[t]).join(', ');
   return (
     <button type="button" class="wf-card" onClick={onOpen}>
       {!compact && w.preview && <WorkflowThumbnail preview={w.preview} />}
       <div class="wf-card-top">
-        <StatusBadge status={w.status} />
-        {w.installedTo.length ? <span class="wf-card-installed">In {w.installedTo.map((t) => TARGET_LABEL[t]).join(', ')}</span> : null}
+        <h3 class="wf-card-title">{w.title}</h3>
+        <IconChevronRight class="muted" size={15}/>
       </div>
-      <h3 class="wf-card-title">{w.title}</h3>
-      {!compact && <p class="wf-card-summary">{w.summary}</p>}
+      {!compact && w.summary && <p class="wf-card-summary" title={w.summary}>{w.summary}</p>}
       <div class="wf-card-meta">
+        <StatusBadge status={w.status} />
         <span>{plural(w.steps, 'step')}</span>
-        {w.decisions ? <span>{plural(w.decisions, 'decision')}</span> : null}
-        {w.lowConfidence ? <span class="is-warn">{w.lowConfidence} to check</span> : null}
-      </div>
-      <div class="wf-card-foot">
-        <span class="wf-confidence"><Confidence value={w.confidence} /> confidence</span>
-        <span class="chips">
-          {w.apps.slice(0, 3).map((a) => (
-            <span key={a} class="chip">
-              {a}
-            </span>
-          ))}
-        </span>
+        {!!w.decisions && <span>{plural(w.decisions, 'decision')}</span>}
+        {!!w.lowConfidence && <span class="is-warn">{w.lowConfidence} to check</span>}
+        {installed && <span class="wf-card-installed" title={installed}>In {installed}</span>}
       </div>
     </button>
   );
@@ -307,12 +286,12 @@ export function RecordingRow({ r, p, onOpen, projectTitle }: { r: RecordingSumma
           {r.project && projectTitle ? <ProjectChip slug={r.project} title={projectTitle} /> : null}
         </span>
         <span class="rec-row-meta">
-          {when(r.createdAt)} · {sourceLabel(r)} · {duration(r.durationSec)}
-          {r.warnings.length ? <span class="is-warn"> · {plural(r.warnings.length, 'warning')}</span> : null}
+          <span>{when(r.createdAt)}</span><span>{sourceLabel(r)}</span><span>{duration(r.durationSec)}</span>
+          {r.warnings.length ? <span class="is-warn">{plural(r.warnings.length, 'warning')}</span> : null}
         </span>
       </span>
       <RecordingStatus status={r.status} p={p} />
-      {!p?.running && <span class={cx('rec-row-count', !r.workflows.length && 'muted')}>{plural(r.workflows.length, 'workflow')}</span>}
+      {!p?.running && <span class="rec-row-count">{r.workflows.length ? plural(r.workflows.length, 'workflow') : null}</span>}
       <IconChevronRight size={16} class="muted" />
     </button>
   );

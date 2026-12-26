@@ -111,7 +111,7 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <header><a class="brand" href="#start"><img alt="" src="../../assets/lrny.svg">Lrny</a><span class="edition">Desktop user guide</span></header>
 <main>
 <h1>Teach an agent<br><em>how you work</em></h1>
-<p class="lead">Turn a screen demonstration or a meeting into a skill you can check, share and use in your next project.</p>
+<p class="lead">Turn demos and meetings into skills. Give your agents the project rules and lessons you approve along the way.</p>
 <a class="cover-story" href="#handoff" aria-label="See how a recorded exception becomes an approved skill on page 16">
 <svg viewBox="0 0 708 432" width="708" height="432" role="img" aria-label="A recording shows receipt 4107 and payment 4170. The reviewer turns the spoken exception into a skill that stops on a mismatch.">
   <defs>
@@ -251,7 +251,7 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <h1>Create your first skill</h1>
 <p class="lead">Try a short demonstration with sample data. Show a failed job, explain what the error means and describe what you would do if the cause were different.</p>
 <figure style="--limit:395px"><div class="frame"><img src="images/create.png" alt="Choose how to teach a skill from a demo or a transcript."></div><figcaption>Choose an existing recording when one is available. A transcript opens a private meeting review.</figcaption></figure><ol class="steps">
-<li><p><b>Choose Create skill in Library.</b> To start in a project, choose <b>Add recording</b> there. Check the <a href="#privacy">processing destination</a> before recording or importing.</p></li>
+<li><p><b>Choose Create skill in Library.</b> If needed, switch to <b>Workflows</b> first. In a project, use <b>Add recording</b>. Check the <a href="#privacy">processing destination</a> before recording or importing.</p></li>
 <li><p><b>Open Add details.</b> Name the task “Triage a failed build”. Check the project or create “Build reliability” under <b>New project…</b>. Explain the decision as you work.</p></li>
 <li><p><b>Choose a draft.</b> One recording can yield several workflows. In <b>Library → Workflows</b>, use <b>Show maps</b> to compare branches or <b>Compact list</b> to scan titles.</p></li>
 </ol><aside><b>What to expect.</b> A draft stays in Lrny. <a href="#trace">Trace a path</a> to try the logic, then <a href="#review">review and approve</a> the instructions before sharing them.</aside>
@@ -284,10 +284,10 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <h1>Set up the two model roles</h1>
 <p class="lead">Use a vision model to read the screen and a reasoning model to write the workflow. The same model can do both if it supports images and text.</p>
 <figure style="--limit:430px"><div class="frame"><img src="images/engines.png" alt="Both roles use one local server here. Replace the example model names with IDs your server offers."></div><figcaption>Both roles use one local server here. Replace the example model names with IDs your server offers.</figcaption></figure><ol class="steps">
-<li><p><b>Start your model server.</b> Under each role, choose <b>Custom endpoint (OpenAI-compatible)</b>. Enter a model ID and its base URL, such as <code>http://localhost:1234/v1</code> for LM Studio or <code>http://localhost:11434/v1</code> for Ollama.</p></li>
+<li><p><b>Start your model server.</b> Under each role, choose <b>Custom endpoint</b>. Enter a model ID and the OpenAI-compatible base URL, such as <code>http://localhost:1234/v1</code> for LM Studio or <code>http://localhost:11434/v1</code> for Ollama.</p></li>
 <li><p><b>Check both destination labels.</b> For a company endpoint, use its approved HTTPS address. Save a required key under <b>Connections</b> for that server. A blank URL selects OpenAI.</p></li>
 <li><p><b>Choose Test call for each role.</b> This checks connectivity without sending recordings. Use a short sample to check image reading and workflow quality.</p></li>
-</ol><aside><b>Using an existing agent?</b> Read the <a href="#policy">account guidance</a>. You can give the skill to a different agent later.</aside>
+</ol><aside><b>Already use Codex or Claude Code?</b> Keep your account for agent chats. Choose how Lrny processes recordings separately. See <a href="#policy">account guidance</a>.</aside>
 </main>
 <footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">05 / 31</span><nav class="paging" aria-label="Pages"><a href="#privacy">← Previous</a><a href="#speech">Next →</a></nav></footer>
 </article>
@@ -332,7 +332,7 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <h1>Record a demonstration</h1>
 <p class="lead">Record a single window for one app or a display for several. Close unrelated windows and hide credentials.</p>
 <figure style="--limit:395px"><div class="frame"><img src="images/record.png" alt="A Mac window selected with Record silently on and a speech model available to download."></div><figcaption>Record silently captures app sound. Other tabs in the same app may be included.</figcaption></figure><ol class="steps">
-<li><p><b>Choose the source.</b> Select a window thumbnail and verify its name beside <b>Start recording</b>. Under <b>Add details</b>, enter a task title, context and project.</p></li>
+<li><p><b>Choose the source.</b> Select a window thumbnail and check its name above the sound controls. Under <b>Add details</b>, enter a task title, context and project.</p></li>
 <li><p><b>Choose the sound.</b> On supported Macs, <b>Record silently</b> mutes the selected app and leaves your microphone off. For narration, turn it off and choose <b>Include my microphone</b>. Get consent and check the <a href="#privacy">destination</a>.</p></li>
 <li><p><b>Start recording.</b> Look for <b>Sound detected</b> when you expect audio. For long sessions, see <a href="#resume">idle detection</a>. Choose <b>Stop recording</b> and wait for Lrny to check the saved file.</p></li>
 </ol><aside><b>Need speech?</b> Download the <a href="#speech">speech model</a> here. You can start recording now. If the model is missing when you finish, process the saved video from Library once it’s ready.</aside>
@@ -347,9 +347,9 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <h1>Use a saved video or playback link</h1>
 <p class="lead">Have only a VTT or SRT file? Choose <a href="#meeting">Review a transcript</a> in Import.</p>
 <figure style="--limit:427px"><div class="frame"><img src="images/import.png" alt="A paired video and transcript, with the task and destination project filled in."></div><figcaption>A paired video and transcript, with the task and destination project filled in.</figcaption></figure><ol class="steps">
-<li><p><b>Import → Choose a video…</b> Select an MP4, MOV, WebM or MKV. Choose <b>Add a transcript…</b> for matching VTT or SRT captions. Check the timing if the video was trimmed.</p></li>
-<li><p>Name the task and choose a project. Check <b>Before you import</b>. Use <b>Change</b> to check the engines, then <b>Video import</b> to return. Confirm consent and select <b>Import video</b>.</p></li>
-</ol><h2>When you have a link</h2><p>Choose <b>Record → Link</b>, paste an authorized playback URL and choose <b>Open</b>. Check the page, confirm consent and leave <b>Record silently</b> on. Choose <b>Start recording</b> and play the video. Only that page is captured. Other apps and your microphone stay out. Stop live streams manually.</p>
+<li><p><b>Import → Choose a video…</b> Select an MP4, MOV, WebM, MKV or M4V. Choose <b>Add a transcript…</b> for matching VTT or SRT captions. Check the timing if the video was trimmed.</p></li>
+<li><p>Open <b>Add details</b> to name the task and choose a project. Check the destination under <b>Before you import</b>. Use <b>Change</b> to switch engines. Confirm consent and select <b>Import video</b>.</p></li>
+</ol><h2>When you have a link</h2><p>Choose <b>Record → Link</b>, paste an authorized playback URL and choose <b>Open</b>. Check the page, confirm consent and leave <b>Record silently</b> on. Choose <b>Start recording</b> and play the video. Only that page is captured. <b>Listen in</b> and <b>Mute playback</b> change what you hear. Stop live streams manually.</p>
 </main>
 <footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">09 / 31</span><nav class="paging" aria-label="Pages"><a href="#record">← Previous</a><a href="#reader">Next →</a></nav></footer>
 </article>
@@ -469,7 +469,7 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <h1>Resolve conflicting instructions</h1>
 <p class="lead">One recording says a test suite fits in 2 GB. A newer demonstration says it needs about 3.5 GB. Check the environment and dates before changing what your agent knows.</p>
 <figure style="--limit:411px"><div class="frame"><img src="images/fact.png" alt="Review facts puts conflicting accounts and the evidence behind them together."></div><figcaption>Review facts puts conflicting accounts and the evidence behind them together.</figcaption></figure><ol class="steps">
-<li><p>Open a recording’s <b>Project</b> card to see the facts that cite it. Select a fact, or choose <b>Review facts</b> in the project. Compare sources and dates on flagged items.</p></li>
+<li><p>Expand <b>Project facts</b> on a recording and select a fact. In <b>Project → Knowledge</b>, compare sources on flagged items or choose <b>All → Review facts</b> for the whole queue.</p></li>
 <li><p>Choose <b>Keep this</b> or <b>Keep the other</b> if only one is correct. If both are true in different environments, choose <b>Keep both</b> and edit each fact to identify its scope. Use <b>Skip</b> if you need an owner’s answer.</p></li>
 <li><p>Check the wording in <b>Knowledge</b>. Approve the drafts you verified. If another recording changes the list, check it again before approving.</p></li>
 </ol><aside><b>What agents can see.</b> An existing approved fact can remain available during a disagreement. Resolve a risky conflict before relying on an agent to act on that rule.</aside>
@@ -482,12 +482,12 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <main>
 <p class="route">Project  /  Ask</p>
 <h1>Diagnose a problem with Ask</h1>
-<p class="lead">Ask one question you can verify. “Who decides whether to quarantine a flaky test?”</p>
-<figure style="--limit:388px"><div class="frame"><img src="images/ask.png" alt="The answer labels a guess and leaves the approval question open."></div><figcaption>The answer labels a guess and leaves the approval question open.</figcaption></figure><ol class="steps">
-<li><p>Check the engine beside <b>Ask</b>. It receives your question, project title, description and matching sources, which can include recording drafts. Select <b>Change</b> to switch engines.</p></li>
-<li><p>Read the cited evidence, confidence and assumptions. Open a source to check the wording. Treat <b>A guess</b> and <b>Not covered by this project</b> as reasons to pause.</p></li>
-<li><p>If you know the missing rule, enter one precise sentence with its scope. Choose <b>Add what I know</b> only when it is ready to share. This saves approved project knowledge under your name.</p></li>
-</ol><aside><b>Find existing material without a model call.</b> Use <a href="#walkthrough">Step guide</a> to find a control in an approved workflow. For the whole library, use ⌘K on Mac or Ctrl+K on Windows.</aside>
+<p class="lead">“Who decides whether a flaky test gets quarantined?”</p>
+<figure style="--limit:438px"><div class="frame"><img src="images/ask.png" alt="Ask cites a timeout procedure and flags the missing approval rule."></div><figcaption>The source explains how to check for a flaky test. It leaves the approver unnamed.</figcaption></figure><ol class="steps">
+<li><p>Check the engine beside <b>Ask</b>. It receives your question, project title, description and matching sources, which can include recording drafts. Select <b>Change engine</b> to switch.</p></li>
+<li><p>Open a citation and check the wording. When no citation matches, <b>Unverified</b> leaves the question open. Check the rule with the owner.</p></li>
+<li><p>Enter the confirmed rule. Choose <b>Approve my answer</b> to save it and share it with linked workspaces. Check sync in <a href="#folders">Agents</a>. Ask again to see the new source.</p></li>
+</ol><aside><b>Find existing material without a model call.</b> Use <a href="#walkthrough">Step guide</a> for controls, or search the library with ⌘K on Mac or Ctrl+K on Windows.</aside>
 </main>
 <footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">18 / 31</span><nav class="paging" aria-label="Pages"><a href="#facts">← Previous</a><a href="#runbook">Next →</a></nav></footer>
 </article>
@@ -505,7 +505,7 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <li><p>Choose <b>Add 1 draft</b>. Under <b>Just added</b>, check the filename, heading, line and scope. Edit sensitive wording or reject the draft. Choose <b>Approve</b> to share it with linked agents.</p></li>
 </ol>
 
-<aside><b>When the runbook changes,</b> select it again. Lrny skips matching text at the same scope. Changed text at the same source location can <a href="#facts">flag a conflict</a>. Check the original if lines have moved.</aside>
+<aside><b>When the runbook changes,</b> select it again. Lrny skips matching passages in the same scope. Case changes matter. Check <a href="#facts">conflicts</a> at the same location and compare the original if lines moved.</aside>
 </main>
 <footer><a href="#contents"><svg width="15" height="15" aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5"><path d="M1 3h2m2 0h10M1 8h2m2 0h10M1 13h2m2 0h10"/></svg>Contents</a><span class="folio">19 / 31</span><nav class="paging" aria-label="Pages"><a href="#ask">← Previous</a><a href="#feedback">Next →</a></nav></footer>
 </article>
@@ -536,7 +536,7 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <figure style="--limit:364px"><div class="frame"><img src="images/stepguide.png" alt="Searching “deployment ID” finds step 5 through its approved lesson, k15."></div><figcaption>Searching “deployment ID” finds step 5 through its approved lesson, k15.</figcaption></figure>
 <ol class="steps">
 <li><p>In <b>Step guide</b>, search by app, control or a few words from the lesson. Read the expected result and required access. This search uses no model.</p></li>
-<li><p>Choose <a href="#stepmap"><b>Open step</b></a> to inspect the graph, or <b>Copy prompt</b> and paste it into a chat in the <a href="#folders">linked workspace</a>. The prompt identifies this project, workflow version and step.</p></li>
+<li><p>Choose <a href="#stepmap"><b>Open step</b></a> to inspect the graph, or <b>Copy prompt</b> and paste it into a chat in the <a href="#folders">linked workspace</a>. The prompt identifies the step and version. It can use the synced workflow alone.</p></li>
 <li><p>Ask which available tools can read this deployment. Confirm the account and environment.</p></li>
 </ol>
 <h2>Example agent reply</h2><p>“Open Deployments in BuildBoard. Match the staging job ID to the new deployment and check for Live. To verify it for you, I need read access to that staging project.”</p>
@@ -551,7 +551,7 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <p class="route">Workflow  /  Steps  /  Project knowledge</p>
 <h1>Trace a lesson to its source</h1>
 <p class="lead">The restart succeeded once. Before relying on that lesson again, check which branch, environment and workflow version it belongs to.</p>
-<figure style="--limit:432px"><div class="frame"><img src="images/stepmap.png" alt="The selected step shows the approved lesson above the service and access details."></div><figcaption>The selected step shows the approved lesson above the service and access details.</figcaption></figure>
+<figure style="--limit:432px"><div class="frame"><img src="images/stepmap.png" alt="The selected step shows the approved lesson above the editable fields."></div><figcaption>The selected step shows the approved lesson above the editable fields.</figcaption></figure>
 <ol class="steps">
 <li><p><b>Follow the graph.</b> Check that the pending job met the time limit at step 3. Step 4 restarts the job. Step 5 checks the result. Read access for step 5 cannot authorize step 4.</p></li>
 <li><p><b>Select the fact ID</b> under <b>Project knowledge</b>. Choose <b>View source</b> to inspect the original check. If the evidence is weak, reopen the fact for review.</p></li>
@@ -570,7 +570,7 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <p class="lead">Share approved skills with Claude Code, Codex or Cursor. Each workflow can point to the rules approved for the same project.</p>
 <figure style="--limit:280px"><div class="frame"><img src="images/project.png" alt="The linked workspace shows a draft held for review and an approved workflow for Codex or Cursor."></div><figcaption>Checkboxes control sync. The selectors choose the files to reference in a new chat.</figcaption></figure><ol class="steps">
 <li><p>In <b>Project → Agents</b>, choose <b>Add a folder…</b>. Pick the workspace you open in your agent. Check who can read it.</p></li>
-<li><p>Enable the destinations you need. Choose <b>Sync now</b> and check skipped files. <b>Files synced</b> confirms the write. Your agent still needs permission to read them.</p></li>
+<li><p>Choose destinations under <b>Sync settings</b>. Choose <b>Sync now</b> and check skipped files. <b>Files synced</b> confirms the write. Your agent still needs permission to read them.</p></li>
 <li><p>Select the agent and skill, or <b>Project knowledge only</b>. Check the path. Choose <b>Copy starter prompt</b>, paste into a new chat in this folder and add your case. Ask for the rule and any missing access.</p></li>
 </ol><h2>For an approved meeting outcome</h2><p>Under <b>Meeting handoffs</b>, use <b>Choose destination → Preview copy</b>. Check the path, then <b>Copy skill</b>. Ask “The receipt says 4107, the payment says 4170. Who reviews this?” Expect a stop for the returns lead. Replace this copy if the rule changes.</p><aside class="warn"><b>Before enabling evidence.</b> Workflow evidence can include cited screenshots, a timeline and a transcript covering the full recording. A receiving agent may send these files to its provider.</aside>
 </main>
@@ -696,11 +696,11 @@ code{font:.91em var(--mono);overflow-wrap:anywhere}
 <p class="route">Record  /  Library  /  Recordings</p>
 <h1>Check an ending or resume</h1>
 <p class="lead">A quiet ending and a stalled draft need different checks. Open the recording to see what was captured and how far processing got.</p>
-<figure style="--limit:348px"><div class="frame"><img src="images/resume.png" alt="Example recording with three of four tasks saved, Resume in the upper right and Check ending below the error."></div><figcaption>In this example the transcript stops 20 minutes before the video ends. The file is intact.</figcaption></figure>
+<figure style="--limit:348px"><div class="frame"><img src="images/resume.png" alt="A cloud sign-in error and a warning that the transcript ended with 41 minutes of video left."></div><figcaption>Check the original video for missed speech. Fix the cloud sign-in before choosing Resume.</figcaption></figure>
 <ol class="steps">
 <li><p><b>For an unattended meeting,</b> enable <b>Auto-stop when idle</b> before recording. After sound has been detected, 20 quiet minutes with a still picture start a one-minute countdown. <b>Keep recording</b> disables it for this session. The default is a reminder.</p></li>
 <li><p><b>Listen to the ending.</b> A long gap can mean missing speech. Use <b>Check ending</b> or open the original file. Lrny keeps the quiet footage. A missing audio signal from the start can prevent automatic stopping.</p></li>
-<li><p><b>Resume processing.</b> In Library, task counts track the current stage. The percentage covers the full run. <b>Resume</b> checks saved work and reuses matching drafts. <b>Run summary</b> keeps usage across attempts.</p></li>
+<li><p><b>Resume processing.</b> Library shows completed stages and the overall estimate. <b>Resume</b> reuses matching drafts. Under <b>Recording details</b>, <b>Run summary</b> keeps usage across attempts.</p></li>
 </ol>
 <aside class="warn"><b>If the saved results no longer match,</b> restore the previous settings or choose <b>Reprocess changes</b>. Check the engine first. Reprocessing can send data and use more tokens. For repeated failures, review <a href="#diagnostics">Diagnostics</a>.</aside>
 </main>

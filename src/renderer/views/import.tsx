@@ -4,12 +4,13 @@
 // Import: a video from Teams, Zoom, Webex, Loom or any screen recorder, with an optional .vtt/.srt transcript.
 // Importing copies it into the library and starts processing.
 import { useEffect, useState } from 'preact/hooks';
+import { videoFormats } from '../../shared/import-formats.ts';
 import { onDropped, takeDropped } from '../dropped.ts';
 import { IconArrowRight, IconFile, IconFilm, IconImport, IconX } from '../components/icons.tsx';
-import { Button, Card, Checkbox, Field, TextArea, TextInput, cx } from '../components/ui.tsx';
+import { Button, Checkbox, cx } from '../components/ui.tsx';
 import { basename, stripExtension } from '../format.ts';
 import { useApp } from '../state.tsx';
-import { CaptureReturn, ProjectField, useRememberedProject } from './record-about.tsx';
+import { AboutCard, CaptureReturn, useRememberedProject } from './record-about.tsx';
 import { MeetingIntake } from './meetings.tsx';
 import { useSetupField } from '../setup-draft.ts';
 import { DestinationLine } from './destination-line.tsx';
@@ -76,99 +77,62 @@ export function ImportView() {
     }
   };
 
-  const missing = !video ? 'Choose a video to import.' : !consent ? 'Confirm that everyone in the recording agreed.' : null;
-
   return (
-    <div class="page record-page">
+    <div class="page page-narrow record-page">
       {meeting && <MeetingIntake file={meeting.file} onClose={() => setMeeting(null)} />}
       <CaptureReturn />
       <header class="page-head">
-        <div>
-          <h1>Import a video</h1>
-          <p class="page-sub">Choose a recording. Lrny drafts a workflow for each task it finds, with steps and questions for you to review.</p>
-        </div>
+        <h1>Import a video</h1>
+        <Button variant="ghost" disabled={!!busy} onClick={() => setMeeting({})}>Review a transcript <IconArrowRight size={14} /></Button>
       </header>
 
-      <div class="record-workspace import-workspace" aria-busy={!!busy} inert={!!busy}>
-        <Card>
-          <div class="form">
-            <Field label="Video">
-              {video ? (
-                <div class="file-chosen">
-                  <IconFilm size={18} />
-                  <span class="file-chosen-name" title={video}>
-                    {basename(video)}
-                  </span>
-                  <Button size="sm" variant="ghost" busy={busy === 'video'} onClick={() => void pick('video')}>
-                    Change
-                  </Button>
-                </div>
-              ) : (
-                <button type="button" class={cx('drop', busy === 'video' && 'is-busy')} onClick={() => void pick('video')}>
-                  <IconImport size={22} />
-                  <span class="drop-title">Choose a video…</span>
-                  <span class="drop-sub">MP4, MOV, WebM or MKV</span>
-                </button>
-              )}
-            </Field>
-
-            <Field label="Transcript (optional)" hint="VTT or SRT. Lrny uses speaker labels when available.">
-              {transcript ? (
-                <div class="file-chosen">
-                  <IconFile size={18} />
-                  <span class="file-chosen-name" title={transcript}>
-                    {basename(transcript)}
-                  </span>
-                  <Button size="sm" variant="ghost" icon={<IconX size={14} />} label="Remove transcript" onClick={() => { setConsent(false); setTranscript(null); }} />
-                </div>
-              ) : (
-                <div>
-                  <Button busy={busy === 'transcript'} icon={<IconFile size={15} />} onClick={() => void pick('transcript')}>
-                    Add a transcript…
-                  </Button>
-                </div>
-              )}
-            </Field>
-
-            <Field label="Title" htmlFor="imp-title">
-              <TextInput
-                id="imp-title"
-                value={title}
-                onInput={(v) => {
-                  setTitle(v);
-                  setTitleTouched(true);
-                }}
-                placeholder="e.g. Release planning walkthrough"
-              />
-            </Field>
-
-            <Field label="What is this about?" htmlFor="imp-notes" hint="Optional context, such as who is presenting and which task to look for.">
-              <TextArea id="imp-notes" rows={2} value={notes} onInput={setNotes} placeholder="e.g. Priya shows Sam how new teammates get access to Teamspace" />
-            </Field>
-
-            <ProjectField id="imp-project" project={project} setProject={setProject} />
+      <div class="import-workspace" aria-busy={!!busy} inert={!!busy}>
+        {video ? (
+          <div class="file-chosen">
+            <IconFilm size={18} />
+            <span class="file-chosen-name" title={video}>{basename(video)}</span>
+            <Button size="sm" variant="ghost" busy={busy === 'video'} onClick={() => void pick('video')}>Change video</Button>
           </div>
-        </Card>
-        <div class="import-review">
-          <section class="capture-start" aria-label="Before you import">
-            <h2>Before you import</h2>
-            <p class="muted small">{transcript ? 'If the transcript is unreadable, Lrny will transcribe the audio instead.' : 'Your selected speech model will transcribe the video.'} Lrny saves a copy of the video in your library.</p>
-            <DestinationLine audio={!transcript} />
-            <div class={cx('consent', video && !consent && 'is-required')}>
-              <Checkbox checked={consent} disabled={!video} onChange={setConsent}>
-                Everyone in this recording agreed to be recorded and to its use here.
-              </Checkbox>
-            </div>
-            <Button class="start-btn" variant="primary" size="lg" icon={<IconImport size={16} />} busy={busy === 'import'} disabled={!!missing} onClick={() => void run()}>
-              Import video
-            </Button>
-            {missing && <p class="muted small" role="status">{missing}</p>}
-          </section>
-          <div class="meeting-entry">
-            <span>Only have a transcript?</span>
-            <Button size="sm" variant="ghost" onClick={() => setMeeting({})}>Review a transcript <IconArrowRight size={13}/></Button>
+        ) : (
+          <button type="button" class={cx('drop', busy === 'video' && 'is-busy')} onClick={() => void pick('video')}>
+            <IconImport size={22} />
+            <span class="drop-title">Choose a video…</span>
+            <span class="drop-sub">Or drop a video here. Supports {videoFormats}.</span>
+          </button>
+        )}
+
+        {transcript ? (
+          <div class="file-chosen">
+            <IconFile size={18} />
+            <span class="file-chosen-name" title={transcript}>{basename(transcript)}</span>
+            <Button size="sm" variant="ghost" icon={<IconX size={14} />} title="Remove transcript" label="Remove transcript" onClick={() => { setConsent(false); setTranscript(null); }} />
           </div>
-        </div>
+        ) : (
+          <div class="import-transcript">
+            <Button busy={busy === 'transcript'} icon={<IconFile size={15} />} onClick={() => void pick('transcript')}>Add a transcript…</Button>
+            <span>Optional. Lrny uses speaker names from VTT or SRT files.</span>
+          </div>
+        )}
+
+        <AboutCard prefix="imp" title={title} setTitle={v => { setTitle(v); setTitleTouched(true); }}
+          notes={notes} setNotes={setNotes} titlePlaceholder={video ? stripExtension(basename(video)) : 'Use the video filename'}
+          project={project} setProject={setProject} />
+
+        <section class="import-review capture-start" aria-labelledby="import-review-title">
+          <div>
+            <h2 id="import-review-title">Before you import</h2>
+            <p>Lrny saves a copy in your library and drafts workflows for you to review.</p>
+          </div>
+          <DestinationLine audio={transcript ? 'fallback' : true} />
+          <div class={cx('consent', video && !consent && 'is-required')}>
+            <Checkbox checked={consent} disabled={!video} onChange={setConsent}>
+              Everyone in this recording agreed to be recorded and to its use here.
+            </Checkbox>
+          </div>
+          <Button class="start-btn" variant="primary" size="lg" icon={<IconImport size={16} />} busy={busy === 'import'} disabled={!video || !consent} onClick={() => void run()}>
+            Import video
+          </Button>
+        </section>
       </div>
     </div>
   );

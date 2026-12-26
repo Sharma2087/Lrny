@@ -44,6 +44,8 @@ test('search actions cover both recording modes, import and every live Settings 
   assert.deepEqual(rankSearch(actions, 'paste link')[0]?.route, { view: 'record', mode: 'link' });
   assert.deepEqual(rankSearch(actions, 'import')[0]?.route, { view: 'import' });
   assert.deepEqual(rankSearch(actions, 'cloud endpoint')[0]?.route, { view: 'settings', section: 'engines' });
+  for (const term of ['mp4', 'WebM']) assert.deepEqual(rankSearch(actions, term)[0]?.route, { view: 'import' });
+  for (const term of ['VTT', 'srt']) assert.deepEqual(rankSearch(actions, term)[0]?.route, { view: 'meetings' });
   assert.deepEqual(actions.flatMap(a => a.route.view === 'settings' ? [a.route.section] : []), SETTINGS_SECTIONS);
 });
 

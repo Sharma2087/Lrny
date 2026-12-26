@@ -6,6 +6,7 @@
 import { triageWorkflow as previewWorkflow, triageAutomation, buildReliabilityProject } from '../src/renderer/mock-data.ts';
 import { approveReviewedWorkflow } from '../src/core/workflow-review.ts';
 import { getWorkspaceStarter, linkAgentFolder, syncAgentFolders } from '../src/core/agent-folders.ts';
+import { stepGuidePrompt } from '../src/shared/project-scope.ts';
 import { renderSkillPreview } from '../src/core/export/skill.ts';
 import { checkSkillPaths } from '../src/core/skill-checks.ts';
 import { reviewFact } from '../src/core/knowledge.ts';
@@ -16,7 +17,7 @@ import { briefFor } from './brief-fixture.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { lstat, mkdir, readFile, readdir, readlink, rm, symlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, readlink, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { test } from 'node:test';
@@ -490,6 +491,65 @@ test('nothing is written through a link: .claude, .agents/skills, a skill folder
   assert.deepEqual(await tree(outside), before, 'nothing changed behind any link');
 });
 
+test('a blocked root hides its starters but recovers only this installation’s prior skills', async () => {
+  const wf = approved();
+  const { library, folder, base, home } = await setup([wf, second()]);
+  const p = project();
+  await writeProject(library, p);
+  const root = '.claude/skills';
+  const dir = join(folder, root);
+  const saved = join(base, 'original');
+  // The same project marker on a teammate's existing skill does not confer ownership.
+  await ourSkill(join(dir, OTHER), OTHER, p.slug);
+  const [initial] = await linkAgentFolder(library, p.slug, folder, { memory: true }, { home });
+  const tracked = [root + '/' + KNOWLEDGE, root + '/' + SLUG];
+  assert.deepEqual(initial!.written.filter(rel => rel.startsWith(root)), tracked);
+  await rename(dir, saved);
+  await symlink(saved, dir);
+  const before = await tree(saved);
+  await writeProject(library, { ...p, title: 'Revised title' });
+  const [blocked] = await syncAgentFolders(library, p.slug, { home });
+  assert.deepEqual(blocked!.written.filter(rel => rel.startsWith(root)), tracked);
+  assert.ok(blocked!.skipped.some(item => item.what === root));
+  const prompt = stepGuidePrompt(p.slug, { workflow: SLUG, version: wf.version, node: 'n2' }, [blocked!], [wf]);
+  assert.doesNotMatch(prompt, /\.claude/);
+  assert.match(prompt, /\.agents\/skills/);
+  assert.doesNotMatch(await read(folder, 'CLAUDE.md'), /\.claude/);
+  assert.deepEqual(await tree(saved), before);
+
+  await rm(dir);
+  await rename(saved, dir);
+  // Even with the root restored, the last sync was blocked. Don't copy until a new sync succeeds.
+  for (const path of tracked) await assert.rejects(getWorkspaceStarter(library, p.slug, folder, path, blocked!.syncedAt!), /Sync now/);
+  const [recovered] = await syncAgentFolders(library, p.slug, { home });
+  assert.deepEqual(recovered!.skipped.map(s => s.what), [root + '/' + OTHER]);
+  assert.deepEqual(recovered!.written.filter(rel => rel.startsWith(root)), tracked);
+  assert.equal(await read(dir, OTHER, 'SKILL.md'), 'a copy');
+  assert.match(await read(dir, KNOWLEDGE, 'SKILL.md'), /Revised title/);
+  assert.match(await getWorkspaceStarter(library, p.slug, folder, root + '/' + SLUG, recovered!.syncedAt!), /\.claude\/skills/);
+});
+
+test('turning off a blocked root defers cleanup until its managed folders are reachable', async () => {
+  const { base, folder, sync } = await setup();
+  const first = await sync({ options: { claude: false } });
+  const dir = join(folder, '.agents');
+  const saved = join(base, 'original');
+  await rename(dir, saved);
+  await writeFile(dir, 'temporarily occupied');
+  const options = { claude: false, agents: false };
+  const extra = ['.agents/skills', '.agents/skills/../src', '.agents/skills/unrelated/nested'];
+  const blocked = await sync({ options, previouslyWritten: [...first.writtenRel, ...extra] });
+  assert.deepEqual(blocked.writtenRel, first.writtenRel);
+  assert.deepEqual(blocked.written, []);
+  assert.deepEqual(blocked.removed, []);
+  assert.equal(await read(dir), 'temporarily occupied');
+  await rm(dir);
+  await rename(saved, dir);
+  const retry = await sync({ options, previouslyWritten: blocked.writtenRel });
+  assert.deepEqual(retry.removed, first.written.map(item => item.path));
+  assert.deepEqual(retry.writtenRel, []);
+});
+
 test('nothing is removed through a link either', async () => {
   const { base, folder, home, sync } = await setup();
   const outside = join(base, 'outside');
@@ -828,6 +888,36 @@ test('copying a starter checks the current project, version and files without re
   await assert.rejects(start(kb, synced!.syncedAt!), /Sync now/);
   await assert.rejects(start('.agents/skills/' + SLUG, synced!.syncedAt!), /Sync now/);
   assert.equal(await read(folder, selected, 'SKILL.md'), 'Teammate changes');
+});
+
+test('a walkthrough can use the synced workflow alone and picks up project references after approval', async () => {
+  const wf = approved();
+  const { library, folder, home } = await setup([wf]);
+  const p = project({ facts: [] });
+  await writeProject(library, p);
+  const step = { workflow: wf.slug, version: wf.version, node: 'n2' };
+  const [link] = await linkAgentFolder(library, p.slug, folder, {}, { home, now: NOW });
+  const prompt = stepGuidePrompt(p.slug, step, [link!], [wf]);
+  assert.doesNotMatch(prompt, /GUIDE\.md|KNOWLEDGE\.md|BuildBoard|Weekly sync/);
+  assert.ok(!prompt.includes(folder) && !prompt.includes(wf.title));
+  for (const rel of ['.agents/skills/' + wf.slug, '.claude/skills/' + wf.slug]) {
+    assert.ok(prompt.includes(rel));
+    for (const file of ['SKILL.md', 'workflow.json', 'references/access.json']) {
+      assert.ok(prompt.includes(file) && existsSync(join(folder, rel, file)));
+    }
+    const access = JSON.parse(await read(folder, rel, 'references/access.json'));
+    assert.deepEqual([access.project, access.workflow, access.version], [p.slug, wf.slug, wf.version]);
+    assert.match(await read(folder, rel, 'SKILL.md'), /report_workflow_result/);
+  }
+  await writeProject(library, project());
+  const [updated] = await linkAgentFolder(library, p.slug, folder, { claude: false }, { home, now: NOW });
+  const withFacts = stepGuidePrompt(p.slug, step, [updated!], [wf]);
+  assert.doesNotMatch(withFacts, /\.claude|4096 MB/);
+  for (const file of ['references/GUIDE.md', 'references/KNOWLEDGE.md']) {
+    assert.ok(withFacts.includes(file) && existsSync(join(folder, '.agents/skills', KNOWLEDGE, file)));
+  }
+  const skipped = [{ what: '.agents/skills/' + wf.slug, reason: 'edited' }];
+  assert.doesNotMatch(stepGuidePrompt(p.slug, step, [{ ...updated!, skipped }], [wf]), /skills\/|GUIDE\.md|KNOWLEDGE\.md/);
 });
 
 test('a starter stops when the recording leaves the project or the published version changes', async () => {

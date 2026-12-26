@@ -26,23 +26,23 @@ export function NewProjectDialog({ onClose, onCreated }: { onClose: () => void; 
   return (
     <Dialog
       title="New project"
-      onClose={onClose}
+      onClose={() => { if (!busy) onClose(); }}
       actions={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button disabled={busy} onClick={onClose}>Cancel</Button>
           <Button variant="primary" busy={busy} disabled={!title.trim()} onClick={() => void create()}>
             Create project
           </Button>
         </>
       }
     >
-      <p>A project collects the decisions, action items, facts and answered questions from every recording filed under it. You review them; agents only see what you approve.</p>
+      <p>Group recordings and workflows here. Only approved knowledge reaches your agents.</p>
       <div class="form">
         <Field label="Name" htmlFor="pj-new-title">
           <TextInput id="pj-new-title" value={title} onInput={setTitle} placeholder="e.g. Build reliability" autoFocus onEnter={() => void create()} />
         </Field>
-        <Field label="Description" htmlFor="pj-new-desc" hint="Optional — what the project covers and who it’s for.">
-          <TextArea id="pj-new-desc" value={description} onInput={setDescription} placeholder="e.g. How we keep BuildBoard green: triage, memory limits, flaky tests and deploys." rows={2} />
+        <Field label="Description (optional)" htmlFor="pj-new-desc">
+          <TextArea id="pj-new-desc" value={description} onInput={setDescription} placeholder="What does this project cover?" rows={2} />
         </Field>
       </div>
     </Dialog>
@@ -78,10 +78,19 @@ export function ProjectChip({ slug, title, link }: { slug: string; title: string
 const NONE = '';
 const NEW = '+new';
 
-/** None / the library's projects / New project… (opens the dialog and picks the new project). */
-export function ProjectPicker({ id, value, onChange, disabled }: { id?: string; value: string | null; onChange: (slug: string | null) => void; disabled?: boolean }) {
-  const { library } = useApp();
+/** An editor keeps its own draft while its dialog temporarily shows the project form. */
+export function useProjectCreation(onChange: (slug: string) => void) {
   const [creating, setCreating] = useState(false);
+  const start = () => setCreating(true);
+  const close = () => setCreating(false);
+  const dialog = creating && <NewProjectDialog onClose={close} onCreated={p => { close(); onChange(p.slug); }} />;
+  return { start, dialog };
+}
+
+/** None / the library's projects / New project… (opens the dialog and picks the new project). */
+export function ProjectPicker({ id, value, onChange, disabled, onNew }: { id?: string; onNew?: () => void; value: string | null; onChange: (slug: string | null) => void; disabled?: boolean }) {
+  const { library } = useApp();
+  const local = useProjectCreation(onChange);
   const projects = library?.projects ?? [];
   // A project that was just created may not be in the snapshot yet; keep it selectable.
   const known = value === null || projects.some((p) => p.slug === value);
@@ -100,19 +109,11 @@ export function ProjectPicker({ id, value, onChange, disabled }: { id?: string; 
         options={options}
         disabled={disabled}
         onChange={(v) => {
-          if (v === NEW) setCreating(true);
+          if (v === NEW) (onNew ?? local.start)();
           else onChange(v === NONE ? null : v);
         }}
       />
-      {creating ? (
-        <NewProjectDialog
-          onClose={() => setCreating(false)}
-          onCreated={(p) => {
-            setCreating(false);
-            onChange(p.slug);
-          }}
-        />
-      ) : null}
+      {local.dialog}
     </div>
   );
 }

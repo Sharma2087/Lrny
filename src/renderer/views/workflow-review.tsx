@@ -12,8 +12,8 @@ import type { InstallTarget, Workflow, WorkflowNode } from '../../core/schemas.t
 import { reviewableSteps, type FieldChange, type ReviewPosition } from '../../core/workflow-review.ts';
 import type { WorkflowDetail } from '../../shared/api.ts';
 import { CardFlow } from '../components/card-flow.tsx';
-import { IconCheck, IconCheckCircle, IconChevronLeft } from '../components/icons.tsx';
-import { Badge, Button, Checkbox, Field, Kbd, Markup, TextArea, TextInput } from '../components/ui.tsx';
+import { IconAlert, IconCheck, IconCheckCircle, IconChevronLeft, IconChevronRight } from '../components/icons.tsx';
+import { Button, Checkbox, Field, Kbd, Markup, TextArea, TextInput } from '../components/ui.tsx';
 import { duration, plainTitle, plural } from '../format.ts';
 import { TARGET_LABEL } from './library.tsx';
 
@@ -37,8 +37,8 @@ export function EvidencePanel({ node, detail }: { node: WorkflowNode; detail: Wo
     <h3>Recording evidence</h3>
     {frame?.src && <figure class="review-screen"><img src={frame.src} alt={'Screen from ' + frame.source + (frame.e.t !== null ? ' at ' + duration(frame.e.t) : '')} />
       <figcaption>{context(frame)}</figcaption>
-      {frames.length > 1 && <div class="review-frame-nav"><Button size="sm" variant="ghost" disabled={at === 0} onClick={() => setAt(at - 1)} label="Previous screenshot">‹</Button>
-        <span>Screenshot {at + 1} of {frames.length}</span><Button size="sm" variant="ghost" disabled={at === frames.length - 1} onClick={() => setAt(at + 1)} label="Next screenshot">›</Button></div>}
+      {frames.length > 1 && <div class="review-frame-nav"><Button size="sm" variant="ghost" disabled={at === 0} onClick={() => setAt(at - 1)} label="Previous screenshot" icon={<IconChevronLeft size={15} />} />
+        <span>Screenshot {at + 1} of {frames.length}</span><Button size="sm" variant="ghost" disabled={at === frames.length - 1} onClick={() => setAt(at + 1)} label="Next screenshot" icon={<IconChevronRight size={15} />} /></div>}
     </figure>}
     {quotes.map((c, i) => <blockquote key={i}><p>“{c.e.quote}”</p><cite>{context(c)}</cite></blockquote>)}
     {extra.map((c, i) => <p key={i} class="review-citation">{c.e.frameId ? 'Screenshot unavailable' : ({ qa: 'Recorded Q&A', speech: 'Speech', click: 'Click', screen: 'Screen' }[c.e.kind])}<small>{context(c)}</small></p>)}
@@ -91,6 +91,14 @@ export function WorkflowReview({ resume, questions, onQuestions, detail, numbers
   })).map((n) => n.id));
   const [zoom, setZoom] = useState<number | null>(null);
   const [group, showGroup] = useState(false);
+  const readList = useRef<HTMLDivElement>(null);
+  const lastZoom = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (zoom === null && lastZoom.current !== null) {
+      readList.current?.querySelectorAll('button')[lastZoom.current]?.focus();
+    }
+    lastZoom.current = zoom;
+  }, [zoom]);
   const [chosen, choose] = useState<string[]>([]);
   const reads = groupedReads(wf, questions, detail.frames);
   const [index, setIndex] = useState(initial?.index ?? 0);
@@ -143,7 +151,7 @@ export function WorkflowReview({ resume, questions, onQuestions, detail, numbers
     } finally { running.current = false; setBusy(false); }
   };
   const restart = () => {
-    showGroup(false); choose([]);
+    setZoom(null); showGroup(false); choose([]);
     setQueue(orderReview(pending, (s) => ({ flagged: flags.has(s.id), contradiction: conflictingAnswers(wf, s.id).length > 0, confidence: s.confidence })).map((s) => s.id));
     setIndex(0); setEditing(false); setExpected(wf.version); setOutcomes({});
   };
@@ -154,14 +162,18 @@ export function WorkflowReview({ resume, questions, onQuestions, detail, numbers
   const sharing = [...new Set([...autoInstall, ...detail.installedTo])];
   const ask = questions.length > 0 && <Button size="sm" disabled={busy || editing} onClick={() => onQuestions({ queue, index, outcomes, version: wf.version })}>
     {plural(questions.length, 'open question')}</Button>;
-  return <><CardFlow label="Step review" wide keys={queue} index={index} outcomes={outcomes} onClose={close}
+  if (zoom !== null && group && !stale && !approved && reads.length) {
+    return <Lightbox title="Read step evidence" start={zoom} onClose={() => setZoom(null)}
+      items={reads.map(r => ({ src: reviewFrame(wf, r, detail.frames)!, label: plainTitle(r.title) }))}/>;
+  }
+  return <CardFlow label="Step review" wide keys={queue} index={index} outcomes={outcomes} onClose={close}
     shortcuts={stale || group || editing || approved ? {} : { a: current ? () => void check() : () => void approve(), e: current ? () => setEditing(true) : undefined, s: skip, arrowleft: back }}
     hint={current && !group && !editing && <><Kbd>A</Kbd> Approve step <Kbd>E</Kbd> Edit <Kbd>S</Kbd> Skip <Kbd>←</Kbd> Back</>}>
     {stale ? <div class="flow-card"><h2 class="flow-question">This draft changed</h2><p>Your saved checks are kept. Continue with the latest version.</p><div><Button variant="primary" onClick={restart}>Review latest version</Button></div></div>
     : group && !approved ? <section class="flow-card read-review">
       <h2 class="flow-question">Check read-only steps together</h2>
       <p class="muted">Select the steps you verified against their screenshots. Everything else stays in review.</p>
-      <div class="read-review-list">{reads.map((r, i) => <div class="read-row" key={r.id}>
+      <div class="read-review-list" ref={readList}>{reads.map((r, i) => <div class="read-row" key={r.id}>
           <Checkbox disabled={busy} checked={chosen.includes(r.id)}
             onChange={value => choose(previous => value ? [...previous, r.id] : previous.filter(key => key !== r.id))}>
             <strong>{plainTitle(r.title)}</strong><br/>{[r.app, r.screen, r.serviceUse?.component, r.serviceUse?.scope].filter(Boolean).join(' · ')}
@@ -174,10 +186,10 @@ export function WorkflowReview({ resume, questions, onQuestions, detail, numbers
       <div class="flow-primary"><Button disabled={busy} onClick={() => showGroup(false)}>Back</Button>
         <Button class="flow-commit" variant="primary" disabled={!chosen.length} busy={busy} onClick={() => void saveGroup()}>Approve {plural(chosen.length,'step')}</Button></div>
     </section> : current && n ? <div key={n.id} class="flow-card workflow-review-card">
-      <div class="flow-meta review-meta"><Badge tone="warning">Draft</Badge><span title={wf.title}>{wf.title}</span>
-        {reads.length > 1 && !editing && <Button size="sm" disabled={busy} onClick={() => showGroup(true)}>Group {reads.length} read steps</Button>}
+      <div class="flow-meta review-meta"><span title={wf.title}>{wf.title}</span>
+        {reads.length > 1 && !editing && <Button size="sm" disabled={busy} onClick={() => showGroup(true)}>Review {reads.length} read-only steps</Button>}
         {ask}</div>
-      <div class="review-columns"><section class="review-content"><div class="flow-meta"><span title={'Workflow path ' + (numbers.get(n.id) ?? n.id)}>Step {(numbers.get(n.id)?.length ?? 0) > 12 ? all.findIndex(s => s.id === n.id) + 1 : numbers.get(n.id) ?? '–'}</span>{n.app && <span class="review-app" title={n.app}>{n.app}</span>}{n.confirmed ? ' · Checked' : n.confidence < LOW_CONFIDENCE ? <span class="review-limited">Limited evidence</span> : null}</div>
+      <div class="review-columns"><section class="review-content"><div class="flow-meta"><span title={'Workflow path ' + (numbers.get(n.id) ?? n.id)}>Map step {(numbers.get(n.id)?.length ?? 0) > 12 ? all.findIndex(s => s.id === n.id) + 1 : numbers.get(n.id) ?? '–'}</span>{n.app && <span class="review-app" title={n.app}>{n.app}</span>}{n.confirmed ? <span>Checked</span> : n.confidence < LOW_CONFIDENCE ? <span class="review-limited">Limited evidence</span> : null}</div>
         {editing ? <StepEditor n={n} busy={busy} onCancel={() => setEditing(false)} onSave={p => void check(p)} /> : <>
         <h2 class="flow-question"><Markup text={n.title} /></h2>
         {n.question && n.question !== n.title && <p>{n.question}</p>}
@@ -196,14 +208,13 @@ export function WorkflowReview({ resume, questions, onQuestions, detail, numbers
       {!editing && <div class="flow-actions"><div class="flow-secondary"><Button variant="ghost" size="sm" disabled={index === 0 || busy} onClick={back} icon={<IconChevronLeft size={15}/>}>Back</Button><Button variant="ghost" disabled={busy} onClick={skip}>Skip</Button></div>
         <div class="flow-primary"><Button disabled={busy} onClick={() => setEditing(true)}>Edit step</Button><Button class="flow-commit" variant="primary" busy={busy} icon={<IconCheck size={15}/>} onClick={() => void check()}>{n.confirmed ? 'Continue' : 'Approve step'}</Button></div></div>}
     </div> : <div class="flow-done review-done">
-      <IconCheckCircle size={28} class="flow-done-mark"/>
+      {!approved && (pending.length || blocking) ? <IconAlert size={26} class="review-limited" /> : <IconCheckCircle size={28} class="flow-done-mark"/>}
       <h2 class="flow-question">{approved ? 'Workflow approved' : pending.length ? 'Review paused' : blocking ? 'One more change is needed' : 'Ready to approve'}</h2>
       <strong>{wf.title}</strong><p>{all.length - pending.length} of {plural(all.length, 'review item')} checked.{pending.length ? ' Skipped steps stay in your draft.' : ''}</p>
       {ask}
       {!approved && changes && <details class="review-change-note"><summary>Changes since approved version {changes.version}</summary>
         <p>{plural(changes.added.length, 'added step')} · {plural(changes.edited.length, 'edited step')} · {plural(changes.removed.length, 'removed step')}</p>
         {changes.removed.map((title, i) => <p key={i}>Removed · {plainTitle(title)}</p>)}<FieldChanges fields={changes.workflow}/></details>}
-      {!approved && !changes && <p class="muted small">No earlier approved version is available for comparison.</p>}
       {approved ? <><p class="muted">{detail.installedTo.length ? 'Installed in ' + detail.installedTo.map((t) => TARGET_LABEL[t]).join(', ') + '.' : 'Install for your own use, or link a project folder to share the workflow with its approved rules.'}</p>
         <div class="flow-primary">{(['claude','agents'] as const).filter(t => !detail.installedTo.includes(t)).map(t => <Button key={t} disabled={busy} onClick={() => void install(t)}>Add to {TARGET_LABEL[t]}</Button>)}</div>
         <div class="flow-primary">{onProjectFolders && <Button onClick={onProjectFolders}>Project folders</Button>}<Button disabled={busy} onClick={onTest}>Test skill</Button><Button variant="ghost" onClick={close}>Done</Button></div></>
@@ -214,10 +225,7 @@ export function WorkflowReview({ resume, questions, onQuestions, detail, numbers
           : blocking ? <Button variant="primary" onClick={() => onInspect(blocking.nodeId ?? undefined)}>Open workflow to fix</Button>
           : <Button variant="primary" class="flow-commit" busy={busy} onClick={() => void approve()}>Approve workflow <Kbd>A</Kbd></Button>}</div></>}
     </div>}
-  </CardFlow>
-    {zoom !== null && group && !stale && <Lightbox title="Read step evidence" start={zoom} onClose={() => setZoom(null)}
-      items={reads.map(r => ({ src: reviewFrame(wf, r, detail.frames)!, label: plainTitle(r.title) }))}/>}
-  </>;
+  </CardFlow>;
 }
 
 /** A repeated question with differing answers deserves attention before routine steps. */

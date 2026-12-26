@@ -47,13 +47,13 @@ const PROVIDERS: { id: Exclude<ProviderId, 'fake'>; label: string }[] = [
   { id: 'claude-code', label: 'Claude Code (cloud provider)' },
   { id: 'codex', label: 'Codex (your sign-in)' },
   { id: 'anthropic', label: 'Anthropic API' },
-  { id: 'openai', label: 'Custom endpoint (OpenAI-compatible)' },
+  { id: 'openai', label: 'Custom endpoint' },
   { id: 'handoff', label: 'Hand-off folder' },
 ];
 
 const ROLE_TEXT = {
-  perception: { title: 'Read screenshots', text: 'Choose a vision model that can identify apps and controls.' },
-  reasoning: { title: 'Write workflows', text: 'Choose a reasoning model to draft steps and check the evidence.' },
+  perception: { title: 'Read screenshots', text: 'A vision model identifies apps and controls.' },
+  reasoning: { title: 'Write workflows', text: 'A reasoning model drafts steps and checks the evidence.' },
 } as const;
 
 
@@ -185,11 +185,16 @@ export function SettingsView({ section, saveBeforeExit }: { section: SettingsSec
     <div class="page">
       <ReturnLink />
       <header class="page-head">
-        <div>
+        <div class="title-row">
           <h1>Settings</h1>
-          <p class="page-sub">{section === 'diagnostics' ? 'Reports stay on this computer unless you share them.' : 'Changes are saved as you make them.'}</p>
+          <div class="settings-picker">
+            <Field label="Settings section" htmlFor="settings-section">
+              <Select id="settings-section" value={section} options={SETTINGS_SECTIONS.map((s) => ({ value: s, label: SECTION[s].label }))} onChange={go} />
+            </Field>
+          </div>
         </div>
         <span class="save-state" role="status">
+          {saveState === 'idle' && <span class="small muted">{section === 'diagnostics' ? 'Reports stay on this computer unless you share them.' : section === 'policy' ? '' : 'Changes save automatically'}</span>}
           {saveState === 'saving' && <StateBadge tone="accent" busy>Saving…</StateBadge>}
           {saveState === 'saved' && <StateBadge tone="success">Saved</StateBadge>}
           {saveState === 'error' && <><StateBadge tone="danger">Not saved</StateBadge><Button size="sm" variant="ghost" onClick={discard}>Discard unsaved changes</Button></>}
@@ -215,11 +220,6 @@ export function SettingsView({ section, saveBeforeExit }: { section: SettingsSec
             ))}
           </ul>
         </nav>
-        <div class="settings-picker">
-          <Field label="Section" htmlFor="settings-section">
-            <Select id="settings-section" value={section} options={SETTINGS_SECTIONS.map((s) => ({ value: s, label: SECTION[s].label }))} onChange={go} />
-          </Field>
-        </div>
         <div class="settings-body">
           <header class="settings-section-head">
             <h2>{SECTION[section].label}</h2>
@@ -283,7 +283,6 @@ function EnginesSection({ settings, update, engines, discoveryFailed, reload, fl
           </Button>
         }
       >
-        <p class="muted small">The engines found on this computer, and whether each is ready to use.</p>
         {discoveryFailed ? <Notice tone="warning" title="Connection status unavailable" fix="Save your settings, then press Refresh." /> : engines === null ? (
           <Loading label="Checking engines…" />
         ) : (
@@ -335,7 +334,7 @@ function RoleCard({
     >
       <p class="muted small role-text">{ROLE_TEXT[role].text}</p>
       <div class="form">
-        <Field label="Engine" htmlFor={`${role}-provider`} hint="For a local or self-hosted model, choose Custom endpoint.">
+        <Field label="Engine" htmlFor={`${role}-provider`}>
           <Select
             id={`${role}-provider`}
             value={cfg.provider === 'fake' ? 'claude-code' : cfg.provider}
@@ -352,8 +351,8 @@ function RoleCard({
             <TextInput id={`${role}-handoff`} value={cfg.handoffDir ?? ''} onInput={(v) => onChange({ ...cfg, handoffDir: v.trim() || null })} placeholder="~/Documents/VisualLearner/handoff" mono />
           </Field>
         ) : (
-          <Field label="Model" htmlFor={`${role}-model`} hint={status?.models.length ? `Leave empty for the engine’s default. Available: ${status.models.slice(0, 4).join(', ')}` : 'Leave empty for the engine’s default.'}>
-            <TextInput id={`${role}-model`} value={cfg.model ?? ''} list={listId} onInput={(v) => onChange({ ...cfg, model: v.trim() || null })} placeholder="Default" mono />
+          <Field label="Model" htmlFor={`${role}-model`}>
+            <TextInput id={`${role}-model`} value={cfg.model ?? ''} list={listId} onInput={(v) => onChange({ ...cfg, model: v.trim() || null })} placeholder="Engine default" mono />
             <datalist id={listId}>
               {(status?.models ?? []).map((m) => (
                 <option key={m} value={m} />
@@ -362,7 +361,14 @@ function RoleCard({
           </Field>
         )}
         {cfg.provider === 'openai' ? (
-          <Field label="Endpoint URL" htmlFor={`${role}-url`} hint="Use your server’s OpenAI-compatible base URL. For Ollama use http://localhost:11434/v1, for LM Studio use http://localhost:1234/v1. An empty URL uses OpenAI.">
+          <Field label="Endpoint URL" htmlFor={`${role}-url`} hint={<>
+            Use an OpenAI-compatible URL. A blank URL selects OpenAI.
+            <details class="endpoint-examples">
+              <summary>Local server examples</summary>
+              <div>Ollama <code>http://localhost:11434/v1</code></div>
+              <div>LM Studio <code>http://localhost:1234/v1</code></div>
+            </details>
+          </>}>
             <TextInput id={`${role}-url`} value={cfg.baseUrl ?? ''} onInput={(v) => onChange(withApiEndpoint(cfg, v.trim() || null))} placeholder="https://api.openai.com/v1" mono type="url" />
           </Field>
         ) : null}
@@ -378,12 +384,13 @@ function RoleCard({
           </span>
         </p>
         {account ? (
-          <p class="role-account">
-            {account} <a href={routeHash({ view: 'settings', section: 'policy' })}>Policy notice</a>
-          </p>
+          <details key={cfg.provider} class="role-account">
+            <summary>Account and billing</summary>
+            <p>{account} <a href={routeHash({ view: 'settings', section: 'policy' })}>Policy notice</a></p>
+          </details>
         ) : null}
         {localOnly && !dest.local ? (
-          <Notice tone="warning" title="This engine isn’t local." fix={cfg.provider === 'openai' ? 'Enter a localhost base URL (Ollama, LM Studio or vLLM).' : 'Pick OpenAI-compatible with a localhost URL (Ollama, LM Studio or vLLM).'} />
+          <Notice tone="warning" title="This engine isn’t local." fix={cfg.provider === 'openai' ? 'Enter a localhost base URL (Ollama, LM Studio or vLLM).' : 'Choose Custom endpoint and enter a localhost URL for Ollama, LM Studio or vLLM.'} />
         ) : null}
       </div>
       <TestCall key={JSON.stringify([cfg, localOnly, credentialVersion])} role={role} flush={flush} blocked={localOnly && !dest.local} />

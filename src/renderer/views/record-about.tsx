@@ -31,8 +31,8 @@ export function useRememberedProject(form: FormKind): [string | null, (slug: str
 export function IdleChoice({ checked, onChange }: { checked: boolean; onChange: (on: boolean) => void }) {
   return <Toggle label="Auto-stop when idle" checked={checked} onChange={onChange}
     description={checked
-      ? `After ${IDLE_MINUTES} minutes without sound or picture changes, you have one minute to keep recording.`
-      : `After ${IDLE_MINUTES} quiet minutes with a still picture, Lrny reminds you and keeps recording.`} />;
+      ? `After ${IDLE_MINUTES} minutes of silence and a still image, you get one minute to cancel auto-stop.`
+      : `After ${IDLE_MINUTES} minutes of silence and a still image, Lrny reminds you and keeps recording.`} />;
 }
 
 export function CaptureReturn() {
@@ -40,20 +40,13 @@ export function CaptureReturn() {
   return parent?.view === 'project' ? <ReturnLink /> : null;
 }
 
-export function ProjectField({ id, project, setProject }: { id: string; project: string | null; setProject: (slug: string | null) => void }) {
-  return (
-    <Field label="Project" htmlFor={id} hint="Processing adds proposed facts and decisions here. You choose what agents can use.">
-      <ProjectPicker id={id} value={project} onChange={setProject} />
-    </Field>
-  );
-}
-
 /** Native disclosure keeps the form in place while the setup view is collapsed. */
 export function RecordDisclosure({ label, summary, children }: { label: string; summary?: string; children: ComponentChildren }) {
   return (
     <details class="record-disclosure">
       <summary>
-        <span><strong>{label}</strong>{summary ? <small>{summary}</small> : null}</span>
+        <strong>{label}</strong>
+        {summary ? <span>{summary}</span> : null}
         <IconChevronDown size={16} />
       </summary>
       <div class="record-disclosure-body">{children}</div>
@@ -67,6 +60,7 @@ export function AboutCard({
   notes,
   setNotes,
   titlePlaceholder,
+  prefix = 'rec',
   project,
   setProject,
 }: {
@@ -75,21 +69,24 @@ export function AboutCard({
   notes: string;
   setNotes: (v: string) => void;
   titlePlaceholder: string;
+  prefix?: 'rec' | 'imp';
   project: string | null;
   setProject: (slug: string | null) => void;
 }) {
   const { library } = useApp();
   const projectName = library?.projects.find(p => p.slug === project)?.title ?? project;
   return (
-    <RecordDisclosure label="Add details" summary={[projectName, title.trim()].filter(Boolean).join(' · ') || (notes.trim() ? 'Context added' : 'Title, context and project')}>
+    <RecordDisclosure label="Add details" summary={[projectName, title.trim()].filter(Boolean).join(' · ') || (notes.trim() ? 'Context added' : 'Title, project and context')}>
       <div class="form">
-        <Field label="Title" htmlFor="rec-title">
-          <TextInput id="rec-title" value={title} onInput={setTitle} placeholder={titlePlaceholder} />
+        <Field label="Title" htmlFor={prefix + '-title'}>
+          <TextInput id={prefix + '-title'} value={title} onInput={setTitle} placeholder={titlePlaceholder} />
         </Field>
-        <Field label="What is this about?" htmlFor="rec-notes" hint="Mention the decision to watch for, when to stop or a project term to remember.">
-          <TextArea id="rec-notes" value={notes} onInput={setNotes} placeholder="e.g. How I handle a failed BuildBoard run from the #builds alert" />
+        <Field label="Project" htmlFor={prefix + '-project'} hint={project ? 'Only facts and decisions you approve go to agents.' : undefined}>
+          <ProjectPicker id={prefix + '-project'} value={project} onChange={setProject} />
         </Field>
-        <ProjectField id="rec-project" project={project} setProject={setProject} />
+        <Field label="What should Lrny look for?" htmlFor={prefix + '-notes'}>
+          <TextArea id={prefix + '-notes'} rows={2} value={notes} onInput={setNotes} placeholder="For example, how Priya gives new teammates access" />
+        </Field>
       </div>
     </RecordDisclosure>
   );

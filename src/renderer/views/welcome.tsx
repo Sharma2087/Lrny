@@ -7,6 +7,7 @@ import type { EngineStatus } from '../../shared/api.ts';
 import type { MeetingListEntry } from '../../shared/meeting.ts';
 import { IconBranch, IconChevronRight, IconFile, IconFolder, IconImport, IconLink, IconRecord, IconSettings } from '../components/icons.tsx';
 import { Button, Loading, Notice, Spinner, StateBadge } from '../components/ui.tsx';
+import { videoFormats } from '../../shared/import-formats.ts';
 import { when } from '../format.ts';
 import { useApp } from '../state.tsx';
 import { MeetingIntake } from './meetings.tsx';
@@ -26,21 +27,21 @@ export function Welcome({ onProject }: { onProject: () => void }) {
     );
     return () => { current = false; };
   }, [api, retry]);
+  if (!reviews && !listError) return <Loading label="Loading meeting reviews…" />;
   const recent = reviews?.[0];
   const count = reviews?.length ?? 0;
   const showExample = reviews?.length === 0;
   const record = () => navigate({ view: 'record', mode: 'screen' });
   const choices = [
     ...(!showExample ? [{ title: 'Record a task', detail: 'Teach a workflow by showing the steps on screen.', icon: IconRecord, go: record }] : []),
-    { title: 'Review a meeting transcript', detail: 'Choose the procedures and decisions to keep in a project.', icon: IconFile, go: () => setReviewTranscript(true) },
-    { title: 'Import a video', detail: 'Draft a workflow from a saved screen recording.', icon: IconImport, go: () => navigate({ view: 'import' }) },
-    { title: 'Use a recording link', detail: 'Learn from a meeting or demo you can play back.', icon: IconLink, go: () => navigate({ view: 'record', mode: 'link' }) },
+    { title: 'Review a meeting transcript', detail: 'Use a VTT or SRT file to review what people said.', icon: IconFile, go: () => setReviewTranscript(true) },
+    { title: 'Import a video', detail: videoFormats, icon: IconImport, go: () => navigate({ view: 'import' }) },
+    { title: 'Use a recording link', detail: 'Capture a replay in the background.', icon: IconLink, go: () => navigate({ view: 'record', mode: 'link' }) },
     { title: 'Create a project', detail: 'Keep related workflows and approved knowledge together.', icon: IconFolder, go: onProject },
   ];
   return (
     <div class="welcome">
       {listError && <Notice tone="warning" title="Couldn’t load your meeting reviews" actions={<Button size="sm" onClick={() => setRetry(value => value + 1)}>Try again</Button>} />}
-      {!reviews && !listError && <Loading label="Loading meeting reviews…" />}
       {recent && <section class="welcome-recent" aria-labelledby="welcome-recent-title">
         <div class="welcome-recent-copy">
           <p>Private meeting review</p>
@@ -54,8 +55,8 @@ export function Welcome({ onProject }: { onProject: () => void }) {
       </section>}
       {showExample && <section class="welcome-intro" aria-labelledby="welcome-title">
         <div class="welcome-copy">
-          <h2 id="welcome-title">Turn a demo into a skill</h2>
-          <p>Show a task and explain your decisions. Lrny maps the steps and drafts a skill for you to review before an agent can use it.</p>
+          <h2 id="welcome-title">Record your first skill</h2>
+          <p>Show how you do a task. Lrny maps each step so you can review it before sharing the skill with an agent.</p>
           <Button variant="primary" icon={<IconRecord size={16} />} onClick={record}>Record a task</Button>
         </div>
         <ExampleWorkflow />
@@ -81,7 +82,7 @@ function ExampleWorkflow() {
     { label: 'No', step: 'Ask the duty lead', detail: 'Stop here until the duty lead verifies the receipt.' },
   ] as const;
   return <figure class="welcome-example">
-    <figcaption>Example workflow <span aria-hidden="true">·</span> Refund review</figcaption>
+    <figcaption>Refund review example</figcaption>
     <div class="example-question"><IconBranch size={16} />Do the receipt references match?</div>
     <div class="example-paths" role="group" aria-label="Try a path through the example">
       {paths.map(path => <button key={path.label} type="button" aria-pressed={choice === path.label}

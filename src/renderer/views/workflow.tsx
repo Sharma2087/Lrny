@@ -14,9 +14,9 @@ import { WORKFLOW_CHANGED, type WorkflowDetail } from '../../shared/api.ts';
 import { useSearchTarget } from '../components/search-target.ts';
 import { Dialog, Lightbox, type LightboxItem } from '../components/dialog.tsx';
 import { WorkflowGraph } from '../components/graph.tsx';
-import { IconChat, IconAlert, IconBranch, IconCheck, IconFile, IconPlus, IconTrash, IconUndo } from '../components/icons.tsx';
-import { Button, Confidence, LinkButton, Loading, Notice, StateBadge, StatusBadge, Tabs, cx } from '../components/ui.tsx';
-import { plainTitle, plural, when } from '../format.ts';
+import { IconChat, IconAlert, IconCheck, IconPlus, IconUndo } from '../components/icons.tsx';
+import { Button, LinkButton, Loading, Notice, StateBadge, StatusBadge, Tabs, cx } from '../components/ui.tsx';
+import { percent, plainTitle, plural, when } from '../format.ts';
 import type { AnswerScope, Route, WorkflowTab } from '../../shared/routes.ts';
 import { explainError, useApp, type Problem } from '../state.tsx';
 import { TARGET_LABEL } from './library.tsx';
@@ -307,11 +307,9 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
     );
   }
 
-  const errors = found.filter((i) => i.severity === 'error');
-
   const work = wf.nodes.filter((n) => n.type === 'action' || n.type === 'check' || n.type === 'decision');
-  const stepCount = work.filter(n => n.type !== 'decision').length;
-  const lowCount = work.filter((n) => !n.confirmed && n.confidence < LOW_CONFIDENCE).length;
+  const decisions = work.filter(n => n.type === 'decision').length;
+  const low = work.filter((n) => !n.confirmed && n.confidence < LOW_CONFIDENCE);
   const meanConfidence = work.length ? work.reduce((a, n) => a + n.confidence, 0) / work.length : 1;
   const inFlow = new Set(numbers.keys());
   const orphans = wf.nodes.filter((n) => n.type !== 'start' && n.type !== 'end' && !inFlow.has(n.id));
@@ -482,6 +480,35 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
   const askDeleteImpact = askDelete ? deletionImpact(wf, askDelete) : null;
   const askDeleteNode = askDelete ? wf.nodes.find((n) => n.id === askDelete) : undefined;
 
+  const automationAction = tab === 'automation' && !trace && !expanded &&
+    (!detail.automationCurrent || !detail.automation || flow.length > 0);
+  const workflowDetails = (
+    <>
+      {sources.length > 0 && <div class="about-row">
+        <h4>{sources.length === 1 ? 'Source recording' : 'Source recordings'}</h4>
+        {sources.map((source, i) => <p key={i}>{source.exists ? (
+          <LinkButton onClick={() => navigate({ view: 'recording', id: source.recordingId })}>
+            {source.title}
+          </LinkButton>
+        ) : source.title}</p>)}
+      </div>}
+      {detail.project && <div class="about-row">
+        <h4>Project</h4>
+        <ProjectChip slug={detail.project.slug} title={detail.project.title} link />
+      </div>}
+      {wf.apps.length > 0 && <div class="about-row"><h4>Apps</h4>{wf.apps.join(', ')}</div>}
+      <div class="about-row">
+        <h4>Steps and decisions</h4>
+        <p>{plural(work.length - decisions, 'step')}{decisions ? ' · ' + plural(decisions, 'decision') : ''}
+          {work.length > 0 && ' · ' + percent(meanConfidence) + ' average confidence'}</p>
+        {wf.status === 'approved' && wf.approvedAt && <p>Approved {when(wf.approvedAt)}</p>}
+        {und && und.steps.ready + und.steps.assumed + und.steps.needsYou > 0 && (
+          <LinkButton onClick={() => navigate({ view: 'workflow', slug, tab: 'automation' })}>Check automation readiness</LinkButton>
+        )}
+      </div>
+    </>
+  );
+
   return (
     <div class="wf-page">
       {checking && saved ? <QuestionReview key={slug} detail={detail} questions={questions} step={checking.step} question={checking.question}
@@ -521,11 +548,8 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
         onReview={() => { setPreview(false); startReview(); }}
         onFiles={() => { setPreview(false); setExpanded(false); setTrail(null); navigate({ view: 'workflow', slug, tab: 'files' }, { replace: true }); }}/>}
       <header ref={heading} class={cx('wf-head', fullHeading && 'is-full')}>
-        <ReturnLink />
-        <div class="wf-title-row">
-          <h1>{wf.title}</h1>
-          <StatusBadge status={wf.status} />
-          {detail.project ? <ProjectChip slug={detail.project.slug} title={detail.project.title} link /> : null}
+        <div class="wf-nav">
+          <ReturnLink />
           <span class="spacer" />
           <SaveIndicator save={save} onRetry={() => wfRef.current && queueSave(wfRef.current)} onDiscard={() => {
             if (saver.current.running) return;
@@ -541,89 +565,46 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
               Undo
             </Button>
           ) : null}
+        </div>
+        <div class="wf-title-row">
+          <div class="wf-name">
+            <h1>{wf.title}</h1>
+            <StatusBadge status={wf.status} />
+          </div>
           <div class="wf-skill-actions">
-            {!!questions.length && <Button size="sm" variant="ghost" icon={<IconChat size={15} />} disabled={!saved}
+            {!!questions.length && <Button variant="ghost" icon={<IconChat size={15} />} disabled={!saved}
               title="Check open questions against project knowledge and recording evidence" onClick={() => setChecking({})}>{plural(questions.length, 'question')}</Button>}
-            <Button variant="ghost" class="check-skill" icon={<IconBranch size={15} />} disabled={!saved} onClick={() => setTesting(true)}
+            <Button variant="ghost" class="check-skill" disabled={!saved} onClick={() => setTesting(true)}
               title="Check each path and compare agent replies">Test skill</Button>
-            <Button icon={<IconFile size={15} />} class="preview-skill"
-              disabled={!saved}
+            <Button variant={wf.status === 'approved' && !automationAction ? 'primary' : 'secondary'} class="preview-skill" disabled={!saved}
               title="Preview the saved skill and its SKILL.md instructions" onClick={() => setPreview(true)}>Preview skill</Button>
-            {wf.status === 'draft' && <Button variant="primary" icon={<IconCheck size={15} />} disabled={!saved} onClick={startReview}>
-              Review workflow
-            </Button>}
+            {wf.status === 'draft' && <Button variant={automationAction ? 'secondary' : 'primary'} disabled={!saved} onClick={startReview}>Review workflow</Button>}
           </div>
         </div>
-        <p class="wf-summary">{wf.summary}</p>
+        {wf.summary && <p class="wf-summary">{wf.summary}</p>}
         {(clipped || fullHeading) && <button type="button" class="link wf-disclosure" aria-expanded={fullHeading} onClick={() => setFullHeading(!fullHeading)}>
           {fullHeading ? 'Show less' : 'Show full title and summary'}
         </button>}
-        <div class="wf-meta-row">
-          <div class="wf-meta">
-            <span>{plural(stepCount, 'step')}</span>
-            {work.some((n) => n.type === 'decision') ? <span>{plural(work.filter((n) => n.type === 'decision').length, 'decision')}</span> : null}
-            <span class="wf-meta-conf">
-              <Confidence value={meanConfidence} />
-            </span>
-            {lowCount ? <button class="link is-warn" type="button" title="Open the first low-confidence step" onClick={() => {
-              const first = work.find(n => !n.confirmed && n.confidence < LOW_CONFIDENCE);
-              if (first) { setExpanded(false); select(first.id); }
-            }}>{lowCount} to check</button> : null}
-            {und && und.steps.ready + und.steps.assumed + und.steps.needsYou > 0 ? (
-              <button type="button" class="wf-ready" title="Where this stands for an agent — open Automation" onClick={() => { setTrail(null); setExpanded(false); navigate({ view: 'workflow', slug, tab: 'automation' }); }}>
-                {und.steps.ready ? (
-                  <span class="is-ready">
-                    <i />
-                    {und.steps.ready} clear
-                  </span>
-                ) : null}
-                {und.steps.assumed ? (
-                  <span class="is-assumed">
-                    <i />
-                    {und.steps.assumed} assumed
-                  </span>
-                ) : null}
-                {und.steps.needsYou ? (
-                  <span class="is-needs">
-                    <i />
-                    {und.steps.needsYou} {und.steps.needsYou === 1 ? 'needs' : 'need'} you
-                  </span>
-                ) : null}
-              </button>
-            ) : null}
-            {wf.apps.length ? <span>{wf.apps.join(', ')}</span> : null}
-            {sources.map((s) =>
-              s.exists ? (
-                <LinkButton key={s.recordingId} onClick={() => navigate({ view: 'recording', id: s.recordingId })}>
-                  From “{s.title}”
-                </LinkButton>
-              ) : (
-                <span key={s.recordingId}>From “{s.title}”</span>
-              ),
-            )}
-            {wf.status === 'approved' && wf.approvedAt ? <span>Approved {when(wf.approvedAt)}</span> : null}
-          </div>
-          {wf.status === 'approved' || installed.length ? <div class="agents" role="group" aria-label="Add to agents">
-            <span class="agents-label">Add skill to</span>
-            {TARGETS.filter((t) => installed.includes(t) || (t !== 'codex' && wf.status === 'approved')).map((t) => (
-              <Button
-                key={t}
-                size="sm"
-                variant={installed.includes(t) ? 'secondary' : 'ghost'}
-                class={cx('agent-btn', installed.includes(t) && 'is-installed')}
-                busy={busy === t}
-                pressed={installed.includes(t)}
-                icon={installed.includes(t) ? <IconCheck size={13} /> : <IconPlus size={13} />}
-                title={installed.includes(t) ? `In ${TARGET_HOME[t]} — click to remove` : `Copy to ${TARGET_HOME[t]}`}
-                disabled={!installed.includes(t) && !saved}
-                onClick={() => onTarget(t)}
-              >
-                {TARGET_LABEL[t]}
-              </Button>
-            ))}
-          </div> : null}
-        </div>
-        {errors.length || found.length ? <IssuesBar issues={found} wf={wf} numbers={numbers} onShow={(id) => select(id)} /> : null}
+        {wf.status === 'approved' || installed.length ? <div class="agents" role="group" aria-label="Add to agents">
+          <span class="agents-label">{wf.status === 'approved' ? 'Add skill to' : 'Previous version installed in'}</span>
+          {TARGETS.filter((t) => installed.includes(t) || (t !== 'codex' && wf.status === 'approved')).map((t) => (
+            <Button
+              key={t}
+              size="sm"
+              variant={installed.includes(t) ? 'secondary' : 'ghost'}
+              class={cx('agent-btn', installed.includes(t) && 'is-installed')}
+              busy={busy === t}
+              pressed={installed.includes(t)}
+              icon={installed.includes(t) ? <IconCheck size={13} /> : <IconPlus size={13} />}
+              title={installed.includes(t) ? `In ${TARGET_HOME[t]} — click to remove` : `Copy to ${TARGET_HOME[t]}`}
+              disabled={!installed.includes(t) && !saved}
+              onClick={() => onTarget(t)}
+            >
+              {TARGET_LABEL[t]}
+            </Button>
+          ))}
+        </div> : null}
+        {found.length > 0 && <IssuesBar issues={found} wf={wf} numbers={numbers} onShow={(id) => { setExpanded(false); select(id); }} />}
       </header>
 
       <div class={cx("wf-body", expanded && "is-map-only")} ref={bodyRef} style={!expanded && graphW ? { gridTemplateColumns: `clamp(260px, ${graphW}px, 100% - 380px) 0 minmax(0, 1fr)` } : undefined}>
@@ -663,19 +644,20 @@ export function WorkflowView({ saveBeforeExit, slug, tab, flow: requestedFlow, s
           <div class="wf-tabs-bar">
             <Tabs
               label="Workflow sections"
+              panelId="workflow-section"
               value={tab}
               onChange={(t) => navigate({ view: 'workflow', slug, tab: t }, { replace: true })}
               tabs={[
-                { value: 'steps', label: 'Steps', count: stepCount },
-                { value: 'knowledge', label: 'Knowledge', count: wf.knowledge.length },
-                { value: 'automation', label: 'Automation', count: detail.questions.filter((q) => q.status === 'open').length },
-                { value: 'files', label: 'Files', count: detail.files.length },
+                { value: 'steps', label: 'Steps' },
+                { value: 'knowledge', label: 'Knowledge' },
+                { value: 'automation', label: 'Automation' },
+                { value: 'files', label: 'Files' },
               ]}
             />
-            <Button size="sm" variant="danger-quiet" icon={<IconTrash size={14} />} label="Delete workflow" title="Delete workflow" onClick={() => setAskDeleteWorkflow(true)} />
           </div>
-          <div class="wf-tab-content" role="tabpanel" ref={tabRef}>
-            {tab === 'steps' ? <StepsTab items={items} orphans={orphans} ctx={ctx} /> : null}
+          <div class="wf-tab-content" id="workflow-section" aria-labelledby={'workflow-section-tab-' + tab} role="tabpanel" ref={tabRef}>
+            {tab === 'steps' && <StepsTab items={items} orphans={orphans} ctx={ctx} details={workflowDetails}
+              onDelete={() => setAskDeleteWorkflow(true)} low={low} />}
             {tab === 'knowledge' ? <KnowledgeTab wf={wf} numbers={numbers} onShowStep={(id) => select(id)} /> : null}
             {tab === 'automation' ? (
               <AutomationTab

@@ -91,6 +91,7 @@ export function Dialog({
   onClose,
   tone,
   wide,
+  next,
 }: {
   title: ComponentChildren;
   children?: ComponentChildren;
@@ -98,12 +99,25 @@ export function Dialog({
   onClose: () => void;
   tone?: 'danger' | 'warning';
   wide?: boolean;
+  /** Swap to a follow-up task without exposing the original form or losing its scroll and input state. */
+  next?: ComponentChildren;
 }) {
   const ref = useModal(onClose);
   const id = useId();
-  return (
-    <div class="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} class={cx('dialog', tone && `dialog-${tone}`, wide && 'is-wide')} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
+  const paused = !!next;
+  const resume = useRef<HTMLElement | null>(null);
+  if (paused && !resume.current && ref.current?.contains(document.activeElement)) {
+    resume.current = document.activeElement as HTMLElement;
+  }
+  useLayoutEffect(() => {
+    if (paused || !resume.current) return;
+    const target = resume.current;
+    resume.current = null;
+    (target.isConnected && !target.matches(':disabled') ? target : ref.current)?.focus({ preventScroll: true });
+  }, [paused]);
+  return <>
+    <div class="overlay" inert={paused} style={paused ? { display: 'none' } : undefined} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={ref} class={cx('dialog', tone && `dialog-${tone}`, wide && 'is-wide')} role={paused ? undefined : 'dialog'} aria-modal={paused ? undefined : 'true'} aria-labelledby={id} tabIndex={-1}>
         <h2 id={id} class="dialog-title">
           {title}
         </h2>
@@ -111,7 +125,8 @@ export function Dialog({
         <div class="dialog-actions">{actions}</div>
       </div>
     </div>
-  );
+    {next}
+  </>;
 }
 
 export interface LightboxItem {

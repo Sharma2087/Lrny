@@ -4,14 +4,16 @@
 // Files the person dropped on the window, on their way to the Import view. The browser hides a dropped file's path
 // from pages; the preload hands it over (window.vl.pathForFile), for that one file only.
 
+import { videoTypes, transcriptTypes } from '../shared/import-formats.ts';
+
 export interface Dropped {
   video: string | null;
   transcript: string | null;
   file?: File;
 }
 
-const VIDEO = /\.(mp4|mov|webm|mkv|m4v)$/i;
-const TRANSCRIPT = /\.(vtt|srt)$/i;
+const VIDEO = new RegExp('\\.(' + videoTypes.join('|') + ')$', 'i');
+const TRANSCRIPT = new RegExp('\\.(' + transcriptTypes.join('|') + ')$', 'i');
 
 /** The first video and the first transcript among dropped files; null when there is neither. */
 export function classifyDropped(files: readonly { name: string; path: string }[]): Dropped | null {

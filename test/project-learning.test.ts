@@ -28,6 +28,43 @@ test('local document import retains full conditions, excludes code and credentia
   assert.equal(Intake.safeParse({type:'documents',notes:Array(26).fill(notes[0])}).success,false);
 });
 
+test('document comments cannot silently cut a condition off an instruction', () => {
+  const { notes, omitted } = documentNotes('deploy.md', [
+    'Deploy on green builds',
+    'only after approval. <!-- reference -->',
+    '',
+    '- Do <!-- internal',
+    '  comment -->not retry <!-- hidden -->before the owner agrees.',
+    '<!-- hidden -->',
+    'Check the job ID.',
+    '',
+    'Rollback if <!-- unfinished',
+  ].join('\n'));
+  assert.deepEqual(notes.map(n => n.text), [
+    'Deploy on green builds only after approval.',
+    'Do not retry before the owner agrees. Check the job ID.',
+  ]);
+  assert.match(notes[1]!.source, /L4$/);
+  assert.equal(omitted, 1);
+});
+
+test('case-sensitive identifiers survive intake and all active revisions require review', () => {
+  const note = (path: string) => documentNotes('ops.md', 'Check ' + path + ' before release.').notes[0]!;
+  const a = note('/Api/Prod'), b = note('/api/prod'), c = note('/API/PROD');
+  const add = (project: Project, ...notes: typeof a[]) => addLearning(project, steps, { type: 'documents', notes });
+  const first = reviewFact(add(p, a), 'k1', {type: 'approve'});
+  const second = add(first, b, a, b);
+  assert.deepEqual(second.facts.map(f => f.text), [a.text, b.text]);
+  assert.deepEqual(first.facts[0]?.flags, []);
+  for (const third of [add(second, c), add(first, b, c), add(p, a, b, c)]) {
+    const kept = reviewFact(third, 'k2', { type: 'resolve', other: 'k1', keep: 'this' });
+    assert.deepEqual(kept.facts.map(f => f.flags.map(flag => flag.factId)), [[], ['k3'], ['k2']]);
+    assert.throws(() => reviewFact(kept, 'k2', {type: 'approve'}));
+    const settled = reviewFact(kept, 'k3', {type: 'reject'});
+    assert.equal(reviewFact(settled, 'k2', {type: 'approve'}).facts[1]?.status, 'approved');
+  }
+});
+
 test('selected facts stay drafts, exact repeats do nothing, a changed rule creates a dispute and preserves the approved wording', () => {
   const importRule = (project:Project, text:string) => addLearning(project, steps, {type:'documents',notes:documentNotes('rules.md',text).notes});
   const draft = importRule(p,'Always check the logs first.');

@@ -10,7 +10,7 @@ import { Button, Checkbox, Field, TextArea } from '../components/ui.tsx';
 import { IconFolder } from '../components/icons.tsx';
 import { plainTitle, plural } from '../format.ts';
 import { useApp } from '../state.tsx';
-import { ProjectPicker } from './project-pick.tsx';
+import { ProjectPicker, useProjectCreation } from './project-pick.tsx';
 
 type Run = (job: () => Promise<void>) => void;
 type Item = { q: ReviewQuestion; match: Fact | null };
@@ -161,7 +161,7 @@ export function QuestionReview({ detail, questions, step, question, onUpdate, on
     note(plural(items.length, 'agent suggestion') + ' ready to review. Nothing saved yet.');
   });
   const list = (title: string, items: Item[]) => items.length > 0 && <section>
-    <h3>{title} · {items.length}</h3>
+    <h3>{title}{items.length < rows.length && <span class="tab-count">{items.length}</span>}</h3>
     {items.map(({ q }) => <button type="button" key={q.key} aria-current={active?.q.key === q.key} disabled={busy}
       tabIndex={active?.q.key === q.key ? 0 : -1}
       onKeyDown={e => {
@@ -179,7 +179,14 @@ export function QuestionReview({ detail, questions, step, question, onUpdate, on
       <span class="qr-label" title={q.text}>{q.text}</span>{edited.has(q.key) && <small>Unsaved edit</small>}{suggestions.some(s => s.key === q.key) && <small>Agent reply</small>}
     </button>)}
   </section>;
-  return <><Dialog wide title={'Review questions · ' + questions.length + ' open'} onClose={() => {
+  const creation = useProjectCreation(choose);
+  const confirmLeave = leaving && <Dialog title="Discard unsaved answers?" tone="warning" onClose={() => setLeaving(null)} actions={<>
+    <Button onClick={() => setLeaving(null)}>Keep reviewing</Button>
+    <Button variant="danger" onClick={() => leave(leaving, true)}>Discard changes</Button>
+  </>}>
+    {plural(edited.size, 'edited answer')} will be lost. Saved answers will stay in the workflow.
+  </Dialog>;
+  return <Dialog wide next={creation.dialog || confirmLeave} title={`Review ${plural(questions.length, 'open question')}`} onClose={() => {
     if (filter && document.activeElement?.classList.contains('qr-filter')) setFilter('');
     else leave('close');
   }}
@@ -204,15 +211,16 @@ export function QuestionReview({ detail, questions, step, question, onUpdate, on
         <div><Button variant="primary" busy={busy} disabled={!reply.trim()} onClick={importReply}>Review suggestions</Button></div>
       </> : <>
         {mapped ? <div class="qr-project"><IconFolder size={16}/><strong title={mapped.project.title}>{mapped.project.title}</strong>
-          <span>{plural(kb.facts.length, 'current approved fact')} · {plural(mapped.agentFolders.length, 'linked folder')}</span>
+          <span>{plural(kb.facts.length, 'current approved fact')}</span>
+          {!!mapped.agentFolders.length && <span>{plural(mapped.agentFolders.length, 'linked folder')}</span>}
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => leave('folders')}>Project folders</Button></div>
         : slug && unavailable ? <div class="qr-actions"><span role="status">Project unavailable. You can still review these questions.</span>
           <Button size="sm" disabled={busy} onClick={() => retry(n => n + 1)}>Retry project</Button></div>
         : slug && !project ? <p>Checking project knowledge…</p>
         : recording && !slug ? <div class="qr-link">
-          <div class="qr-project"><label for="qr-project"><strong>Use an existing project?</strong></label><ProjectPicker id="qr-project" value={chosen} onChange={choose} disabled={busy}/>
+          <div class="qr-project"><label for="qr-project"><strong>Project</strong></label><ProjectPicker onNew={creation.start} id="qr-project" value={chosen} onChange={choose} disabled={busy}/>
             <Button size="sm" disabled={!chosen} busy={busy} onClick={link}>Link recording</Button></div>
-          <p class="small">Choose the Lrny project you use with Claude Code or Codex, or start one. Linking applies to this recording and can sync its approved skills to linked folders.</p>
+          <p class="small">Link this recording to check answers against approved project knowledge. Approved skills can sync to the project’s folders.</p>
         </div> : <p class="small">For project matching, file all source recordings under the same project.</p>}
         <div class="qr-grid">
           <nav ref={questionList} aria-label="Open questions">
@@ -249,14 +257,7 @@ export function QuestionReview({ detail, questions, step, question, onUpdate, on
           'Draft answers stay here. Approve the workflow to take remaining questions to Claude Code, Codex or another agent.'}</p>
       </>}
     </div>
-  </Dialog>
-    {leaving && <Dialog title="Discard unsaved answers?" tone="warning" onClose={() => setLeaving(null)} actions={<>
-      <Button onClick={() => setLeaving(null)}>Keep reviewing</Button>
-      <Button variant="danger" onClick={() => leave(leaving, true)}>Discard changes</Button>
-    </>}>
-      {plural(edited.size, 'edited answer')} will be lost. Saved answers will stay in the workflow.
-    </Dialog>}
-  </>;
+  </Dialog>;
 }
 
 function QuestionItem({ setChecking, detail, item, passages, projectName, suggestion, busy, run, draft, write, save }: {
@@ -291,11 +292,11 @@ function QuestionItem({ setChecking, detail, item, passages, projectName, sugges
       return <p class="muted small qr-label" title={title} key={n.id}>{title}</p>;
     })}
     {q.why && <p>{q.why}</p>}
-    {q.recommendation && <p><strong>Assumption · </strong>{q.recommendation}</p>}
-    {match && <div class="qr-info"><strong>Exact Q&amp;A match · {match.id}</strong><p>{match.text}</p><small>Check that the same conditions apply here.</small></div>}
-    {suggestion && <div class="qr-info"><strong>Agent suggestion · verify source</strong>
+    {q.recommendation && <div class="qr-assumption"><strong>Assumption to check</strong><p>{q.recommendation}</p></div>}
+    {match && <div class="qr-info"><strong>Exact Q&amp;A match <code>{match.id}</code></strong><p>{match.text}</p><small>Check that the same conditions apply here.</small></div>}
+    {suggestion && <div class="qr-info"><strong>Check the source of this suggestion</strong>
       <p>{suggestion.answer ?? 'Still open'}</p><small>{suggestion.source}</small>
-      {suggestion.next && <p>Next check · {suggestion.next}</p>}
+      {suggestion.next && <p><strong>Next check</strong> {suggestion.next}</p>}
       {suggestion.answer && <Button size="sm" disabled={busy} onClick={() => showAnswer(suggestion.answer!)}>Use suggestion</Button>}</div>}
     {passages.length > 0 && <details class="qr-notes-results"><summary>{plural(passages.length, 'matching passage')} in project notes</summary>
       {passages.map((passage, i) => <div key={i}><p>{passage}</p>

@@ -4,7 +4,7 @@
 // Ask on a project: the question, the answer and its sources are kept in asks.jsonl; what the project didn't cover
 // and the owner then supplied becomes an approved fact under their name.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { asksFile, foldAsks, readAsks, resolveAsk, runAsk } from '../src/core/asks.ts';
 import { renderProjectKnowledgeMd } from '../src/core/export/project.ts';
@@ -12,7 +12,11 @@ import { addOwnerFact, OWNER_SOURCE_TITLE } from '../src/core/knowledge.ts';
 import { FakeProvider } from '../src/core/llm/fake.ts';
 import { createProject, deleteProject, readProject, updateProject } from '../src/core/projects.ts';
 import type { Fact } from '../src/core/schemas.ts';
-import { tempDir } from './export-fixture.test.ts';
+import { linkAgentFolder, syncAgentFolders } from '../src/core/agent-folders.ts';
+import { writePack } from '../src/core/export/pack.ts';
+import { blankSession, writeSession } from '../src/core/library.ts';
+import { join } from 'node:path';
+import { fakeRecording, triageWorkflow, tempDir } from './export-fixture.test.ts';
 
 const T0 = '2026-11-01T10:00:00.000Z';
 const NOW = new Date('2026-11-20T10:00:00.000Z');
@@ -37,6 +41,7 @@ const fact = (id: string, text: string): Fact => ({
 test('an ask is answered from the project, kept with its sources, and a gap the owner fills becomes approved knowledge', async () => {
   const lib = await tempDir('vl-asks-');
   const p = await createProject(lib, 'Build reliability', 'Keeping CI green.');
+  await writeSession(join(lib, 'recordings', 'r1'), blankSession('r1', 'Weekly sync', { project: p.slug }));
   await updateProject(lib, p.slug, (x) => ({ ...x, facts: [fact('k1', 'Raise the memory limit to 4096 MB')] }));
 
   const engine = new FakeProvider((req) => {
@@ -110,4 +115,66 @@ test('an empty project is not sent anywhere; fact ids never collide; malformed l
   assert.equal(addOwnerFact(base, { question: 'Q?', answer: 'A.', by: null }, NOW).factId, 'k3', 'k2 is taken, so not k2');
   assert.equal(addOwnerFact(base, { question: 'Q?', answer: 'A.', by: null }, NOW).project.facts.at(-1)?.sources[0]?.speaker, null);
   assert.deepEqual(foldAsks(['garbage', { type: 'resolved', id: 'ghost', at: T0, factId: 'k1', by: null }, { type: 'asked' }]), []);
+});
+
+test('Ask drops moved evidence, unreviewed notes from elsewhere and mixed-project workflows before calling a provider', async () => {
+  const lib = await tempDir('vl-ask-scope-');
+  const p = await createProject(lib, 'Build review');
+  const file = async (id: string, project: string | null) =>
+    writeSession(join(lib, 'recordings', id), blankSession(id, id, { project }));
+  await file('rec1', p.slug);
+  await file('r1', p.slug);
+  const w = triageWorkflow();
+  w.sources.push({ ...w.sources[0]!, recordingId: 'r1', title: 'Separate discussion' });
+  await writePack(lib, w, { recordings: [await fakeRecording(lib), await fakeRecording(lib, 'r1')] });
+  const approved = fact('k1', 'Retain this reviewed decision.');
+  approved.flags.push({ kind: 'changed', note: 'Outside flag detail', at: T0, recordingId: 'r1', factId: null });
+  await updateProject(lib, p.slug, x => ({ ...x, facts: [approved, { ...fact('k2', 'Unreviewed claim'), status: 'draft', approvedAt: null }] }));
+  const engine = new FakeProvider(() => ({ answer: 'Check the decision.', confidence: 0.9, citations: ['F1'], assumptions: [], missing: null }));
+  const ask = async () => {
+    await runAsk(engine, lib, p.slug, 'How do we investigate the build?', { now: NOW });
+    return engine.calls.at(-1)!.prompt;
+  };
+  const before = await ask();
+  for (const token of ['Maya Chen', 'Outside flag detail', 'Unreviewed claim', 'Triage a failed build']) assert.ok(before.includes(token), token);
+  await file('r1', null);
+  const after = await ask();
+  assert.match(after, /Retain this reviewed decision/);
+  assert.doesNotMatch(after, /Maya Chen|Outside flag detail|Unreviewed claim|Triage a failed build|Separate discussion/);
+});
+
+test('An unanswered project question becomes the first knowledge skill in both workspaces only after the owner answers', async () => {
+  const root = await tempDir('vl-ask-agents-');
+  const home = join(root, 'home');
+  const repo = join(home, 'src', 'demo');
+  const lib = join(root, 'lib');
+  await mkdir(repo, { recursive: true });
+  const p = await createProject(lib, 'Build team');
+  await writeSession(join(lib, 'recordings', 'rec1'), blankSession('rec1', 'Demo', { project: p.slug }));
+  const w = triageWorkflow({ status: 'approved', approvedAt: T0 });
+  await writePack(lib, w, { recordings: [await fakeRecording(lib)] });
+  await linkAgentFolder(lib, p.slug, repo, {}, { home });
+  const gap = 'Who approves quarantine?';
+  const engine = new FakeProvider(() => ({ answer: 'The bot decides.', confidence: 1, citations: ['F999'], assumptions: [], missing: null }));
+  const { entry } = await runAsk(engine, lib, p.slug, gap, { now: NOW });
+  assert.equal(entry.missing, gap);
+  const roots = ['.claude', '.agents'].map(name => join(repo, name, 'skills'));
+  const readKnowledge = (dir: string) => readFile(join(dir, p.slug + '-knowledge', 'references', 'KNOWLEDGE.md'), 'utf8');
+  await syncAgentFolders(lib, p.slug, { home });
+  for (const dir of roots) await assert.rejects(readKnowledge(dir), { code: 'ENOENT' });
+  const rule = 'The suite owner approves quarantine.';
+  const { factId } = await resolveAsk(lib, p.slug, entry.id, rule, 'Reviewer', NOW);
+  await syncAgentFolders(lib, p.slug, { home });
+  for (const dir of roots) {
+    const facts = await readKnowledge(dir);
+    for (const part of [gap, rule, factId]) assert.ok(facts.includes(part), part);
+    assert.doesNotMatch(facts, /The bot decides/);
+    assert.ok((await readFile(join(dir, w.slug, 'SKILL.md'), 'utf8')).includes(p.slug + '-knowledge/SKILL.md'));
+  }
+  const followUp = new FakeProvider(req => {
+    assert.ok(req.prompt.includes(rule));
+    return { answer: rule, confidence: 1, citations: ['F1'], assumptions: [], missing: null };
+  });
+  const next = await runAsk(followUp, lib, p.slug, gap, { now: NOW });
+  assert.equal(next.entry.citations[0]?.ref.factId, factId);
 });

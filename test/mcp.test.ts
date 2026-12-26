@@ -17,6 +17,7 @@ import { readQuestions, recordAnswer } from '../src/core/questions.ts';
 import { AUTOMATION_SCHEMA, PROJECT_SCHEMA, type Automation } from '../src/core/schemas.ts';
 import { inboxForReview, saveIntake } from '../src/core/learning-store.ts';
 import { readProject, updateProject } from '../src/core/projects.ts';
+import { stepGuidePrompt } from '../src/shared/project-scope.ts';
 import { createMcpServer } from '../src/mcp/server.ts';
 import { branchEndWorkflow, fakeRecording, tempDir, triageWorkflow } from './export-fixture.test.ts';
 
@@ -376,6 +377,19 @@ test('agent result is scoped, idempotent and private until both review steps, th
   await writeSession(session, blankSession('rec1', 'Build demo', {project}));
   const input = {project, slug:'triage-a-failed-build', version:1, stepId:'n2', outcome:'success',
     lesson:'Use the job ID to locate the original failure.', observation:'Private check found the matching job ID.'};
+  const skill = firstText(await call(client, 'get_workflow', { slug: input.slug }));
+  assert.match(skill, /guideStep/);
+  assert.match(skill, /report_workflow_result/);
+  const ref = { workflow: input.slug, version: input.version, node: input.stepId };
+  const prompt = stepGuidePrompt(project, ref, [], []);
+  const actions = [...prompt.matchAll(/(get_project_knowledge|check_workflow_access) (\{\S+\})/g)];
+  assert.deepEqual(actions.map(a => a[1]), ['get_project_knowledge', 'check_workflow_access']);
+  for (const [, tool, payload] of actions) {
+    const result = await call(client, tool!, JSON.parse(payload!));
+    assert.ok(!result.isError);
+    assert.match(firstText(result), /n2/);
+    assert.doesNotMatch(firstText(result), /n3|Memory limit/);
+  }
   const submit = (extra: Record<string, unknown> = {}) => call(client, 'report_workflow_result', { ...input, ...extra });
   const guide = async () => firstText(await call(client,'get_project_knowledge',{ project, includeGuide:true }));
   for (const bad of [{version:2}, {stepId:'unknown'}, {outcome:'failed'}, {project:'missing'}, {stepId:'start'}])

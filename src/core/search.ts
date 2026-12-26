@@ -3,6 +3,7 @@
 
 import type { Route } from '../shared/routes.ts';
 import { SETTINGS_SECTIONS } from '../shared/routes.ts';
+import { videoTypes, transcriptTypes } from '../shared/import-formats.ts';
 import { SECTION } from '../shared/settings-sections.ts';
 import type { AskEntry } from './asks.ts';
 import type { MeetingNotes, OwnerQuestion, Project, Session, Workflow } from './schemas.ts';
@@ -38,10 +39,11 @@ export function searchActions(): SearchEntry[] {
   return [
     action('record', 'Record', 'Capture a screen or window', { view: 'record', mode: 'screen' }),
     action('link', 'Record from a link', 'Open a meeting or video URL', { view: 'record', mode: 'link' }, 'paste'),
-    action('meetings', 'Review meeting transcripts', 'Open private reviews or import a Zoom or Teams transcript', { view: 'meetings' }),
+    action('meetings', 'Review meeting transcripts', 'Open private reviews or import a Zoom or Teams transcript', { view: 'meetings' }, transcriptTypes.join(' ')),
     action('teleprompter', 'Teleprompter', 'Read a script during a presentation', { view: 'teleprompter' }, 'notes meeting pace sections'),
-    action('import', 'Import a video', 'Choose a video file', { view: 'import' }),
-    ...SETTINGS_SECTIONS.map(section => action('settings-' + section, SECTION[section].label, 'Settings', { view: 'settings', section }, SECTION[section].intro)),
+    action('import', 'Import a video', 'Choose a video file', { view: 'import' }, videoTypes.join(' ')),
+    ...SETTINGS_SECTIONS.map(section => action('settings-' + section, SECTION[section].label, 'Settings', { view: 'settings', section },
+      joinText(SECTION[section].intro, SECTION[section].keywords))),
   ];
 }
 

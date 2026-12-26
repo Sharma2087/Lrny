@@ -10,7 +10,6 @@ import { LOW_CONFIDENCE, structure, type StepItem } from './graph.ts';
 import { whereOf } from './export/common.ts';
 import { neutralize, oneLine } from './export/sanitize.ts';
 import { operationNames, stepAccess } from './service-access.ts';
-import { contentKey } from './util/content-key.ts';
 import { REDACTED } from './secrets.ts';
 
 const clean = (s: string) => neutralize(oneLine(s)).replace(/[\u202a-\u202e\u2066-\u2069]/gu, '');
@@ -134,7 +133,8 @@ export function documentNotes(name: string, raw: string): { notes: DocNote[]; om
     throw new Error('Choose a UTF-8 Markdown or text file up to 1 MB.');
   const notes: DocNote[] = [];
   const lines = neutralize(raw.replace(/^\uFEFF/, '')).split(/\r?\n/);
-  let heading = '', fence = '', start = 0, omitted = 0, comment = false;
+  let heading = '', fence = '', start = 0, omitted = 0;
+  let comment: { prefix: string; line: number } | null = null;
   let front = lines[0]?.trim() === '---';
   let paragraph: string[] = [];
   const flush = () => {
@@ -148,10 +148,31 @@ export function documentNotes(name: string, raw: string): { notes: DocNote[]; om
     notes.push({ kind, text, source: clean(name) + (heading ? ' · ' + heading : '') + ' · L' + start, step: null });
   };
   for (const [index, line] of lines.entries()) {
-    const s = line.trim();
+    let s = line.trim(), lineNumber = index + 1;
     if (front) { if (index && /^(---|\.\.\.)$/.test(s)) front = false; continue; }
     if (fence) { if (s.startsWith(fence) && !s.replaceAll(fence[0]!, '').trim()) fence = ''; continue; }
-    if (comment || s.includes('<!--')) { flush(); comment = !s.includes('-->'); continue; }
+    // Preserve visible text on either side, including qualifiers that wrap to
+    // another line. A standalone comment does not end the current passage.
+    if (comment || s.includes('<!--')) {
+      let visible: string = comment?.prefix ?? '';
+      let cursor = 0;
+      if (comment) {
+        const end = line.indexOf('-->');
+        if (end < 0) continue;
+        if (visible.trim()) lineNumber = comment.line;
+        comment = null;
+        cursor = end + 3;
+      }
+      for (let open = line.indexOf('<!--', cursor); open >= 0; open = line.indexOf('<!--', cursor)) {
+        visible += line.slice(cursor, open);
+        const end = line.indexOf('-->', open + 4);
+        if (end < 0) { comment = { prefix: visible, line: lineNumber }; break; }
+        cursor = end + 3;
+      }
+      if (comment) continue;
+      s = (visible + line.slice(cursor)).trim();
+      if (!s) continue;
+    }
     const code = s.match(/^(\x60{3,}|~{3,})/);
     if (code) { flush(); fence = code[1]!; continue; }
     if (!s || /^#{1,6}\s/.test(s)) {
@@ -161,15 +182,18 @@ export function documentNotes(name: string, raw: string): { notes: DocNote[]; om
     }
     const item = s.replace(/^(?:[-*+]|\d+[.)])\s+/, '');
     if (s !== item) flush();
-    if (!paragraph.length) start = index + 1;
+    if (!paragraph.length) start = lineNumber;
     paragraph.push(item);
   }
-  flush();
+  // An unfinished comment can hide a condition. Omit the incomplete passage.
+  if (comment) omitted++;
+  else flush();
   return { notes, omitted };
 }
 
 function noteKey(text: string, ref?: LearningStep | null) {
-  return JSON.stringify([contentKey(text), ref?.workflow, ref?.version, ref?.node]);
+  // Document and run text can contain case-sensitive paths and literal punctuation.
+  return JSON.stringify([clean(text).normalize('NFC'), ref?.workflow, ref?.version, ref?.node]);
 }
 
 export function knowledgeLookup(facts: Fact[]) {
@@ -178,25 +202,58 @@ export function knowledgeLookup(facts: Fact[]) {
   return (text: string, step: LearningStep | null) => keys.has(noteKey(text, step));
 }
 
+/** The picker and the save operation must agree on how many drafts will be added. */
+export function newPassages(notes: DocNote[], known: ReturnType<typeof knowledgeLookup>) {
+  const seen = new Set<string>();
+  return notes.filter(n => {
+    const key = noteKey(n.text, n.step);
+    if (known(n.text, n.step) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// A location can have several unresolved versions. Compare each new draft with
+// every live variant, including earlier drafts in this batch. Settling A vs B
+// must not implicitly settle B vs C when the reviewer rejects A.
+function compareRevisions(next: Project, first: number, at: string) {
+  const facts = next.facts.slice();
+  const flag = (i: number, other: Fact) => {
+    const fact = facts[i]!;
+    const note = 'This document location has different wording. Compare both versions.';
+    facts[i] = { ...fact, updatedAt: at, flags: [...fact.flags, {
+      kind: 'contradicts', factId: other.id, recordingId: '', note, at,
+    }] };
+  };
+  for (let i = first; i < facts.length; i++) {
+    const source = facts[i]!.sources[0]!;
+    for (let j = 0; j < i; j++) {
+      const prior = facts[j]!;
+      if (prior.status === 'rejected' || !prior.sources.some(s => s.learning?.kind === 'document' &&
+        s.recordingTitle === source.recordingTitle && sameStep(source.learning?.step, s.learning.step))) continue;
+      flag(i, prior);
+      flag(j, facts[i]!);
+    }
+  }
+  return { ...next, facts };
+}
+
 export function addLearning(p: Project, steps: GuideStep[], input: Exclude<Intake, {type:'report'}>, now = new Date()) {
   const at = now.toISOString();
   const items: NewItem[] = [];
-  const pairs = [];
   const known = knowledgeLookup(p.facts);
   const data: DocNote[] = input.type === 'documents' ? input.notes :
     [{ kind:'fact', source:'Successful run (reported)', step: input.run.step, text: input.run.lesson }];
-  for (const note of data) {
-    if (note.step) currentStep(steps, note.step);
-    if (known(note.text, note.step) || items.some(i => contentKey(i.text) === contentKey(note.text) && sameStep(i.source.learning?.step, note.step))) continue;
+  for (const note of data) if (note.step) currentStep(steps, note.step);
+  for (const note of newPassages(data, known)) {
     const id = 'N' + (items.length + 1);
-    const prior = input.type === 'documents' && p.facts.find(f => f.status !== 'rejected' && f.sources.some(s =>
-      s.learning?.kind === 'document' && s.recordingTitle === note.source && sameStep(note.step, s.learning.step)));
-    if (prior) pairs.push({ newId: id, existingId: prior.id, relation: 'contradicts' as const, note: 'This document location has different wording. Compare both versions.' });
     items.push({ id, text: note.text, kind: note.kind, owner: null, question: null, due: null, source: {
       recordingId: '', recordingTitle: note.source, recordedAt: at, quote: null, speaker: null, t: null,
       learning: { kind: input.type === 'run' ? 'run' : 'document', step: note.step,
         observation: input.type === 'run' ? input.run.observation : null },
     }});
   }
-  return items.length ? applyReconcile(p, items, pairs, now).project : p;
+  if (!items.length) return p;
+  const next = applyReconcile(p, items, [], now).project;
+  return input.type === 'documents' ? compareRevisions(next, p.facts.length, at) : next;
 }

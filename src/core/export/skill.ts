@@ -301,17 +301,25 @@ function qaSection(wf: Workflow, layout: StepLayout): string[] {
 }
 
 function resourcesSection(wf: Workflow, opts: SkillOptions): string[] {
+  const guidance = wf.status === 'approved' && (opts.mcp || opts.accessFile) ? [
+    opts.mcp
+      ? '- Confirm the source project with the user. Get the current workflow version and node ID from get_workflow in JSON format.'
+      : '- Check the project, workflow and version in references/access.json. Use workflow.json for the exact node ID. If the project is missing, confirm it with the user before using project tools.',
+    '- For a walkthrough, explain the branch, screen, control and expected result. With Lrny MCP, check access using check_workflow_access and look up approved lessons using get_project_knowledge with guideStep. Verify the project, workflow version and node on both calls. Stop on a mismatch.',
+    '- Only propose a lesson after you observe a successful run. Ask the user for permission before using report_workflow_result for the same project, slug, version and stepId (node ID). Send outcome "success", a reusable lesson and a brief observation. Omit logs, commands, credentials and private identifiers. Without MCP, the user can record it in Lrny under Add knowledge → Successful run.',
+  ] : [];
   if (opts.mcp) return [
     '- For the flow graph, call get_workflow with format "json".',
     '- For a step and its cited screenshots, call get_step with its number.',
     '- For speaker-attributed Q&A and tips, call get_knowledge.',
-    ...(opts.knowledgeSkill ? ['- To guide a person, use get_project_knowledge with guideStep for this workflow version and node, or find it in the project step index. Name the screen, control, expected result and branch. Verify the current scope with check_workflow_access. After an observed success, ask before using report_workflow_result to propose a reusable lesson. Never submit logs or credentials.'] : []),
+    ...guidance,
     ...(opts.automation ? ['- For the automation brief and checks, call get_automation_brief.'] : []),
   ];
   const lines = [
     ...(opts.automation ? ['- [AUTOMATION.md](AUTOMATION.md) – read before running this without the screens: trigger, inputs, systems to try, exception checks, when to ask a person, the dry run and open questions.'] : []),
     '- [workflow.json](workflow.json) – the graph and source of truth: steps, branches, evidence, confidence.',
     '- [workflow.mmd](workflow.mmd) – the flowchart in Mermaid.',
+    ...guidance,
     '- [references/steps.md](references/steps.md) – every step with its evidence, and one concrete run with the recorded values.',
     '- [references/knowledge.md](references/knowledge.md) – tips, warnings, facts and Q&A with who said them.',
     ...(!opts.recordingFiles || opts.recordingFiles.has('references/timeline.md') ? ['- [references/timeline.md](references/timeline.md) – what happened in the recording, second by second.'] : []),

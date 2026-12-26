@@ -11,7 +11,8 @@ import { askProject, type AskResult } from './ask.ts';
 import { addOwnerFact } from './knowledge.ts';
 import { listRecordings, listWorkflows } from './library.ts';
 import type { LLMProvider } from './llm/types.ts';
-import { projectDir, projectWorkflows, readProject, withProjectWrite, writeProject } from './projects.ts';
+import { scopeAskEvidence, workflowSourcesInProject } from '../shared/project-scope.ts';
+import { projectDir, projectRecordings, readProject, withProjectWrite, writeProject } from './projects.ts';
 import { readQuestions } from './questions.ts';
 import type { OwnerQuestion, Project } from './schemas.ts';
 import { redactDeep } from './secrets.ts';
@@ -79,10 +80,14 @@ export async function readAsks(library: string, slug: string, limit = 30): Promi
 /** Everything Ask may answer from: the project, its workflows and the questions their owners answered. */
 async function askInput(library: string, slug: string): Promise<{ project: Project; workflows: import('./schemas.ts').Workflow[]; questions: Record<string, OwnerQuestion[]> }> {
   const [project, recs, wfs] = await Promise.all([readProject(library, slug), listRecordings(library), listWorkflows(library)]);
-  const workflows = projectWorkflows(wfs, recs, slug).map((w) => w.workflow);
+  // Ask sends evidence to an engine. A mixed workflow visible in the library
+  // must meet the same full membership requirement as a linked workspace.
+  const ids = new Set(projectRecordings(recs, slug).map(r => r.id));
+  const workflows = wfs.map(w => w.workflow).filter(w => workflowSourcesInProject(w, ids));
+  const scoped = scopeAskEvidence(project, ids);
   const questions: Record<string, OwnerQuestion[]> = {};
   for (const w of workflows) questions[w.slug] = await readQuestions(library, w.slug);
-  return { project, workflows, questions };
+  return { project: scoped, workflows, questions };
 }
 
 /** Asks the engine, keeps the question and its answer on file, and returns it. `provider` is already audited. */

@@ -8,6 +8,7 @@ import { Dialog } from '../components/dialog.tsx';
 import { MeetingIntake } from './meetings.tsx';
 import { IconUsers, IconChevronRight, IconFilm, IconImport, IconLink, IconRecord, IconShield } from '../components/icons.tsx';
 import { Button, StatusBadge, Tabs } from '../components/ui.tsx';
+import { videoFormats } from '../../shared/import-formats.ts';
 import { plural } from '../format.ts';
 import { useApp } from '../state.tsx';
 
@@ -17,25 +18,24 @@ export function CreateSkill({ onClose, project }: { onClose: () => void; project
   if (transcript) return <MeetingIntake onClose={onClose} />;
   const target = project?.slug;
   const sources = [
-    { icon: IconRecord, name: 'Record a task', hint: 'Show the steps. Say why you choose a branch and when to stop.', route: { view: 'record', mode: 'screen', project: target } },
-    { icon: IconImport, name: 'Import a video', hint: 'Use a saved demo, with optional captions for names and timing.', route: { view: 'import', project: target } },
-    { icon: IconLink, name: 'Use a recording link', hint: 'Capture a permitted playback in the background while you work.', route: { view: 'record', mode: 'link', project: target } },
-    ...(project || !library?.recordings.length ? [] : [{ icon: IconFilm, name: 'Choose from your library', hint: 'Open a recording to process it or review its workflows.', route: { view: 'library', collection: 'recordings' } } as const]),
+    { icon: IconRecord, name: 'Record a task', hint: 'Show the steps on screen and explain your choices.', route: { view: 'record', mode: 'screen', project: target } },
+    { icon: IconImport, name: 'Import a video', hint: videoFormats, route: { view: 'import', project: target } },
+    { icon: IconLink, name: 'Use a recording link', hint: 'Capture a replay in the background.', route: { view: 'record', mode: 'link', project: target } },
+    ...(project || !library?.recordings.length ? [] : [{ icon: IconFilm, name: 'Choose from your library', hint: 'Process a saved recording or review its workflows.', route: { view: 'library', collection: 'recordings' } } as const]),
   ] as const;
   return <Dialog wide title={project ? 'Add a recording' : 'Create a skill'} onClose={onClose} actions={<Button onClick={onClose}>Cancel</Button>}>
     <div class="skill-create">
-      <p>{project ? <>New workflows and proposed facts go to <strong>{project.title}</strong> for review. You can change the project before starting.</> :
-        <>Turn a demonstration into a workflow, or a spoken decision into a skill. Add a project to keep the rules behind it.</>}</p>
+      {project && <p>Save drafts to <strong>{project.title}</strong> for review.</p>}
       <div class="welcome-options">
         {sources.map(({ name, hint, icon: Icon, route }) =>
           <button type="button" key={name} onClick={() => { onClose(); navigate(route); }}>
             <Icon size={19}/><span><strong>{name}</strong><small>{hint}</small></span><IconChevronRight size={15}/>
           </button>)}
         {!project && <button type="button" onClick={() => setTranscript(true)}>
-          <IconUsers size={19}/><span><strong>Import a transcript</strong><small>Choose a meeting decision in a VTT or SRT file. No video needed.</small></span><IconChevronRight size={15}/>
+          <IconUsers size={19}/><span><strong>Import a transcript</strong><small>Review a meeting from a VTT or SRT file.</small></span><IconChevronRight size={15}/>
         </button>}
       </div>
-      <p class="skill-note"><IconShield size={16}/><span>Check the evidence before you approve what Claude Code, Codex or Cursor can use.</span></p>
+      <p class="skill-note"><IconShield size={16}/><span>Only skills you approve can reach your agents.</span></p>
     </div>
   </Dialog>;
 }
